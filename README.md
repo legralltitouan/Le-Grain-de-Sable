@@ -1,18 +1,21 @@
-# Shorts Factory — shorts YouTube automatises (Freebuff + Lemo-Opuscar + Piper fr + Qwen3-TTS)
+# Shorts Factory — shorts YouTube automatises (Freebuff + Lemo-Opuscar + Qwen3-TTS)
 
 Un pipeline complet, propre et optimise pour produire et publier **un YouTube Short par jour**
 (~60 s, vertical 1080x1920, en francais) sur des **faits divers et mysteres documentes**,
 sans jamais refaire deux fois le meme sujet.
 
+Depot : <https://github.com/legralltitouan/Le-Grain-de-Sable>
+
 ```
 GitHub Actions (cron 17:00 UTC / workflow_dispatch)
 │
-├─ 1. Setup        Node 22, Python 3.12, ffmpeg 7+, tmux, Lemo-Opuscar (+ Chromium), Piper fr, speech.cpp, Freebuff CLI
+├─ 1. Setup        Node 22, Python 3.12, ffmpeg 7+, tmux, Lemo-Opuscar (+ Chromium), speech.cpp (Qwen3-TTS + ASR), Freebuff CLI
 ├─ 2. prepare      scripts/pipeline.py prepare → style suivant de la rotation → work/<run>/TASK.md
 ├─ 3. Production   scripts/agent_run.sh → Freebuff CLI pilote dans tmux (raisonnement High)
 │                    └─ l'agent realise le film avec Lemo-Opuscar :
 │                       sujet neuf → recherche → TREATMENT.md → animation code 1080x1920
-│                       → voix Piper fr_FR (voix/ton par scene) → musique/foley → rendu headless → mix/mux -14 LUFS
+│                       → voix Qwen3-TTS (ryan / aiden / vivian ; ton, vitesse, blancs par ligne)
+│                       → musique/foley → rendu headless → mix/mux -14 LUFS
 │                       → miniature verticale 1080x1920 → meta.json (titre, description, tags, #) → DONE
 ├─ 4. publish      scripts/validate_deliverable.py (format, duree, son, meta, doublons)
 │                    → scripts/upload_youtube.py (YouTube Data API v3, upload + miniature)
@@ -25,35 +28,41 @@ GitHub Actions (cron 17:00 UTC / workflow_dispatch)
 | Chemin | Role |
 |---|---|
 | `.github/workflows/shorts.yml` | cron + lancement manuel (dry_run, sujet impose, style, visibilite, agent) |
-| `config/channel.json` | chaine, **rotation des styles**, format, voix Piper/Qwen, miniature 9:16, options YouTube, limites |
+| `config/channel.json` | chaine, **rotation des 11 styles**, format, voix Qwen3-TTS, miniature 9:16, options YouTube, limites |
 | `state/published.json` / `.txt` | **registre anti-doublon** (source de verite + version lisible par l'agent) |
 | `prompts/freebuff_task.md` | brief de production complet (scenario, voix, rendu, controles, livrables) |
-| `AGENTS.md`, `.agents/skills/lemo-opuscar/` | regles lues par l'agent (Freebuff, OpenCode, Kilo) |
+| `AGENTS.md`, `.agents/skills/lemo-opuscar/` | regles lues par l'agent (Freebuff, OpenCode, Kilo) + styles de la rotation |
 | `scripts/pipeline.py` | orchestrateur : `prepare`, `publish` (validation + YouTube + registre), `status` |
 | `scripts/agent_run.sh` | lance l'agent : Freebuff (tmux) par defaut, OpenCode / Kilo en option |
 | `scripts/freebuff_ci.py` | pilote tmux du CLI Freebuff : boot, `/reasoning` High, collage du brief, suivi, DONE |
 | `scripts/seed_freebuff_ci.py` | installe les identifiants Freebuff depuis les secrets GitHub |
-| `scripts/qwen_tts.py` | voix hors-ligne : Piper fr_FR (defaut) ou Qwen3-TTS ; WAV par ligne + `dur.json` + piste concatenee |
+| `scripts/qwen_tts.py` | voix hors-ligne Qwen3-TTS (`aiden`, `ryan`, `vivian`, ...) : `delivery`, `speed`, blancs ; WAV par ligne + `dur.json` + `narration.wav` + `narration.json` |
 | `scripts/voice_check.py` | controle de la voix avec Qwen3-ASR (similarite texte/transcription) |
 | `scripts/make_thumbnail.py` | miniature verticale 1080x1920 (image du film + titre geant + accroche, polices OFL) |
 | `scripts/validate_deliverable.py` | controle final bloquant avant publication |
 | `scripts/upload_youtube.py` | upload resumable + miniature + metadonnees (+ `--dry-run`) |
 | `scripts/youtube_oauth.py` | assistant local pour obtenir le refresh token YouTube |
 | `scripts/export_freebuff_creds.py` | exporte le jeton Freebuff local vers `.secrets/` (gitignore) |
-| `scripts/install_piper.sh`, `install_speechcpp.sh`, `setup_lemo_ci.sh` | installations CI (voix Piper fr, speech.cpp, Lemo-Opuscar) |
+| `scripts/install_speechcpp.sh`, `setup_lemo_ci.sh` | installations CI (speech.cpp + modeles Qwen, Lemo-Opuscar) |
 | `docs/SETUP_*.md` | guides pas a pas : GitHub, YouTube, Freebuff/tmux |
+| `docs/style-previews/` | apercus des styles (planches des pilotes + affiches des 11 styles) |
 | `work/<run_id>/` | sortie d'un run (gitignore) : `TASK.md`, `deliverable/`, `logs/`, `DONE` |
 
 ## Demarrage rapide
 
-1. **GitHub** : `docs/SETUP_GITHUB.md` (depot, secrets, premier run `dry_run=true`).
+1. **GitHub** : `docs/SETUP_GITHUB.md` (secrets, premier run `dry_run=true`).
 2. **YouTube** : `docs/SETUP_YOUTUBE.md` (`python scripts/youtube_oauth.py --client-secrets ...`).
 3. **Freebuff** : `docs/SETUP_FREEBUFF.md` (`python scripts/export_freebuff_creds.py` puis secret
    `FREEBUFF_CREDENTIALS_JSON`).
-4. **Styles** : le short prend le style suivant de `style_rotation` dans `config/channel.json`
-   (`urban-sketch` -> `impasto` -> `halftone-dossier` -> `flat-space-explainer` -> retour au debut).
-   Les planches sont dans `docs/style-previews/`. Pour ajouter un style : ajoute son slug au tableau.
-   Pour en imposer un sur un run : champ `style` du workflow ou `--style <slug>` de `prepare`.
+4. **Styles** : le short prend le style suivant de `style_rotation` dans `config/channel.json` :
+
+   `urban-sketch` → `impasto` → `halftone-dossier` → `flat-space-explainer` → `crayon-book` →
+   `paper-lantern` → `silkscreen-poster` → `vintage-collage` → `spy-titles` →
+   `assembly-line-diagram` → `rubber-hose` → retour au debut.
+
+   Les apercus sont dans `docs/style-previews/` (planches des pilotes et affiches des 11 styles).
+   Pour ajouter un style : ajoute son slug au tableau. Pour en imposer un sur un run : champ
+   `style` du workflow ou `--style <slug>` de `prepare`.
 
 ## Production locale (tests reels, sans publication)
 
@@ -73,27 +82,43 @@ python scripts/pipeline.py publish --run-dir work/<id> --dry-run
 python scripts/pipeline.py publish --run-dir work/<id> --privacy unlisted
 ```
 
-Sous Windows (Git Bash), remplace `python` par `python` (3.10+) et indique le binaire Qwen si
-besoin : `export SPEECH_BIN=/chemin/vers/speech.exe`.
+Sous Windows (Git Bash), indique le binaire speech.cpp si besoin :
+`export SPEECH_BIN="C:/Users/<toi>/AppData/Local/Programs/speech/speech.exe"`.
 
-## Voix (Piper fr_FR par defaut, Qwen3-TTS en option)
+Voix seules (exemple) :
 
-- **Moteur par defaut : [Piper](https://github.com/OHF-voice/piper1-gpl) 1.9.2** (paquet PyPI
-  `piper-tts`, 100 % hors-ligne, CPU, ~1 s par ligne). Les voix Qwen3-TTS disponibles n'ont aucun
-  locuteur francais natif (accent anglais/quebecois) ; Piper fournit des voix **francaises natives** :
-  `tom` (homme, narrateur), `pierre` (homme), `jessica` (femme), `siwis` (femme).
-- Modeles de voix (`rhasspy/piper-voices`, fr_FR) telecharges par `bash scripts/install_piper.sh`
-  dans `~/.cache/piper/voices` (Windows : `%LOCALAPPDATA%\piper\voices`), mis en cache par le workflow.
-- **Jeu et changements de voix** : dans `voice/lines.json`, chaque ligne peut porter `"voice"`
-  (autre voix pour une replique de personnage) et `"length_scale"` (0.90 = rapide, 1.10 = lent)
-  pour changer de ton selon la scene. Le narrateur reste `tom` par defaut (`length_scale` 0.97).
-- **Option Qwen3-TTS** (`--engine qwen`) : toujours disponible via [speech.cpp](https://github.com/nyosegawa/speech.cpp)
-  (`qwen3-tts-1.7b`, 9 voix, `--instruct`, `--seed` par ligne) ; dans `config/channel.json`,
-  passe `voice.engine` a `"qwen"`. Le controle ASR reste Qwen3-ASR (`qwen3-asr-0.6b`) dans les deux cas.
-- Sortie : `<id>.wav` mono 16 bits, silences coupes, `dur.json` (compatible Lemo-Opuscar) et piste
-  concatenee (`--concat`). La timeline et les sous-titres se calent sur `dur.json`.
+```sh
+python scripts/qwen_tts.py --lines work/<id>/voice/lines.json --out work/<id>/voice \
+  --concat work/<id>/voice/narration.wav --voice ryan --language fr --force
+python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir work/<id>/voice \
+  --report work/<id>/voice/asr_report.json --language fr
+```
+
+## Voix (Qwen3-TTS : ryan, aiden, vivian)
+
+- **Moteur : [Qwen3-TTS](https://github.com/nyosegawa/speech.cpp)** (`qwen3-tts-1.7b`, hors-ligne,
+  GPU Vulkan si present, sinon CPU). Neuf voix disponibles ; le canal en utilise trois :
+  - `ryan` : narrateur par defaut (homme, voix dynamique au rythme soutenu) ;
+  - `aiden` : personnage masculin, temoin, confession, alerte ;
+  - `vivian` : personnage feminin, victime, lettre.
+- **Francais fluide** : chaque ligne est generee avec `--language fr` et une instruction de base
+  (`voice.instruct` dans `config/channel.json`) qui impose un francais standard naturel.
+- **Jeu par ligne** dans `voice/lines.json` :
+  - `delivery` : `narration`, `normal`, `murmure`, `cri`, `urgence`, `peur`, `suspense`, `grave`,
+    `doux`, `triste`, `colere`, `moqueur`. Chaque preset ajoute une direction de jeu a l'instruction
+    et donne une vitesse par defaut ;
+  - `speed` : vitesse appliquee apres generation par `atempo` ffmpeg (1.0 = normal, 1.10 = 10 %
+    plus rapide, 0.92 = plus lent ; hauteur conservee) ;
+  - `pause_before` / `pause_after` : blancs en secondes autour de la ligne (0 a 0.8 s), ajoutes a
+    `narration.wav` et reportes dans `narration.json` ;
+  - `voice`, `instruct`, `seed` : surcharges optionnelles.
+- Sortie : `<id>.wav` mono 16 bits (silence coupe, vitesse appliquee), `dur.json` (duree de chaque
+  ligne), `narration.wav` (piste concatenee avec les blancs) et `narration.json` (debut/fin de
+  chaque ligne pour caler la timeline et les sous-titres).
 - Verification : `scripts/voice_check.py` transcrit chaque ligne avec `qwen3-asr-0.6b` et compare
-  au texte attendu (similarite >= 0.86), puis l'agent corrige `say` si besoin.
+  au texte attendu (similarite >= 0.86), puis l'agent corrige `say` ou le jeu si besoin.
+- Modeles : `scripts/install_speechcpp.sh --pull "qwen3-tts-1.7b qwen3-asr-0.6b"` (mis en cache par
+  le workflow dans `~/.cache/speech.cpp`).
 
 ## Anti-doublon (jamais deux fois la meme video)
 
@@ -120,8 +145,8 @@ besoin : `export SPEECH_BIN=/chemin/vers/speech.exe`.
   `FREEBUFF_REQUIRE_HIGH=1` rend bloquant le fait de ne pas voir `High` dans le pied de page.
 - **Agents secondaires** : `AGENT_PROVIDER=opencode` ou `kilo` (ou `auto` : Freebuff puis OpenCode
   puis Kilo). Meme contrat de sortie, donc les quotas gratuits se combinent.
-- **Styles ✦** (comic-history, manga-panels...) demandent un generateur d'images externe :
-  evite-les pour l'instant, ils ne sont pas branches.
+- **Styles ✦** (comic-history, manga-panels, text-flash-cuts) demandent un generateur d'images
+  externe : evite-les, ils ne sont pas branches. Les 11 styles de la rotation sont 100 % code.
 - **Images 100 % code** : pas de stock footage ni de generation video ; la qualite vient du
   scenario, du style, du son et du rythme.
 - **Droits** : uniquement du contenu original, CC0/CC BY/OFL, sources citees dans `FACTS.md`.

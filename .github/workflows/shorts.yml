@@ -102,20 +102,11 @@ jobs:
           key: speechcpp-${{ env.TTS_MODEL }}-${{ env.ASR_MODEL }}-v1
           restore-keys: speechcpp-
 
-      - name: Cache voix Piper (francais)
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/piper/voices
-          key: piper-voices-fr-v1
-
       - name: Install Lemo-Opuscar (coeur)
         run: bash scripts/setup_lemo_ci.sh
 
       - name: Install speech.cpp (Qwen3-TTS + Qwen3-ASR)
         run: bash scripts/install_speechcpp.sh --pull "${TTS_MODEL} ${ASR_MODEL}"
-
-      - name: Install Piper French voices
-        run: bash scripts/install_piper.sh
 
       - name: Install Freebuff CLI
         if: ${{ (inputs.agent_provider || 'freebuff') == 'freebuff' || (inputs.agent_provider || 'freebuff') == 'auto' || github.event_name == 'schedule' }}

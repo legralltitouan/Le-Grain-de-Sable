@@ -1,23 +1,31 @@
 #!/usr/bin/env python3
-"""Voix hors-ligne : Piper (voix francaises natives, defaut) ou Qwen3-TTS via speech.cpp.
+"""Voix hors-ligne Qwen3-TTS via speech.cpp (voix aiden, ryan, vivian, ...).
 
 Usage :
   python3 scripts/qwen_tts.py --lines voice/lines.json --out voice \
-      [--engine piper|qwen] [--voice tom|pierre|jessica|siwis|ryan|...] [--length-scale 0.97] \
-      [--piper-dir DIR] [--model qwen3-tts-1.7b] [--language fr] [--instruct "..."] \
-      [--seed 42] [--threads 4] [--gap 0.30] [--concat voice/narration.wav]
+      [--voice ryan] [--model qwen3-tts-1.7b] [--language fr] [--instruct "..."] \
+      [--speed 1.0] [--gap 0.28] [--concat voice/narration.wav] \
+      [--seed 42] [--threads 4] [--force]
 
 lines.json : [{"id": "l01", "text": "...", "say": "texte prononce (optionnel)",
-              "voice": "pierre", "length_scale": 1.1, "seed": 7, "instruct": "..."}]
+               "voice": "aiden", "delivery": "murmure", "speed": 0.95,
+               "pause_before": 0.0, "pause_after": 0.4, "instruct": "...", "seed": 7}]
 
-- engine=piper : voix francaises natives (rhasspy/piper-voices, fr_FR) : `tom` (homme),
-  `pierre` (homme, upmc), `jessica` (femme, upmc), `siwis` (femme). `voice` et `length_scale`
-  (>1 = plus lent, <1 = plus rapide) sont surchargeables ligne par ligne.
-- engine=qwen : Qwen3-TTS via speech.cpp (voix anglais/chinois/japonais/coreen ; instruct + seed
-  par ligne). Le binaire `speech` est cherche dans --speech-bin, $SPEECH_BIN, le PATH, ~/.local/bin/speech.
+- `voice` : aiden, dylan, eric, ono_anna, ryan, serena, sohee, uncle_fu, vivian (defaut --voice).
+  Surchargeable ligne par ligne.
+- `delivery` : ton de la ligne (preset ci-dessous : narration, normal, murmure, cri, urgence, peur,
+  suspense, grave, doux, triste, colere, moqueur). Ajoute sa direction de jeu a l'instruction de
+  base et donne une vitesse par defaut.
+- `speed` : vitesse appliquee apres generation (atempo ffmpeg, hauteur conservee ; >1 plus rapide,
+  <1 plus lent). Surcharge la vitesse du preset ; `--speed` multiplie celle des presets.
+- `pause_before` / `pause_after` : blancs en secondes autour de la ligne dans la piste concatenee
+  (--concat) et dans <concat>.json.
+- `instruct` : precision de jeu supplementaire (en anglais), ajoutee a l'instruction de base.
+- `seed` : graine de generation (defaut --seed + index de la ligne).
 
-Sortie : <out>/<id>.wav (mono 16-bit, silences de debut/fin coupes), <out>/dur.json
-(compatible avec l'ecosysteme Lemo-Opuscar), et la piste concatenee avec --concat.
+Sortie : <out>/<id>.wav (mono 16-bit, silences de debut/fin coupes, vitesse appliquee), <out>/dur.json
+(duree de chaque ligne), et avec --concat la piste <concat> + <concat>.json (debut/fin de chaque
+ligne, blancs compris) pour caler la timeline et les sous-titres.
 """
 from __future__ import annotations
 
@@ -29,6 +37,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import wave
 from array import array
 from pathlib import Path
@@ -36,73 +45,50 @@ from pathlib import Path
 DEFAULT_MODEL = "qwen3-tts-1.7b"
 DEFAULT_VOICE = "ryan"
 DEFAULT_LANG = "fr"
+SAMPLE_RATE = 24000
+DEFAULT_BASE_INSTRUCT = (
+    "Speak fluent standard French with a natural French accent, clear articulation, "
+    "expressive film narration. Never speak English."
+)
 
-# Voix Piper francaises natives : nom court -> (fichier modele, locuteur pour les modeles multi-locuteurs)
-PIPER_VOICES: dict[str, tuple[str, str | None]] = {
-    "tom": ("fr_FR-tom-medium", None),
-    "pierre": ("fr_FR-upmc-medium", "pierre"),
-    "jessica": ("fr_FR-upmc-medium", "jessica"),
-    "siwis": ("fr_FR-siwis-medium", None),
+QWEN_VOICES = ("aiden", "dylan", "eric", "ono_anna", "ryan", "serena", "sohee", "uncle_fu", "vivian")
+
+# Preset de jeu : nom -> (direction de jeu ajoutee a l'instruction de base, vitesse par defaut)
+# NB : pas de mots comme "slow" dans les directions de jeu (Qwen3-TTS etire alors enormement la
+# duree) ; le tempo est gere par la vitesse par defaut et par `speed` (atempo).
+DELIVERIES: dict[str, tuple[str, float]] = {
+    "narration": ("Natural, engaging storytelling delivery, steady, vivid and clear.", 1.0),
+    "normal": ("Natural conversational delivery, clear and relaxed.", 1.0),
+    "murmure": ("Whispered softly, breathy, secretive and intimate.", 0.96),
+    "cri": ("Shout this line loud and alarmed, at full voice, with raw urgency.", 1.04),
+    "urgence": ("Urgent and pressing, driving the words forward with tense energy.", 1.08),
+    "peur": ("Frightened and breathless, the voice trembling with fear.", 1.04),
+    "suspense": ("Low, hushed and tense, dark and mysterious, dramatic weight.", 0.96),
+    "grave": ("Deep, grave and solemn, weighty, like delivering a verdict.", 0.94),
+    "doux": ("Soft, warm and gentle, tender and intimate.", 0.96),
+    "triste": ("Sad and heavy-hearted, subdued and mournful.", 0.95),
+    "colere": ("Angry and forceful, sharp and intense, barely contained fury.", 1.05),
+    "moqueur": ("Smug and mocking, light and teasing, with a sly smile in the voice.", 1.02),
+}
+
+DELIVERY_ALIASES = {
+    "neutre": "normal", "calme": "normal", "chuchote": "murmure", "chuchoter": "murmure",
+    "chuchotement": "murmure", "whisper": "murmure", "crie": "cri", "crier": "cri", "shout": "cri",
+    "rapide": "urgence", "lent": "grave", "solennel": "grave", "tendre": "doux", "effroi": "peur",
+    "ironique": "moqueur", "sarcastique": "moqueur",
 }
 
 
-def find_piper_dir(explicit: str | None = None) -> Path:
-    if explicit:
-        return Path(explicit)
-    if os.environ.get("PIPER_VOICES_DIR"):
-        return Path(os.environ["PIPER_VOICES_DIR"])
-    cands = []
-    if os.environ.get("LOCALAPPDATA"):
-        cands.append(Path(os.environ["LOCALAPPDATA"]) / "piper" / "voices")
-    cands += [Path.home() / ".cache" / "piper" / "voices", Path.home() / ".local" / "share" / "piper" / "voices"]
-    for c in cands:
-        if c.is_dir():
-            return c
-    return cands[0]
+def strip_accents(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
 
 
-def resolve_piper_voice(voice: str, voices_dir: Path, speaker_override: str | None = None) -> tuple[Path, Path, str | None, dict]:
-    """Retourne (modele .onnx, config .onnx.json, locuteur, params par defaut)."""
-    spec = PIPER_VOICES.get(voice)
-    if spec:
-        model_name, speaker = spec
-        onnx = voices_dir / f"{model_name}.onnx"
-    else:
-        speaker = None
-        onnx = Path(voice) if voice.endswith(".onnx") else voices_dir / f"{voice}.onnx"
-    cfg_path = Path(str(onnx) + ".json")
-    if not onnx.is_file() or not cfg_path.is_file():
-        sys.exit(
-            f"qwen_tts: voix Piper '{voice}' introuvable ({onnx}).\n"
-            "  Installer les voix : bash scripts/install_piper.sh\n"
-            "  ou definir PIPER_VOICES_DIR=/dossier/des/voix"
-        )
-    conf = json.loads(cfg_path.read_text(encoding="utf-8"))
-    speaker_map = conf.get("speaker_id_map") or {}
-    spk = speaker_override or speaker
-    if spk is not None and speaker_map:
-        if str(spk) in speaker_map:
-            spk = str(speaker_map[str(spk)])
-        elif str(spk) not in [str(v) for v in speaker_map.values()]:
-            sys.exit(f"qwen_tts: locuteur '{spk}' inconnu pour {onnx.name} (connus : {', '.join(speaker_map)})")
-    elif not speaker_map:
-        spk = None
-    return onnx, cfg_path, spk, {"length_scale": 1.0, **(conf.get("inference") or {})}
-
-
-def resample_linear(samples: array, sr_from: int, sr_to: int) -> array:
-    if sr_from == sr_to or not len(samples):
-        return samples
-    n_out = int(round(len(samples) * sr_to / sr_from))
-    out = array("h", [0] * n_out)
-    step = (len(samples) - 1) / max(1, n_out - 1) if n_out > 1 else 0.0
-    for i in range(n_out):
-        pos = i * step
-        i0 = int(pos)
-        i1 = min(i0 + 1, len(samples) - 1)
-        frac = pos - i0
-        out[i] = int(samples[i0] + (samples[i1] - samples[i0]) * frac)
-    return out
+def normalize_delivery(value: object) -> str:
+    raw = strip_accents(str(value or "narration").strip().lower())
+    raw = DELIVERY_ALIASES.get(raw, raw)
+    if raw not in DELIVERIES:
+        sys.exit(f"qwen_tts: delivery '{value}' inconnu (connus : {', '.join(DELIVERIES)})")
+    return raw
 
 
 def find_speech_bin(explicit: str | None = None) -> str:
@@ -125,6 +111,22 @@ def find_speech_bin(explicit: str | None = None) -> str:
     )
 
 
+def find_ffmpeg() -> str:
+    cands: list[Path] = []
+    env = os.environ.get("FFMPEG", "").strip()
+    if env:
+        p = Path(env)
+        cands += [p / "ffmpeg.exe", p / "ffmpeg"] if p.is_dir() else [p]
+    for name in ("ffmpeg", "ffmpeg.exe"):
+        found = shutil.which(name)
+        if found:
+            cands.append(Path(found))
+    for c in cands:
+        if c.is_file():
+            return str(c)
+    sys.exit("qwen_tts: ffmpeg introuvable (necessaire pour changer la vitesse d'une ligne).")
+
+
 def read_wav(path: Path) -> tuple[array, int, int]:
     with wave.open(str(path), "rb") as w:
         if w.getcomptype() != "NONE":
@@ -132,7 +134,7 @@ def read_wav(path: Path) -> tuple[array, int, int]:
         sw, sr, nch = w.getsampwidth(), w.getframerate(), w.getnchannels()
         raw = w.readframes(w.getnframes())
     if sw != 2:
-        raise RuntimeError(f"WAV {8*sw} bits non supporte (16 bits attendu)")
+        raise RuntimeError(f"WAV {8 * sw} bits non supporte (16 bits attendu)")
     samples = array("h")
     samples.frombytes(raw)
     if sys.byteorder == "big":
@@ -174,8 +176,42 @@ def write_wav(path: Path, samples: array, sr: int) -> None:
         w.writeframes(data.tobytes())
 
 
+def resample_linear(samples: array, sr_from: int, sr_to: int) -> array:
+    if sr_from == sr_to or not len(samples):
+        return samples
+    n_out = int(round(len(samples) * sr_to / sr_from))
+    out = array("h", [0] * n_out)
+    step = (len(samples) - 1) / max(1, n_out - 1) if n_out > 1 else 0.0
+    for i in range(n_out):
+        pos = i * step
+        i0 = int(pos)
+        i1 = min(i0 + 1, len(samples) - 1)
+        frac = pos - i0
+        out[i] = int(samples[i0] + (samples[i1] - samples[i0]) * frac)
+    return out
+
+
+def apply_speed(src: Path, dst: Path, speed: float) -> None:
+    """Change la vitesse sans changer la hauteur (filtre atempo de ffmpeg)."""
+    filters, rem = [], speed
+    while rem < 0.5:
+        filters.append("atempo=0.5")
+        rem /= 0.5
+    while rem > 2.0:
+        filters.append("atempo=2.0")
+        rem /= 2.0
+    filters.append(f"atempo={rem:.4f}")
+    cmd = [
+        find_ffmpeg(), "-y", "-v", "error", "-i", str(src),
+        "-filter:a", ",".join(filters), "-ac", "1", "-c:a", "pcm_s16le", str(dst),
+    ]
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if p.returncode != 0 or not dst.is_file() or dst.stat().st_size <= 1000:
+        raise RuntimeError(f"ffmpeg atempo a echoue : {(p.stderr or p.stdout or '').strip()[-300:]}")
+
+
 def synth_line(speech: str, model: str, voice: str, lang: str, instruct: str, seed: int,
-               text: str, out_tmp: Path, device: str | None, threads: int | None, retries: int = 2) -> float:
+               text: str, out_tmp: Path, device: str | None, threads: int | None, retries: int = 2) -> None:
     base = [speech, "tts", model, "--voice", voice, "--language", lang, "--seed", str(seed), "-o", str(out_tmp)]
     if instruct:
         base += ["--instructions", instruct]
@@ -184,6 +220,7 @@ def synth_line(speech: str, model: str, voice: str, lang: str, instruct: str, se
     if threads:
         base += ["--threads", str(threads)]
     last_err = ""
+    rc = -1
     for attempt in range(retries + 1):
         cmd = base[:]
         if attempt:
@@ -191,50 +228,40 @@ def synth_line(speech: str, model: str, voice: str, lang: str, instruct: str, se
             cmd[cmd.index("--seed") + 1] = str(seed + attempt * 7919)
         cmd += ["--", text]
         p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        rc = p.returncode
         if p.returncode == 0 and out_tmp.is_file() and out_tmp.stat().st_size > 1000:
-            return 0.0
+            return
         last_err = (p.stderr or p.stdout or "").strip()[-400:]
         time.sleep(1.0)
-    raise RuntimeError(f"speech a echoue (code {p.returncode}) : {last_err}")
-
-
-def synth_line_piper(model_path: Path, cfg_path: Path, speaker: str | None, length_scale: float,
-                     noise_scale: float | None, noise_w: float | None, text: str, out_tmp: Path) -> None:
-    cmd = [sys.executable, "-m", "piper", "-m", str(model_path), "-c", str(cfg_path), "-f", str(out_tmp),
-           "--length-scale", str(length_scale), "--sentence-silence", "0.06"]
-    if noise_scale is not None:
-        cmd += ["--noise-scale", str(noise_scale)]
-    if noise_w is not None:
-        cmd += ["--noise-w-scale", str(noise_w)]
-    if speaker is not None:
-        cmd += ["-s", str(speaker)]
-    p = subprocess.run(cmd, input=text, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if p.returncode != 0 or not out_tmp.is_file() or out_tmp.stat().st_size <= 1000:
-        raise RuntimeError(f"piper a echoue (code {p.returncode}) : {(p.stderr or p.stdout or '').strip()[-400:]}")
+    raise RuntimeError(f"speech a echoue (code {rc}) : {last_err}")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--lines", required=True, help="lines.json")
     ap.add_argument("--out", required=True, help="dossier de sortie des WAV")
-    ap.add_argument("--engine", choices=["piper", "qwen"], default=os.environ.get("TTS_ENGINE", "piper"),
-                    help="piper (voix francaises natives, defaut) ou qwen (Qwen3-TTS via speech.cpp)")
-    ap.add_argument("--voice", default=os.environ.get("TTS_VOICE") or None,
-                    help="piper : tom|pierre|jessica|siwis ; qwen : ryan|aiden|vivian|...")
-    ap.add_argument("--length-scale", type=float, default=float(os.environ.get("TTS_LENGTH_SCALE", "1.0")),
-                    help="piper : vitesse (>1 plus lent, <1 plus rapide)")
-    ap.add_argument("--piper-dir", default="", help="dossier des voix Piper (.onnx + .onnx.json)")
+    ap.add_argument("--voice", default=os.environ.get("TTS_VOICE") or DEFAULT_VOICE,
+                    help="voix par defaut : aiden|ryan|vivian|... (defaut ryan)")
     ap.add_argument("--model", default=os.environ.get("QWEN_TTS_MODEL", DEFAULT_MODEL))
     ap.add_argument("--language", default=os.environ.get("QWEN_TTS_LANG", DEFAULT_LANG))
-    ap.add_argument("--instruct", default=os.environ.get("QWEN_TTS_INSTRUCT", ""))
+    ap.add_argument("--instruct", default=os.environ.get("QWEN_TTS_INSTRUCT", DEFAULT_BASE_INSTRUCT),
+                    help="instruction de base (francais fluide) commune a toutes les lignes")
+    ap.add_argument("--speed", type=float, default=float(os.environ.get("TTS_SPEED", "1.0")),
+                    help="multiplicateur de vitesse des presets (>1 plus rapide, <1 plus lent)")
+    ap.add_argument("--gap", type=float, default=0.28, help="silence de base entre deux lignes pour --concat (s)")
+    ap.add_argument("--concat", default="", help="ecrit aussi la piste concatenee vers ce WAV (+ <concat>.json)")
     ap.add_argument("--seed", type=int, default=int(os.environ.get("QWEN_TTS_SEED", "42")))
-    ap.add_argument("--gap", type=float, default=0.30, help="silence entre lignes pour --concat (s)")
-    ap.add_argument("--concat", default="", help="ecrit aussi la piste concatenee vers ce WAV")
     ap.add_argument("--speech-bin", default="")
     ap.add_argument("--device", default=os.environ.get("SPEECH_DEVICE", ""))
     ap.add_argument("--threads", type=int, default=int(os.environ.get("SPEECH_THREADS", "0")) or None)
     ap.add_argument("--force", action="store_true", help="regenere une ligne deja presente")
     args = ap.parse_args()
+
+    voice_default = str(args.voice).strip().lower()
+    if voice_default not in QWEN_VOICES:
+        sys.exit(f"qwen_tts: voix '{args.voice}' inconnue (connues : {', '.join(QWEN_VOICES)})")
+    if not 0.5 <= args.speed <= 2.0:
+        sys.exit("qwen_tts: --speed doit etre entre 0.5 et 2.0")
 
     lines_path = Path(args.lines)
     lines = json.loads(lines_path.read_text(encoding="utf-8"))
@@ -244,11 +271,8 @@ def main() -> int:
         if not isinstance(ln, dict) or "id" not in ln or ("text" not in ln and "say" not in ln):
             sys.exit(f"qwen_tts: ligne {i} invalide (id + text requis)")
 
-    engine = args.engine
-    if not args.voice:
-        args.voice = "tom" if engine == "piper" else DEFAULT_VOICE
-    speech = find_speech_bin(args.speech_bin or None) if engine == "qwen" else ""
-    piper_dir = find_piper_dir(args.piper_dir or None) if engine == "piper" else None
+    speech = find_speech_bin(args.speech_bin or None)
+    base_instruct = str(args.instruct or DEFAULT_BASE_INSTRUCT).strip()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     dur_path = out / "dur.json"
@@ -261,7 +285,7 @@ def main() -> int:
 
     t0 = time.time()
     total_audio = 0.0
-    sr_out = 24000
+    used_voices: set[str] = set()
     with tempfile.TemporaryDirectory(prefix="qwen_tts_") as td:
         for i, ln in enumerate(lines):
             lid = str(ln["id"])
@@ -271,28 +295,35 @@ def main() -> int:
                 print(f"[skip] {lid} {durations[lid]:.2f}s (deja genere)")
                 total_audio += float(durations[lid])
                 continue
+            line_voice = str(ln.get("voice") or voice_default).strip().lower()
+            if line_voice not in QWEN_VOICES:
+                sys.exit(f"qwen_tts: ligne {lid} : voix '{line_voice}' inconnue (connues : {', '.join(QWEN_VOICES)})")
+            delivery = normalize_delivery(ln.get("delivery"))
+            preset_instruct, preset_speed = DELIVERIES[delivery]
+            speed = float(ln.get("speed", preset_speed * args.speed))
+            if not 0.5 <= speed <= 2.0:
+                sys.exit(f"qwen_tts: ligne {lid} : speed {speed} hors limites (0.5 a 2.0)")
+            extra = str(ln.get("instruct") or "").strip()
+            instruct = " ".join(x for x in (base_instruct, preset_instruct, extra) if x)
+            seed = int(ln.get("seed", args.seed + i))
             tmp = Path(td) / f"{lid}.raw.wav"
+            tmp_speed = Path(td) / f"{lid}.speed.wav"
             t_line = time.time()
-            line_voice = str(ln.get("voice", args.voice))
-            if engine == "piper":
-                onnx, cfg_path, spk, defaults = resolve_piper_voice(line_voice, piper_dir, ln.get("speaker"))
-                ls = float(ln.get("length_scale", args.length_scale))
-                ns = ln.get("noise_scale", defaults.get("noise_scale"))
-                nw = ln.get("noise_w", defaults.get("noise_w"))
-                synth_line_piper(onnx, cfg_path, spk, ls, ns, nw, text, tmp)
-            else:
-                seed = int(ln.get("seed", args.seed + i))
-                instruct = str(ln.get("instruct", args.instruct))
-                synth_line(speech, args.model, line_voice, ln.get("language", args.language),
-                           instruct, seed, text, tmp, args.device or None, args.threads)
-            samples, sr, _ = read_wav(tmp)
-            sr_out = sr
+            synth_line(speech, args.model, line_voice, str(ln.get("language") or args.language),
+                       instruct, seed, text, tmp, args.device or None, args.threads)
+            src = tmp
+            if abs(speed - 1.0) >= 0.005:
+                apply_speed(tmp, tmp_speed, speed)
+                src = tmp_speed
+            samples, sr, _ = read_wav(src)
             samples = trim_silence(samples, sr)
             write_wav(wav_path, samples, sr)
             d = round(len(samples) / sr, 3)
             durations[lid] = d
             total_audio += d
-            print(f"[ok] {lid} {d:.2f}s ({time.time() - t_line:.1f}s) {str(ln.get('text', ''))[:70]}", flush=True)
+            used_voices.add(line_voice)
+            print(f"[ok] {lid} {d:.2f}s (voix {line_voice}, {delivery}, x{speed:.2f}) "
+                  f"({time.time() - t_line:.1f}s) {str(ln.get('text', ''))[:70]}", flush=True)
             # sauvegarde incrementale
             dur_path.write_text(json.dumps(durations, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
@@ -301,28 +332,60 @@ def main() -> int:
     dur_path.write_text(json.dumps(ordered, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     if args.concat:
-        gap = array("h", [0] * int(args.gap * sr_out))
+        gap = max(0.0, float(args.gap))
         track = array("h")
+        entries: list[dict] = []
+        prev_after = 0.0
+
+        def add_silence(seconds: float) -> None:
+            n = int(round(max(0.0, seconds) * SAMPLE_RATE))
+            if n > 0:
+                track.extend(array("h", [0] * n))
+
         for ln in lines:
             wav_path = out / f"{fn_id(ln)}.wav"
             if not wav_path.is_file():
                 continue
             samples, sr, _ = read_wav(wav_path)
-            if sr != sr_out:
-                samples = resample_linear(samples, sr, sr_out)
-            if len(track):
-                track.extend(gap)
+            if sr != SAMPLE_RATE:
+                samples = resample_linear(samples, sr, SAMPLE_RATE)
+            pb = max(0.0, float(ln.get("pause_before", 0.0)))
+            pa = max(0.0, float(ln.get("pause_after", 0.0)))
+            add_silence(pb if not entries else gap + prev_after + pb)
+            start = len(track) / SAMPLE_RATE
             track.extend(samples)
+            end = len(track) / SAMPLE_RATE
+            entries.append({
+                "id": fn_id(ln),
+                "start": round(start, 3),
+                "end": round(end, 3),
+                "dur": round(end - start, 3),
+                "voice": str(ln.get("voice") or voice_default),
+                "delivery": normalize_delivery(ln.get("delivery")),
+                "speed": round(float(ln.get("speed", DELIVERIES[normalize_delivery(ln.get("delivery"))][1] * args.speed)), 3),
+                "pause_before": round(pb, 3),
+                "pause_after": round(pa, 3),
+            })
+            prev_after = pa
+        if entries:
+            add_silence(prev_after)
         out_wav = Path(args.concat)
         out_wav.parent.mkdir(parents=True, exist_ok=True)
-        write_wav(out_wav, track, sr_out)
-        print(f"[concat] {out_wav} : {len(track) / sr_out:.2f}s, {len(lines)} lignes, gap {args.gap}s")
+        write_wav(out_wav, track, SAMPLE_RATE)
+        timing = {
+            "sample_rate": SAMPLE_RATE,
+            "duration_s": round(len(track) / SAMPLE_RATE, 3),
+            "gap_s": gap,
+            "lines": entries,
+        }
+        timing_path = out_wav.with_suffix(".json")
+        timing_path.write_text(json.dumps(timing, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        print(f"[concat] {out_wav} : {len(track) / SAMPLE_RATE:.2f}s, {len(entries)} lignes, gap {gap}s ; "
+              f"timing {timing_path}")
 
     total_speech = sum(ordered.values())
-    gaps = max(0, len(ordered) - 1) * args.gap
-    model_label = args.model if engine == "qwen" else f"piper/{piper_dir}"
-    print(f"[done] {len(ordered)} lignes, parole {total_speech:.1f}s, avec pauses {total_speech + gaps:.1f}s, "
-          f"generation {time.time() - t0:.0f}s, engine {engine}, modele {model_label}, voix {args.voice}")
+    print(f"[done] {len(ordered)} lignes, parole {total_speech:.1f}s, generation {time.time() - t0:.0f}s, "
+          f"modele {args.model}, voix {', '.join(sorted(used_voices)) or voice_default}")
     return 0
 
 

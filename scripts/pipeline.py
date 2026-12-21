@@ -74,8 +74,9 @@ def render_task(run_id: str, run_dir: Path, cfg: dict, mode: str, style: str, to
     limits = cfg.get("limits", {})
     workers = os.environ.get("PRODUCTION_WORKERS") or ("4" if mode == "ci" else "4")
     lib = os.environ.get("LEMO_LIB") or str(Path.home() / "lemo-opuscar")
-    engine = str(voice.get("engine", "piper"))
-    speaker = str(voice.get("voice") or voice.get("speaker") or ("tom" if engine == "piper" else "ryan"))
+    engine = "qwen"
+    model = str(voice.get("model") or "qwen3-tts-1.7b")
+    speaker = str(voice.get("voice") or "ryan")
     if topic:
         directive = (
             f"**Sujet impose par l'operateur : « {topic} ».** Traite exactement ce sujet "
@@ -92,29 +93,21 @@ def render_task(run_id: str, run_dir: Path, cfg: dict, mode: str, style: str, to
         "--lines", f"{run_abs}/voice/lines.json",
         "--out", f"{run_abs}/voice",
         "--concat", f"{run_abs}/voice/narration.wav",
-        "--engine", engine,
+        "--model", model,
         "--voice", speaker,
         "--language", str(voice.get("language", "fr")),
+        "--speed", str(voice.get("speed", 1.0)),
+        "--gap", str(voice.get("gap_s", 0.28)),
+        "--seed", str(voice.get("seed", 42)),
+        "--threads", str(workers),
     ]
-    if engine == "piper":
-        if voice.get("length_scale") is not None:
-            tts_argv += ["--length-scale", str(voice.get("length_scale"))]
-        if voice.get("gap_s") is not None:
-            tts_argv += ["--gap", str(voice.get("gap_s"))]
-        if os.environ.get("PIPER_VOICES_DIR"):
-            tts_argv += ["--piper-dir", os.environ["PIPER_VOICES_DIR"]]
-    else:
-        qwen = voice.get("qwen") if isinstance(voice.get("qwen"), dict) else {}
-        tts_argv += [
-            "--model", str(qwen.get("model", voice.get("model", "qwen3-tts-1.7b"))),
-            "--seed", str(voice.get("seed", 42)),
-            "--threads", str(workers),
-        ]
-        instruct = qwen.get("instruct") or voice.get("instruct")
-        if instruct:
-            tts_argv += ["--instruct", str(instruct)]
-        if os.environ.get("SPEECH_BIN"):
-            tts_argv += ["--speech-bin", os.environ["SPEECH_BIN"]]
+    instruct = voice.get("instruct")
+    if instruct:
+        tts_argv += ["--instruct", str(instruct)]
+    if os.environ.get("SPEECH_BIN"):
+        tts_argv += ["--speech-bin", os.environ["SPEECH_BIN"]]
+    if os.environ.get("SPEECH_DEVICE"):
+        tts_argv += ["--device", os.environ["SPEECH_DEVICE"]]
     mapping = {
         "{{RUN_ID}}": run_id,
         "{{RUN_DIR}}": f"work/{run_id}",
@@ -132,8 +125,9 @@ def render_task(run_id: str, run_dir: Path, cfg: dict, mode: str, style: str, to
         "{{DURATION_MAX}}": str(limits.get("duration_max_s", fmt.get("duration_max_s", 63))),
         "{{SPEAKER}}": speaker,
         "{{VOICE_ENGINE}}": engine,
+        "{{VOICE_MODEL}}": model,
+        "{{GAP_S}}": str(voice.get("gap_s", 0.28)),
         "{{CAST_JSON}}": json.dumps(voice.get("cast", {}), ensure_ascii=False),
-        "{{LENGTH_SCALE}}": str(voice.get("length_scale", 1.0)),
         "{{TOPIC_DIRECTIVE}}": directive,
         "{{CONFIG_JSON}}": json.dumps(cfg, ensure_ascii=False, indent=2),
         "{{REGISTRY_TXT}}": registry.registry_excerpt(ROOT).rstrip("\n"),
@@ -162,18 +156,18 @@ def cmd_prepare(args) -> int:
     task_path = run_dir / "TASK.md"
     task_path.write_text(task, encoding="utf-8", newline="\n")
     voice_cfg = cfg.get("voice", {})
-    engine = str(voice_cfg.get("engine", "piper"))
-    qwen_cfg = voice_cfg.get("qwen") if isinstance(voice_cfg.get("qwen"), dict) else {}
     run_info = {
         "run_id": run_id, "mode": args.mode, "style": style, "style_index": style_idx,
         "style_source": style_src, "topic_override": args.topic or None,
         "created_at": now_utc(), "status": "prepared", "channel": cfg.get("channel", {}).get("name"),
         "voice": {
-            "engine": engine,
-            "voice": voice_cfg.get("voice") or voice_cfg.get("speaker"),
+            "engine": "qwen",
+            "model": voice_cfg.get("model", "qwen3-tts-1.7b"),
+            "voice": voice_cfg.get("voice", "ryan"),
             "language": voice_cfg.get("language", "fr"),
-            "length_scale": voice_cfg.get("length_scale"),
-            "model": qwen_cfg.get("model") if engine == "qwen" else None,
+            "speed": voice_cfg.get("speed", 1.0),
+            "gap_s": voice_cfg.get("gap_s", 0.28),
+            "cast": voice_cfg.get("cast", {}),
         },
         "format": cfg.get("format", {}),
     }

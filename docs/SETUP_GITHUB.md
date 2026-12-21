@@ -1,14 +1,16 @@
-# Mise en place sur GitHub — etapes et commandes
+# GitHub — depot, secrets et premier run
+
+Depot : <https://github.com/legralltitouan/Le-Grain-de-Sable> (branche `main`).
+
+Le depot local est deja initialise, l'identite git est reglee (`Titouan` / `legralltitouan@gmail.com`),
+`origin` pointe vers `https://github.com/legralltitouan/Le-Grain-de-Sable.git`, et `.secrets/`,
+`work/`, `.venv/` sont ignores par git.
 
 Tout se fait depuis **Git Bash** dans le dossier du projet :
 
 ```sh
 cd "/c/Users/Utilisateur/.config/freebuff-desktop/local-projects/5e5e93d6-06a0-4be4-9570-83c4db689cc8"
 ```
-
-Le depot local est deja initialise (`git init -b main`), l'identite git est deja reglee
-(`Titouan` / `legralltitouan@gmail.com`), et `.secrets/`, `work/`, `.venv/` sont ignores par git.
-Il ne manque que le commit, le depot distant et le push.
 
 ## Etape 1 — Verifier ce qui sera envoye
 
@@ -17,55 +19,28 @@ git status --short          # liste les fichiers a committer (aucun secret ne do
 git check-ignore -v .secrets/freebuff-credentials.json   # doit afficher .gitignore -> ignore
 ```
 
-## Etape 2 — Commit initial
+## Etape 2 — Commit et push
 
 ```sh
 git add .
-git commit -m "feat: pipeline shorts (rotation styles, voix Piper fr, upload YouTube)"
-```
-
-## Etape 3 — Creer le depot distant
-
-### Option A — sans rien installer (page web)
-
-1. Ouvre https://github.com/new et connecte-toi avec ton compte GitHub.
-2. Nom : `shorts-factory`. Visibilite : **Private**. Ne coche **ni** README, **ni** .gitignore, **ni** licence
-   (le depot doit etre vide).
-3. Clique **Create repository**.
-4. Copie l'URL affichee (`https://github.com/<ton-pseudo>/shorts-factory.git`).
-
-### Option B — avec la commande `gh` (plus rapide ensuite pour les secrets)
-
-```sh
-winget install --id GitHub.cli -e        # installe GitHub CLI (rouvrir Git Bash apres)
-gh auth login                            # GitHub.com -> HTTPS -> Login with a web browser
-gh repo create shorts-factory --private --source . --remote origin --push
-```
-
-## Etape 4 — Lier et pousser (si tu as choisi l'option A)
-
-```sh
-git remote add origin https://github.com/<ton-pseudo>/shorts-factory.git
+git commit -m "feat: voix Qwen3-TTS (aiden/ryan/vivian) et 11 styles en rotation"
 git push -u origin main
 ```
 
 Au premier push, Git Credential Manager ouvre une fenetre : **Sign in with your browser**,
 puis autorise. Le mot de passe n'est jamais stocke en clair ; le jeton reste dans le
-gestionnaire d'identifiants Windows.
+gestionnaire d'identifiants Windows. Les push suivants passent sans redemander de connexion.
 
-**Resultat :** le depot est en ligne, et comme cette machine garde la session GitHub en cache,
-toutes les commandes `git push` suivantes (y compris lancees par Buffy depuis ce dossier) passent
-sans redemander de connexion. Si tu preferes que Buffy n'ait pas a pousser elle-meme, dis-le :
-je te donnerai a chaque fois la commande a lancer.
+Si tu preferes ne pas pousser depuis cet assistant, lance simplement `git push` toi-meme dans
+Git Bash apres chaque commit.
 
-> Si tu veux aussi ouvrir le depot a un autre poste ou a un collaborateur :
-> Settings -> Collaborators -> Add people (son compte GitHub), ou utilise un jeton classique
-> (Settings -> Developer settings -> Personal access tokens -> Fine-grained, droit `Contents: write`
-> sur ce seul depot) et pousse avec `git push https://<user>:<token>@github.com/...` (jamais dans le code).
+> Pour un autre poste ou un collaborateur : Settings -> Collaborators -> Add people, ou un jeton
+> classique (Settings -> Developer settings -> Personal access tokens -> Fine-grained, droit
+> `Contents: write` sur ce seul depot). Ne mets jamais de jeton dans le code.
 
-## Etape 5 — Secrets du depot (Settings -> Secrets and variables -> Actions -> Secrets)
+## Etape 3 — Secrets du depot (Settings -> Secrets and variables -> Actions -> Secrets)
 
-A creer un par un avec **New repository secret** (ou avec `gh` : `gh secret set NOM < fichier`) :
+A creer un par un avec **New repository secret** :
 
 | Secret | Comment l'obtenir |
 |---|---|
@@ -74,16 +49,19 @@ A creer un par un avec **New repository secret** (ou avec `gh` : `gh secret set 
 | `YOUTUBE_CLIENT_SECRET` | voir `docs/SETUP_YOUTUBE.md` |
 | `YOUTUBE_REFRESH_TOKEN` | `python scripts/youtube_oauth.py --client-secrets client_secret.json` |
 
-Avec `gh`, pour le secret Freebuff :
+Avec [GitHub CLI](https://cli.github.com/) (`winget install --id GitHub.cli -e`, puis `gh auth login`) :
 
 ```sh
 gh secret set FREEBUFF_CREDENTIALS_JSON < .secrets/freebuff-credentials.json
+gh secret set YOUTUBE_CLIENT_ID
+gh secret set YOUTUBE_CLIENT_SECRET
+gh secret set YOUTUBE_REFRESH_TOKEN
 ```
 
 Alternative a `FREEBUFF_CREDENTIALS_JSON` : `FREEBUFF_AUTH_TOKEN` (le jeton seul) +
 `FREEBUFF_FINGERPRINT_ID` / `FREEBUFF_FINGERPRINT_HASH` si le CLI les demande.
 
-## Etape 6 — Variables du depot (onglet Variables ; toutes optionnelles)
+## Etape 4 — Variables du depot (onglet Variables ; toutes optionnelles)
 
 | Variable | Defaut | Role |
 |---|---|---|
@@ -95,29 +73,51 @@ Alternative a `FREEBUFF_CREDENTIALS_JSON` : `FREEBUFF_AUTH_TOKEN` (le jeton seul
 
 Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_HIGH --body 0`.
 
-## Etape 7 — Activer et tester le cron
+## Etape 5 — Activer et tester le cron
 
-- Le workflow `.github/workflows/shorts.yml` tourne chaque jour a **17:00 UTC** (18:00 Paris en hiver).
-  Change la ligne `cron:` pour une autre heure ou frequence.
+- Le workflow `.github/workflows/shorts.yml` tourne chaque jour a **17:00 UTC** (18:00 Paris en hiver,
+  19:00 en ete). Change la ligne `cron:` pour une autre heure ou frequence.
 - Onglet **Actions** -> **Shorts Factory** -> **Run workflow** :
   1. `dry_run = true` (simulation : genere, valide, ne publie pas, registre inchange) ;
-  2. `style` vide = **le style suivant de la rotation** (`style_rotation` dans `config/channel.json` :
-     `urban-sketch` -> `impasto` -> `halftone-dossier` -> `flat-space-explainer` -> retour au debut) ;
+  2. `style` vide = **le style suivant de la rotation** (voir etape 6) ;
   3. `agent_provider = freebuff`.
 - Le run depose un artefact `short-<run_id>` (video, miniature, meta, sources, logs, transcript Freebuff).
 - Quand le resultat te plait : relance avec `dry_run = false`, ou laisse le cron travailler.
 
-## Etape 8 — Rotation des styles
+## Etape 6 — Rotation des styles
 
-- `config/channel.json` -> `"style_rotation": ["urban-sketch", "impasto", "halftone-dossier", "flat-space-explainer"]`.
+- `config/channel.json` -> `style_rotation` :
+
+  ```json
+  ["urban-sketch", "impasto", "halftone-dossier", "flat-space-explainer", "crayon-book",
+   "paper-lantern", "silkscreen-poster", "vintage-collage", "spy-titles",
+   "assembly-line-diagram", "rubber-hose"]
+  ```
+
 - Le style du prochain short depend du **nombre de videos publiees** dans `state/published.json` :
-  0 publiee -> `urban-sketch`, 1 -> `impasto`, 2 -> `halftone-dossier`, 3 -> `flat-space-explainer`, 4 -> `urban-sketch`...
+  0 publiee -> `urban-sketch`, 1 -> `impasto`, 2 -> `halftone-dossier`, 3 -> `flat-space-explainer`,
+  4 -> `crayon-book`, 5 -> `paper-lantern`, 6 -> `silkscreen-poster`, 7 -> `vintage-collage`,
+  8 -> `spy-titles`, 9 -> `assembly-line-diagram`, 10 -> `rubber-hose`, 11 -> retour au debut.
 - Un `dry_run` ou un run echoue ne fait pas avancer la rotation.
-- Pour ajouter un style plus tard : ajoute son slug au tableau (verifie que `LEMO_LIB/styles/<slug>/STYLE.md` existe).
-- Pour forcer un style sur un run : champ `style` du workflow, ou `python scripts/pipeline.py prepare --style <slug>`.
+- Tous ces styles existent dans la bibliotheque Lemo-Opuscar
+  (`LEMO_LIB/styles/<slug>/STYLE.md`) et se produisent en code, sans generateur d'images externe.
+  `paper-lantern` demande 30 fps (le format accepte 24 ou 30 fps).
+- Pour ajouter un style plus tard : ajoute son slug au tableau (verifie que
+  `LEMO_LIB/styles/<slug>/STYLE.md` existe). Pour forcer un style sur un run : champ `style` du
+  workflow, ou `python scripts/pipeline.py prepare --style <slug>`.
 - `python scripts/pipeline.py status` affiche la rotation et le prochain style.
+- Apercus : `docs/style-previews/` (planches des pilotes + affiches des 11 styles).
 
-## Etape 9 — Registre anti-doublon
+## Etape 7 — Voix
+
+- Voix par defaut : **Qwen3-TTS** (`qwen3-tts-1.7b` via speech.cpp), langue `fr`, instruction de
+  base qui impose un francais fluide. Trois voix : `ryan` (narrateur), `aiden` (homme), `vivian`
+  (femme). Reglages dans `config/channel.json` -> `voice` ; jeu par ligne dans `voice/lines.json`
+  (`delivery`, `speed`, `pause_before` / `pause_after`).
+- Les modeles Qwen sont telecharges par `scripts/install_speechcpp.sh --pull "qwen3-tts-1.7b qwen3-asr-0.6b"`
+  et mis en cache (`~/.cache/speech.cpp`).
+
+## Etape 8 — Registre anti-doublon
 
 - `state/published.json` = source de verite ; `state/published.txt` = version lisible injectee dans le brief.
 - Apres publication, le workflow commit et pousse `state/` sur `main` avec `GITHUB_TOKEN`.
@@ -130,5 +130,5 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_HIGH --body 0`.
   depot public = minutes illimitees (mais ne mets jamais de secret dans le code, seulement dans Secrets).
 - Freebuff : gratuit ; le CLI est interactif, le workflow le pilote dans **tmux** et force
   `/reasoning` -> **High** quand le modele offre l'echelle.
-- Piper (voix) : local, gratuit, ~200 Mo de voix mises en cache. Qwen3-ASR : local, gratuit.
+- Qwen3-TTS / Qwen3-ASR (speech.cpp) : local, gratuit ; GPU si disponible, sinon CPU (plus lent).
 - YouTube Data API : quota par defaut 10 000 unites/jour ; un upload + miniature ≈ 2 000 unites.

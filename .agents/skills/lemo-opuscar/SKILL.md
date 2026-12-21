@@ -15,6 +15,29 @@ installees par le workflow. Ne relance pas l'installation.
    seulement pour apprendre des techniques (jamais pour reprendre son histoire ou ses plans).
 3. Le brief complet, le contrat de sortie et le registre des sujets deja publies sont dans
    `work/<run_id>/TASK.md` (fichier `TASK.md` a la racine du run).
-4. Outils du depot : `scripts/qwen_tts.py` (voix Qwen3-TTS), `scripts/voice_check.py`,
+4. Outils du depot : `scripts/qwen_tts.py` (voix Qwen3-TTS : `ryan`, `aiden`, `vivian`, avec
+   `delivery`, `speed`, `pause_before` / `pause_after`), `scripts/voice_check.py`,
    `scripts/make_thumbnail.py`, `scripts/validate_deliverable.py`.
 5. Livre `work/<run_id>/deliverable/` puis ecris `work/<run_id>/DONE` (derniere action).
+
+## Styles de la rotation
+
+Tous existent dans la bibliotheque (`$HOME/lemo-opuscar/styles/<slug>/STYLE.md`) et se produisent
+en code, sans generateur d'images externe :
+
+| Style | Slug | Particularite |
+|---|---|---|
+| Urban Sketch · Pen & Wash | `urban-sketch` | carnet de croquis, encre sepia, aquarelle |
+| Impasto Oil Painting | `impasto` | peinture epaisse au couteau |
+| Halftone Dossier | `halftone-dossier` | dossier d'archives, trame d'imprimerie |
+| Scale Zoom Explainer | `flat-space-explainer` | formes plates a l'echelle, bleu nuit |
+| Crayon Picture Book | `crayon-book` | livre illustre aux crayons de cire |
+| Paper-cut Lightbox | `paper-lantern` | theatre de papier decoupe en profondeur (30 fps) |
+| Silkscreen Travel Poster | `silkscreen-poster` | affiche serigraphie en aplats |
+| Vintage Engraving Collage | `vintage-collage` | collage de gravures et coupures anciennes |
+| 60s Spy Title Sequence | `spy-titles` | generique d'espionnage des annees 60 |
+| Assembly-Line Diagram | `assembly-line-diagram` | schema de chaine de montage |
+| 1930s Rubber Hose Cartoon | `rubber-hose` | cartoon des annees 30, gants blancs |
+
+Le style impose du run est dans `run.json` (`style`) et `TASK.md`. La rotation complete est dans
+`config/channel.json` (`style_rotation`).

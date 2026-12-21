@@ -11,7 +11,14 @@
     "urban-sketch",
     "impasto",
     "halftone-dossier",
-    "flat-space-explainer"
+    "flat-space-explainer",
+    "crayon-book",
+    "paper-lantern",
+    "silkscreen-poster",
+    "vintage-collage",
+    "spy-titles",
+    "assembly-line-diagram",
+    "rubber-hose"
   ],
   "format": {
     "width": 1080,
@@ -23,22 +30,17 @@
     "duration_max_s": 63
   },
   "voice": {
-    "engine": "piper",
-    "provider": "piper",
-    "voice": "tom",
+    "engine": "qwen",
+    "model": "qwen3-tts-1.7b",
+    "voice": "ryan",
     "language": "fr",
-    "length_scale": 0.97,
-    "gap_s": 0.30,
+    "speed": 1.0,
+    "gap_s": 0.28,
+    "instruct": "Speak fluent standard French with a natural French accent, clear articulation, expressive film narration. Never speak English.",
     "cast": {
-      "narrateur": "tom",
-      "temoin_homme": "pierre",
-      "femme": "jessica",
-      "femme_2": "siwis"
-    },
-    "qwen": {
-      "model": "qwen3-tts-1.7b",
-      "speaker": "ryan",
-      "instruct": "Native French speaker from Paris, standard French accent, deep warm male voice, vivid true-crime film trailer narration, brisk storytelling rhythm, clear articulation, slight dramatic pause before the reveal."
+      "narrateur": "ryan",
+      "temoin_homme": "aiden",
+      "femme": "vivian"
     },
     "asr_model": "qwen3-asr-0.6b"
   },

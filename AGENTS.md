@@ -31,15 +31,20 @@ suit les regles ci-dessous.
   Les dates/lieux n'apparaissent qu'en carton anime, 1–2 fois, lors d'un vrai changement.
 - **Sous-titres mot-a-mot dynamiques** : mot actif surligne, entree animee, position adaptee au plan,
   dans la zone sure (x 80–1000, y 1050–1620), chaque replique visible >= 1,8 s.
-- **Voix** : Piper fr_FR (francais natif) ; voix et `length_scale` par ligne pour changer de ton
-  ou faire parler un personnage (`pierre`, `jessica`, `siwis`).
+- **Voix** : Qwen3-TTS (`ryan` narrateur, `aiden` homme, `vivian` femme), francais fluide. Chaque
+  ligne porte un `delivery` (narration, murmure, cri, urgence, peur, suspense, grave, doux, triste,
+  colere, moqueur), un `speed` optionnel et des `pause_before` / `pause_after`.
 - **Miniature** : 1080x1920 (9:16), design dedie, texte dans la zone sure (bas 260 px reserve).
+- **Styles en rotation** : `urban-sketch`, `impasto`, `halftone-dossier`, `flat-space-explainer`,
+  `crayon-book`, `paper-lantern`, `silkscreen-poster`, `vintage-collage`, `spy-titles`,
+  `assembly-line-diagram`, `rubber-hose` (tous en code, sans generateur d'images externe).
 
 ## Outils fournis
 
-- `scripts/qwen_tts.py` : voix hors-ligne. Moteur **Piper** par defaut (`--engine piper`, voix
-  `tom`, `pierre`, `jessica`, `siwis`), Qwen3-TTS en option (`--engine qwen`). Une WAV par ligne +
-  `dur.json` + piste concatenee. Surcharges par ligne : `voice`, `length_scale` (Qwen : `seed`, `instruct`).
+- `scripts/qwen_tts.py` : voix hors-ligne Qwen3-TTS via speech.cpp (`qwen3-tts-1.7b` ; voix
+  `aiden`, `ryan`, `vivian`, ...). Une WAV par ligne (silence coupe, vitesse appliquee) + `dur.json`
+  + piste concatenee `narration.wav` + `narration.json`. Surcharges par ligne : `voice`, `delivery`,
+  `speed`, `pause_before`, `pause_after`, `instruct`, `seed`.
 - `scripts/voice_check.py` : verification de la voix (Qwen3-ASR) et rapport de similarite.
 - `scripts/make_thumbnail.py` : miniature verticale 1080x1920 a partir d'une image du film + textes.
 - `scripts/validate_deliverable.py` : controle final (format, duree, son, meta, miniature, doublons).
@@ -51,7 +56,9 @@ suit les regles ci-dessous.
 - Scenario d'abord : `TREATMENT.md` (3 structures candidates, choix, shot list, cue map, sound design)
   AVANT d'ouvrir le demo du style.
 - Images du film : 100 % code (HTML/CSS/Canvas/SVG/three.js), deterministe, 1080x1920.
-- Voix : Piper fr_FR (jamais Kokoro). Musique et foley : synthese ou echantillons libres listes dans `CREDITS`.
-- Controle : stills de style, 2 planches contact, controle de lecture, ASR, loudness -14 LUFS, aucune image noire.
+- Voix : Qwen3-TTS (francais d'abord ; jamais de voix anglaise). Musique et foley : synthese ou
+  echantillons libres listes dans `CREDITS`.
+- Controle : stills de style, 2 planches contact, controle de lecture, ASR, loudness -14 LUFS,
+  aucune image noire.
 - Faits verifies et sources citees dans `FACTS.md` et `meta.json`. Pas de logos, photos ou musiques protegees.
 - Aucune mention LemoLab / Lemo-Opuscar a l'ecran.

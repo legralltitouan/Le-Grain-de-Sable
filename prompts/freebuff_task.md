@@ -47,21 +47,30 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
 - **Vertical 1080x1920, {{FPS}} fps** (si `STYLE.md` impose 30 fps, garde 24 ou 30 : les deux sont acceptes).
 - **Duree finale entre {{DURATION_MIN}} et {{DURATION_MAX}} s** (vise {{DURATION_TARGET}} s).
 
-### 2.1 Narration et voix (voix francaises natives Piper)
-- **Narration francaise** avec les voix Piper de `config/channel.json` (voix principale : `{{SPEAKER}}`,
-  moteur `{{VOICE_ENGINE}}`, `length_scale` par defaut {{LENGTH_SCALE}}). **8 a 12 lignes**,
-  **90 a 110 mots au total** : phrases courtes, vives, une idee par ligne. Vise **46–54 s de parole**
-  (calibre sur `dur.json` : la duree varie ; resserre les lignes ou change `length_scale` si besoin).
-- **Rythme rapide et dynamique** : pas de phrase molle, pas de remplissage. Chaque ligne fait avancer
-  l'histoire (fait, doute, retournement). La voix ne doit jamais sembler lire un texte.
-- **Changement de voix et de ton quand c'est coherent avec la scene** :
-  - narrateur = `{{SPEAKER}}` (voix principale) pour la narration ;
-  - une replique directe d'un personnage (dialogue, cri, temoignage, lettre lue) peut etre dite
-    avec **une autre voix** (`pierre` pour un homme, `jessica` ou `siwis` pour une femme) et un
-    `length_scale` different (ex. 0.90 pour l'urgence, 1.10 pour un murmure) ;
-  - un changement de ton peut aussi se faire avec la meme voix : `length_scale` plus rapide (0.90–0.94)
-    pour une acceleration, plus lent (1.06–1.12) pour un aveu ou une phrase de fin ;
-  - n'utilise une autre voix que si le recit le justifie (2 a 4 lignes maximum), sinon on perd le fil.
+### 2.1 Narration et voix (Qwen3-TTS : ryan, aiden, vivian)
+- **Narration francaise, fluide et naturelle** avec Qwen3-TTS (`{{VOICE_MODEL}}`, langue `fr`,
+  instruction de base qui impose un francais standard sans accent anglais). **8 a 12 lignes**,
+  **90 a 110 mots au total** : phrases courtes, vives, une idee par ligne. Vise **42–50 s de parole**
+  (calibre sur `narration.json` / `dur.json` : la duree varie ; resserre les lignes ou ajuste `speed`).
+- **Trois voix pertinentes** (change de voix seulement quand le recit le justifie, 2 a 4 lignes max,
+  sinon on perd le fil) :
+  - `{{SPEAKER}}` (`ryan` par defaut : homme, voix dynamique au rythme soutenu) = narrateur ;
+  - `aiden` (homme clair et solaire) = replique d'un personnage masculin, temoin, confession, alerte ;
+  - `vivian` (femme jeune, lumineuse et mordante) = replique d'un personnage feminin, victime, lettre.
+- **Jouer chaque ligne** : le narrateur ne lit pas un texte, il raconte. Chaque ligne recoit un
+  `delivery` (ton) pertinent :
+  `narration` (defaut), `normal`, `murmure` (secret, confidence), `cri` (panique, ordre),
+  `urgence` (action, poursuite), `peur` (effroi, souffle court), `suspense` (bas, lent, tenu),
+  `grave` (solennel, verdict), `doux` (tendre, intime), `triste` (abattu), `colere` (rage froide),
+  `moqueur` (suffisant, ironique).
+  Exemple : la confession d'un temoin en `murmure`, l'alerte d'un marin en `cri`, le retournement
+  en `suspense`, la chute en `grave`. Un cri ou un murmure doit etre justifie par la scene.
+- **Vitesse** : `speed` (1.0 = normal ; 0.85–0.95 plus lent, 1.05–1.18 plus rapide) est applique
+  automatiquement (atempo, hauteur conservee). Chaque preset `delivery` a une vitesse par defaut ;
+  `speed` la surcharge ligne par ligne. Accelere dans l'action, ralentis sur le retournement.
+- **Blancs** : `pause_before` / `pause_after` en secondes (0 a 0.8 s) pour marquer un silence
+  dramatique avant ou apres une ligne (ex. 0.45 s avant une revelation). Entre deux lignes, le
+  silence de base est `gap_s` ({{GAP_S}} s). Jamais plus de 1 s sans voix ni mouvement.
 
 ### 2.2 Sous-titres incrustes **dynamiques** (mot-a-mot)
 - Style « Shorts » vivant : **groupes de 2 a 5 mots** en gros, gras, tres lisibles, dans une
@@ -107,29 +116,31 @@ Ecris `{{RUN_DIR}}/deliverable/film/TREATMENT.md` : 3 structures candidates puis
 logline, arc (accroche dans les **1,5 premiere seconde** → mise en place → retournement → fin qui fait echo),
 benchmark (ce qu'on apprend / ce qu'on ne prend pas), **shot list de 12 a 20 plans** (cadrage, angle,
 mouvement, duree, action, raison), beat sheet seconde par seconde, cue map musicale, table de sound design,
-plan des voix (quelle voix, quel `length_scale` par ligne), design typographique et des sous-titres
+plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par ligne), design typographique et des sous-titres
 (position, couleur du mot actif, animation), cartons date (1–2 maximum, avec leur animation).
 
-### 4.2 Voix Piper (obligatoire)
+### 4.2 Voix Qwen3-TTS (obligatoire)
 1. Ecris `{{RUN_DIR}}/voice/lines.json` : liste d'objets
-   `{"id":"l01","text":"...","say":"..."}` avec en option `"voice"` (`tom`, `pierre`, `jessica`, `siwis`),
-   `"length_scale"` (0.90 = rapide, 1.0 = normal, 1.10 = lent).
-   - `text` = sous-titre affiche (chiffres en chiffres). `say` = texte prononce (nombres ecrits en toutes lettres, noms simples).
+   `{"id":"l01","text":"...","say":"...","voice":"ryan","delivery":"narration","speed":1.0,"pause_after":0.25}`.
+   - `text` = sous-titre affiche (chiffres en chiffres). `say` = texte prononce (nombres ecrits en toutes lettres, noms propres simplifies pour une prononciation francaise propre).
+   - `voice` : `{{SPEAKER}}` (narrateur), `aiden` (homme), `vivian` (femme). `delivery` : ton (tableau 2.1). `speed` : optionnel (surcharge la vitesse du preset). `pause_before` / `pause_after` : optionnels, en secondes. `instruct` : optionnel, precision de jeu en anglais. `seed` : optionnel, pour rejouer une prise identique.
    - Une ligne = une phrase courte (1,5–5 s). Ordonne les lignes dans l'ordre de narration.
-   - Voix : `tom` (homme, narrateur), `pierre` (homme), `jessica` (femme), `siwis` (femme).
+   - Plan de voix : note dans `TREATMENT.md`, pour chaque ligne, la voix, le ton, la vitesse et les blancs choisis (et pourquoi).
 2. Genere la voix :
    ```sh
    {{TTS_CMD}}
    ```
-   Options utiles : `--lines FILE --out DIR [--concat out.wav] [--engine piper|qwen] [--voice tom|pierre|jessica|siwis] [--length-scale 1.0] [--gap 0.3] [--force]`.
-   Sortie : `<id>.wav` par ligne (silence coupe) + `dur.json` + piste concatenee si `--concat`.
+   Toutes les options : `--lines FILE --out DIR --concat out.wav --model {{VOICE_MODEL}} --voice {{SPEAKER}} --language fr --instruct "..." --speed 1.0 --gap {{GAP_S}} --threads {{WORKERS}} [--force]`.
+   Sortie : `<id>.wav` par ligne (silence coupe, vitesse appliquee), `dur.json` (duree de chaque ligne),
+   `narration.wav` (piste concatenee avec les blancs) et `narration.json` (debut/fin de chaque ligne
+   sur la piste concatenee : utilise-le pour caler la timeline et les sous-titres).
+   Les presets `delivery` ajoutent leur direction de jeu a l'instruction de base ; `instruct` par ligne ajoute une precision.
 3. Verifie la voix :
    ```sh
    {{PY}} scripts/voice_check.py --lines {{RUN_DIR}}/voice/lines.json --voice-dir {{RUN_DIR}}/voice --report {{RUN_DIR}}/voice/asr_report.json --language fr
    ```
-   Corrige les lignes mal prononcees (reecris `say`, ajuste `length_scale`) et regenere jusqu'a un rapport propre.
-4. **Construis la timeline a partir des durees reelles** (`dur.json`) : la voix dicte le rythme des plans.
-   Aucun temps mort : les plans se coupent sur les accents de la voix, pas apres.
+   Corrige les lignes mal prononcees : reecris `say` (ex. « Mary Celeste » -> « Mari Celeste »), change `seed` ou `delivery`, puis regenere avec `--force` jusqu'a un rapport propre. Verifie aussi qu'aucune ligne ne sonne anglaise.
+4. **Construis la timeline a partir des durees reelles** (`dur.json` + `narration.json`) : la voix dicte le rythme des plans. Les blancs de `pause_before` / `pause_after` sont des respirations : l'image continue de bouger. Aucun temps mort : les plans se coupent sur les accents de la voix, pas apres.
 
 ### 4.3 Image (100 % code)
 - `{{RUN_DIR}}/deliverable/film/index.html` expose `window.DUR`, `window.render(t)`, `window.READY`, `window.EV`, `window.TEXTS(t)`.
@@ -164,7 +175,7 @@ plan des voix (quelle voix, quel `length_scale` par ligne), design typographique
 | `thumbnail.jpg` | miniature **verticale 9:16 — 1080x1920** JPEG < 2 Mo, design dedie (voir 4.6) |
 | `thumbnail.json` | la specification passee a `make_thumbnail.py` |
 | `meta.json` | metadonnees YouTube (voir 4.7) |
-| `film/` | projet source complet : `index.html`, `build.sh`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `subtitles_fr.srt`, `final.mp4`, `poster.jpg`, `out/` (video, mix), `voice/lines.json`, `voice/dur.json` |
+| `film/` | projet source complet : `index.html`, `build.sh`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `subtitles_fr.srt`, `final.mp4`, `poster.jpg`, `out/` (video, mix), `voice/` (lines.json, dur.json, wavs, narration.wav, narration.json) |
 
 ### 4.6 Miniature verticale 9:16 (design dedie, pas une capture brute)
 1. Extrais 2–3 images fortes du film **sans texte incruste ni sous-titre** si possible (`ffmpeg -ss <t> -i short.mp4 -frames:v 1 -q:v 2 frame.jpg`).
@@ -193,9 +204,9 @@ plan des voix (quelle voix, quel `length_scale` par ligne), design typographique
   "language": "fr",
   "duration_s": 58.2,
   "style": "{{STYLE}}",
-  "voice": "piper / {{SPEAKER}}",
+  "voice": "qwen3-tts / {{SPEAKER}} (+ aiden, vivian)",
   "sources": ["https://source1", "https://source2", "https://source3"],
-  "credits": "voix Piper fr_FR (voix francaises natives) ; polices OFL ... ; echantillons CC0 ..."
+  "credits": "voix Qwen3-TTS (qwen3-tts-1.7b, speech.cpp) ; polices OFL ... ; echantillons CC0 ..."
 }
 ```
 Regles : `title` <= 100 caracteres ; `description` <= 4900 caracteres et contient au moins 3 hashtags dont `#Shorts` ;
