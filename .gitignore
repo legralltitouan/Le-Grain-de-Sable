@@ -1,0 +1,21 @@
+# Production runs (each run lives in work/<run_id>/)
+work/
+
+# Secrets locaux (jamais committer)
+.secrets/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+
+# Local test outputs
+tests/out/
+tests/tmp/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.log

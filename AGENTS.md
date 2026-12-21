@@ -1,0 +1,57 @@
+# AGENTS.md — Shorts Factory
+
+Ce depot produit automatiquement un YouTube Short par execution (~60 s, vertical, francais).
+Tout agent lance dans ce depot (Freebuff en CI, OpenCode, Kilo Code, ou un agent local)
+suit les regles ci-dessous.
+
+## Regles absolues
+
+1. **Lis d'abord `TASK.md` du run** (chemin donne dans le message, ou `work/<run_id>/TASK.md`).
+   Il contient le brief complet, le style (choisi par la rotation `style_rotation` de
+   `config/channel.json`), le registre des sujets deja publies et le contrat de sortie.
+2. **Ne publie rien, ne fais aucun commit, ne modifie jamais** `state/`, `config/`, `scripts/`, `.github/`.
+   Tu travailles uniquement dans `work/<run_id>/`.
+3. **Ne refais jamais un sujet** liste dans `state/published.txt` / `state/published.json`.
+   Le pipeline rejette toute ressemblance (cle, titre, empreinte video).
+4. **Bibliotheque Lemo-Opuscar** : `$HOME/lemo-opuscar` (ou `$LEMO_LIB`).
+   Lis `$LEMO_LIB/AGENTS.md`, `$LEMO_LIB/DIRECTOR.md`, `$LEMO_LIB/TECHNIQUE.md` et
+   `$LEMO_LIB/styles/<style>/STYLE.md` avant de produire.
+5. **Sortie** dans `work/<run_id>/deliverable/` :
+   `short.mp4`, `thumbnail.jpg` (verticale 1080x1920), `meta.json`, et le projet source dans `film/`
+   (`index.html`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `build.sh`, sous-titres).
+   Puis `python3 scripts/validate_deliverable.py --run-dir work/<run_id>` doit afficher PASS.
+6. **Fin de mission** : ecris `work/<run_id>/DONE` (derniere action, via un outil de shell).
+   En cas de blocage impossible a resoudre : `work/<run_id>/FAILED` avec la raison.
+
+## Regles de mise en scene (resume du brief)
+
+- **Rythme rapide** : 12–20 plans, changement visuel toutes les 1,5–2,5 s, accroche en 1,5 s,
+  transitions variees, 5 mouvements de camera minimum, micro-animations permanentes.
+- **Aucun HUD fixe** : pas de date/lieu/compteur permanent, pas de « PIECE 06 » ni de numero de dossier.
+  Les dates/lieux n'apparaissent qu'en carton anime, 1–2 fois, lors d'un vrai changement.
+- **Sous-titres mot-a-mot dynamiques** : mot actif surligne, entree animee, position adaptee au plan,
+  dans la zone sure (x 80–1000, y 1050–1620), chaque replique visible >= 1,8 s.
+- **Voix** : Piper fr_FR (francais natif) ; voix et `length_scale` par ligne pour changer de ton
+  ou faire parler un personnage (`pierre`, `jessica`, `siwis`).
+- **Miniature** : 1080x1920 (9:16), design dedie, texte dans la zone sure (bas 260 px reserve).
+
+## Outils fournis
+
+- `scripts/qwen_tts.py` : voix hors-ligne. Moteur **Piper** par defaut (`--engine piper`, voix
+  `tom`, `pierre`, `jessica`, `siwis`), Qwen3-TTS en option (`--engine qwen`). Une WAV par ligne +
+  `dur.json` + piste concatenee. Surcharges par ligne : `voice`, `length_scale` (Qwen : `seed`, `instruct`).
+- `scripts/voice_check.py` : verification de la voix (Qwen3-ASR) et rapport de similarite.
+- `scripts/make_thumbnail.py` : miniature verticale 1080x1920 a partir d'une image du film + textes.
+- `scripts/validate_deliverable.py` : controle final (format, duree, son, meta, miniature, doublons).
+- `$LEMO_LIB/core/` : rendu headless (still/video/events/readcheck), mix/mux, sampler, sfx, srt.
+  Toujours masteriser avec `LEMO_COLOR=bt709 sh core/render/mux.sh ...` (sortie yuv420p/bt709 exigee).
+
+## Style de travail
+
+- Scenario d'abord : `TREATMENT.md` (3 structures candidates, choix, shot list, cue map, sound design)
+  AVANT d'ouvrir le demo du style.
+- Images du film : 100 % code (HTML/CSS/Canvas/SVG/three.js), deterministe, 1080x1920.
+- Voix : Piper fr_FR (jamais Kokoro). Musique et foley : synthese ou echantillons libres listes dans `CREDITS`.
+- Controle : stills de style, 2 planches contact, controle de lecture, ASR, loudness -14 LUFS, aucune image noire.
+- Faits verifies et sources citees dans `FACTS.md` et `meta.json`. Pas de logos, photos ou musiques protegees.
+- Aucune mention LemoLab / Lemo-Opuscar a l'ecran.

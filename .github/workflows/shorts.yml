@@ -1,0 +1,204 @@
+name: Shorts Factory
+
+# Un short par execution : l'agent Freebuff (raisonnement High, pilote dans tmux) produit le film,
+# le pipeline valide, publie sur YouTube, puis met a jour le registre state/published.* pour ne
+# jamais refaire un sujet deja publie.
+
+on:
+  schedule:
+    # Tous les jours a 17:00 UTC (18:00 Paris en hiver, 19:00 en ete)
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Sujet impose (vide = l'agent choisit un sujet neuf)"
+        required: false
+        default: ""
+      style:
+        description: "Style Lemo-Opuscar (vide = style suivant de la rotation config/channel.json)"
+        required: false
+        default: ""
+      dry_run:
+        description: "Simulation : genere et valide, ne publie pas, ne modifie pas le registre"
+        type: boolean
+        default: false
+      privacy:
+        description: "Visibilite YouTube"
+        type: choice
+        options: [public, unlisted, private]
+        default: public
+      agent_provider:
+        description: "Agent de production"
+        type: choice
+        options: [freebuff, auto, opencode, kilo]
+        default: freebuff
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shorts-publish
+  cancel-in-progress: false
+
+env:
+  TTS_MODEL: qwen3-tts-1.7b
+  ASR_MODEL: qwen3-asr-0.6b
+  LEMO_COLOR: bt709
+
+jobs:
+  produce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system tools (ffmpeg 7+, tmux, unzip, polices)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends tmux unzip xz-utils libnss3 libnspr4 libgbm1 libasound2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libpango-1.0-0 libcairo2 fonts-liberation || \
+          sudo apt-get install -y -qq --no-install-recommends tmux unzip xz-utils libnss3 libnspr4 libgbm1 libasound2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libatk1.0-0 libatk-bridge2.0-0 libcups2 libpango-1.0-0 libcairo2 fonts-liberation
+          curl -fsSL --retry 3 -o /tmp/ffmpeg.tar.xz https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz
+          mkdir -p /tmp/ffmpeg-static
+          tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ffmpeg-static --strip-components=1
+          sudo cp /tmp/ffmpeg-static/ffmpeg /tmp/ffmpeg-static/ffprobe /usr/local/bin/
+          ffmpeg -version | head -1
+          tmux -V
+
+      - name: Install pipeline Python deps
+        run: python3 -m pip install --quiet --disable-pip-version-check -r requirements.txt
+
+      - name: Date (cache hebdomadaire)
+        id: date
+        run: echo "week=$(date -u +%Y-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Lemo-Opuscar (bibliotheque + venv + Chromium)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/lemo-opuscar
+            ~/.cache/ms-playwright
+          key: lemo-${{ runner.os }}-${{ steps.date.outputs.week }}
+          restore-keys: lemo-${{ runner.os }}-
+
+      - name: Cache modeles Qwen (TTS + ASR)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/speech.cpp
+          key: speechcpp-${{ env.TTS_MODEL }}-${{ env.ASR_MODEL }}-v1
+          restore-keys: speechcpp-
+
+      - name: Cache voix Piper (francais)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/piper/voices
+          key: piper-voices-fr-v1
+
+      - name: Install Lemo-Opuscar (coeur)
+        run: bash scripts/setup_lemo_ci.sh
+
+      - name: Install speech.cpp (Qwen3-TTS + Qwen3-ASR)
+        run: bash scripts/install_speechcpp.sh --pull "${TTS_MODEL} ${ASR_MODEL}"
+
+      - name: Install Piper French voices
+        run: bash scripts/install_piper.sh
+
+      - name: Install Freebuff CLI
+        if: ${{ (inputs.agent_provider || 'freebuff') == 'freebuff' || (inputs.agent_provider || 'freebuff') == 'auto' || github.event_name == 'schedule' }}
+        run: |
+          npm install -g freebuff@latest
+          freebuff --version
+
+      - name: Seed Freebuff credentials (secret -> ~/.config/manicode)
+        if: ${{ (inputs.agent_provider || 'freebuff') == 'freebuff' || (inputs.agent_provider || 'freebuff') == 'auto' || github.event_name == 'schedule' }}
+        continue-on-error: ${{ (inputs.agent_provider || 'freebuff') == 'auto' }}
+        env:
+          FREEBUFF_CREDENTIALS_JSON: ${{ secrets.FREEBUFF_CREDENTIALS_JSON }}
+          FREEBUFF_AUTH_TOKEN: ${{ secrets.FREEBUFF_AUTH_TOKEN }}
+          FREEBUFF_FINGERPRINT_ID: ${{ secrets.FREEBUFF_FINGERPRINT_ID }}
+          FREEBUFF_FINGERPRINT_HASH: ${{ secrets.FREEBUFF_FINGERPRINT_HASH }}
+          FREEBUFF_PRESET_EFFORTS: ${{ vars.FREEBUFF_PRESET_EFFORTS }}
+        run: python3 scripts/seed_freebuff_ci.py
+
+      - name: Prepare production run (TASK.md)
+        id: prep
+        env:
+          TOPIC: ${{ inputs.topic }}
+          STYLE: ${{ inputs.style }}
+        run: |
+          args=(prepare --mode ci)
+          if [ -n "${TOPIC:-}" ]; then args+=(--topic "$TOPIC"); fi
+          if [ -n "${STYLE:-}" ]; then args+=(--style "$STYLE"); fi
+          python3 scripts/pipeline.py "${args[@]}"
+
+      - name: Production (agent + Qwen TTS + Lemo-Opuscar)
+        env:
+          AGENT_PROVIDER: ${{ inputs.agent_provider || (vars.AGENT_PROVIDER || 'freebuff') }}
+          AGENT_TIMEOUT_SEC: "6600"
+          FREEBUFF_REQUIRE_HIGH: ${{ vars.FREEBUFF_REQUIRE_HIGH || '0' }}
+          FREEBUFF_MODEL_PREFER: ${{ vars.FREEBUFF_MODEL_PREFER }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          KILO_MODEL: ${{ vars.KILO_MODEL }}
+          PRODUCTION_WORKERS: "4"
+        run: |
+          chmod +x scripts/agent_run.sh
+          bash scripts/agent_run.sh "${{ steps.prep.outputs.run_dir }}"
+
+      - name: Validate + publish to YouTube
+        id: publish
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || (vars.SHORTS_DRY_RUN == '1') }}
+          INPUT_PRIVACY: ${{ inputs.privacy }}
+        run: |
+          args=(publish --run-dir "${{ steps.prep.outputs.run_dir }}")
+          if [ "${DRY_RUN:-false}" = "true" ]; then args+=(--dry-run); fi
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ -n "${INPUT_PRIVACY:-}" ]; then args+=(--privacy "$INPUT_PRIVACY"); fi
+          python3 scripts/pipeline.py "${args[@]}"
+
+      - name: Update registry (state/published.*)
+        if: ${{ success() && !(inputs.dry_run == true) }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "shorts-factory[bot]"
+          git config user.email "shorts-factory[bot]@users.noreply.github.com"
+          git add state/published.json state/published.txt
+          if git diff --cached --quiet; then
+            echo "Registre inchange."
+            exit 0
+          fi
+          topic_key="$(python3 -c "import json;v=json.load(open('state/published.json'))['videos'][-1];print(v['topic_key'])")"
+          git commit -m "chore(state): publie ${topic_key}"
+          git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Upload artifacts (film, miniature, metadonnees, transcript)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: short-${{ steps.prep.outputs.run_id || github.run_id }}
+          path: |
+            work/
+            state/published.txt
+          retention-days: 14
+          if-no-files-found: warn

@@ -1,0 +1,78 @@
+{
+  "channel": {
+    "name": "Chroniques du Mystere",
+    "language": "fr-FR",
+    "genre": "fait divers, affaires classees et mysteres historiques documentes",
+    "audience": "grand public francophone, amateur de recits vrais et de suspense",
+    "tone": "narrateur de film a suspens : rythme soutenu, captivant, jamais sensationaliste, factuel"
+  },
+  "style": "urban-sketch",
+  "style_rotation": [
+    "urban-sketch",
+    "impasto",
+    "halftone-dossier",
+    "flat-space-explainer"
+  ],
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 24,
+    "allowed_fps": [24, 30],
+    "duration_target_s": 58,
+    "duration_min_s": 48,
+    "duration_max_s": 63
+  },
+  "voice": {
+    "engine": "piper",
+    "provider": "piper",
+    "voice": "tom",
+    "language": "fr",
+    "length_scale": 0.97,
+    "gap_s": 0.30,
+    "cast": {
+      "narrateur": "tom",
+      "temoin_homme": "pierre",
+      "femme": "jessica",
+      "femme_2": "siwis"
+    },
+    "qwen": {
+      "model": "qwen3-tts-1.7b",
+      "speaker": "ryan",
+      "instruct": "Native French speaker from Paris, standard French accent, deep warm male voice, vivid true-crime film trailer narration, brisk storytelling rhythm, clear articulation, slight dramatic pause before the reveal."
+    },
+    "asr_model": "qwen3-asr-0.6b"
+  },
+  "thumbnail": {
+    "width": 1080,
+    "height": 1920,
+    "kicker": "L'AFFAIRE EN 60 SECONDES",
+    "accent": "#FFD23F",
+    "ink": "#FFFFFF",
+    "shade": "#07070B",
+    "font_title": "assets/fonts/Anton-Regular.ttf",
+    "font_kicker": "assets/fonts/BarlowCondensed-Bold.ttf",
+    "font_foot": "assets/fonts/BarlowCondensed-SemiBold.ttf"
+  },
+  "youtube": {
+    "category_id": "24",
+    "privacy": "public",
+    "made_for_kids": false,
+    "license": "youtube",
+    "shorts_hashtag": "#Shorts",
+    "default_tags": [
+      "fait divers",
+      "histoire vraie",
+      "enquete",
+      "mystere",
+      "affaire classee",
+      "true crime",
+      "Shorts"
+    ]
+  },
+  "limits": {
+    "agent_timeout_minutes": 110,
+    "min_sources": 2,
+    "duration_min_s": 48,
+    "duration_max_s": 63
+  }
+}
