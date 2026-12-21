@@ -126,7 +126,7 @@ def get_service():
     missing = [n for n, v in (("YOUTUBE_CLIENT_ID", cid), ("YOUTUBE_CLIENT_SECRET", csec), ("YOUTUBE_REFRESH_TOKEN", rtok)) if not v]
     if missing:
         raise RuntimeError("secrets YouTube manquants : " + ", ".join(missing))
-    creds = Credentials(client_id=cid, client_secret=csec, refresh_token=rtok, token_uri=TOKEN_URI, scopes=SCOPES)
+    creds = Credentials(token=None, client_id=cid, client_secret=csec, refresh_token=rtok, token_uri=TOKEN_URI, scopes=SCOPES)
     creds.refresh(Request())
     return build("youtube", "v3", credentials=creds, cache_discovery=False)
 
