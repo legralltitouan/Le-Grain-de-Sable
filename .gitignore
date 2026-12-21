@@ -3,6 +3,7 @@ work/
 
 # Secrets locaux (jamais committer)
 .secrets/
+client_secret*.json
 
 # Python
 .venv/
