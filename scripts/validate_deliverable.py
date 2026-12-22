@@ -16,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audio_qc  # noqa: E402
 import registry  # noqa: E402
 
 URL_RE = re.compile(r"https?://[^\s)\]>\"']+")
@@ -118,7 +119,7 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
     if not film.is_dir():
         err("dossier manquant : deliverable/film/")
     else:
-        for name in ("index.html", "TREATMENT.md", "CREDITS", "FACTS.md", "build.sh"):
+        for name in ("index.html", "TREATMENT.md", "CREDITS", "FACTS.md", "build.sh", "events.json"):
             if not (film / name).is_file():
                 err(f"fichier manquant dans film/ : {name}")
         if not list(film.glob("*.srt")):
@@ -183,6 +184,15 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
             info["black_segments"] = blacks
             if blacks:
                 err(f"segments noirs >= 1 s : {blacks}")
+            # --- 2b. sante du son : pas de coupure totale, pas de longue fin sans voix
+            aq = audio_qc.analyze(short, film / "events.json", duration)
+            info["audio_gaps"] = aq["info"]["gaps"]
+            info["last_line_end_s"] = aq["info"]["last_line_end_s"]
+            info["speech_tail_s"] = aq["info"]["speech_tail_s"]
+            for msg in aq["errors"]:
+                err(msg)
+            if (film / "events.json").is_file() and aq["info"]["last_line_end_s"] is None:
+                err("events.json : aucun evenement 'line' (start/end des lignes de voix) — requis pour le controle du son")
         except Exception as exc:  # noqa: BLE001
             err(f"analyse video impossible : {exc}")
 

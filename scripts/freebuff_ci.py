@@ -2,7 +2,8 @@
 """Pilote le CLI Freebuff (TUI interactive) dans une session tmux, en CI.
 
 Pourquoi tmux : le CLI Freebuff n'a pas de mode headless. On le lance donc dans un
-terminal virtuel, on force le raisonnement (commande /reasoning -> High), on envoie une
+terminal virtuel, on force le raisonnement au niveau Max (commande /reasoning ; si le
+modele n'offre pas Max, on prend le plus haut niveau de son echelle), on envoie une
 consigne courte qui pointe sur <run_dir>/TASK.md (le brief complet reste sur disque : un
 collage de 20 Ko n'est pas pris en compte par la zone de saisie du CLI), puis on attend
 que l'agent ecrive <run_dir>/DONE (ou <run_dir>/FAILED). Si l'agent s'arrete sans DONE
@@ -14,8 +15,9 @@ Usage :
 
 Variables utiles :
   FREEBUFF_BIN (defaut: freebuff)      FREEBUFF_EXTRA_ARGS (defaut: vide)
-  AGENT_TIMEOUT_SEC (defaut: 6600)     FREEBUFF_REQUIRE_HIGH (defaut: 0)
-  FREEBUFF_MODEL_PREFER (defaut: vide) FREEBUFF_SESSION (defaut: fb-<run_id>)
+  AGENT_TIMEOUT_SEC (defaut: 6600)     FREEBUFF_REQUIRE_EFFORT (defaut: 0)
+  FREEBUFF_EFFORT (defaut: Max)        FREEBUFF_MODEL_PREFER (defaut: vide)
+  FREEBUFF_SESSION (defaut: fb-<run_id>)
 
 Codes de sortie : 0 = DONE, 1 = echec / timeout / FAILED.
 """
@@ -33,8 +35,11 @@ import time
 from pathlib import Path
 
 EFFORT_LABELS = ["Instant", "Minimal", "Low", "Balanced", "High", "Extra high", "Max", "Ultra"]
+# Ordre de repli quand le niveau demande n'existe pas dans l'echelle du modele courant.
+EFFORT_FALLBACK = ["Max", "Ultra", "Extra high", "High", "Balanced", "Low", "Minimal", "Instant"]
+DEFAULT_EFFORT = "Max"
 ROW_RE = re.compile(r"^[›>]?\s*(" + "|".join(re.escape(x) for x in EFFORT_LABELS) + r")\b")
-FOOTER_HIGH_RE = re.compile(r"•\s*High\b", re.IGNORECASE)
+EFFORT_FOOTER_RES = {e: re.compile(r"•\s*" + re.escape(e) + r"\b", re.IGNORECASE) for e in EFFORT_LABELS}
 FLASH_RE = re.compile(r"DeepSeek V4\.1 Flash(?!\s*(?:Fast|Slow|Efficient))")
 
 # Libelles d'interface du CLI Freebuff (verifies dans le bundle 0.2.39) : barre de statut,
@@ -139,7 +144,7 @@ def wait_boot(tui: TUI, log: Log, timeout: int = 240) -> str:
 
 def footer_line(pane: str) -> str:
     for line in pane.splitlines():
-        if "•" in line and ("/model to change" in line or "• High" in line or "• Low" in line or "• Max" in line):
+        if "•" in line and ("/model to change" in line or any(("• " + e) in line for e in EFFORT_LABELS)):
             return line.strip()
     for line in pane.splitlines():
         if "•" in line and ("· " in line or " ·" in line):
@@ -183,28 +188,47 @@ def open_reasoning(tui: TUI, log: Log, timeout: int = 25):
     return "unknown"
 
 
-def select_high_reasoning(tui: TUI, log: Log) -> bool:
-    """Dans le picker ouvert, deplace le curseur sur 'High' puis valide."""
+def pick_effort_label(labels: list[str], target: str) -> tuple[str | None, bool]:
+    """Choisit le libelle de raisonnement a cocher dans l'echelle du modele.
+
+    Retourne (libelle, exact) : le niveau demande s'il existe, sinon le plus haut niveau
+    disponible selon EFFORT_FALLBACK.
+    """
+    if target in labels:
+        return target, True
+    for label in EFFORT_FALLBACK:
+        if label in labels:
+            return label, False
+    return None, False
+
+
+def select_reasoning(tui: TUI, log: Log, target: str) -> tuple[str, bool]:
+    """Dans le picker ouvert, deplace le curseur sur le niveau vise puis valide."""
+    desired: str | None = None
     for _ in range(len(EFFORT_LABELS) + 2):
         pane = tui.capture()
         rows = reasoning_rows(pane)
         if not rows:
             break
         labels = [r[0] for r in rows]
+        if desired is None:
+            desired, exact = pick_effort_label(labels, target)
+            if desired is None:
+                log(f"echelle de raisonnement sans niveau exploitable : {labels}")
+                tui.keys("Escape")
+                time.sleep(0.6)
+                return "", False
+            if not exact:
+                log(f"niveau '{target}' absent de l'echelle {labels} -> choix du plus haut niveau : {desired}")
         selected = next((r[0] for r in rows if r[1]), None)
-        if selected == "High":
+        if selected == desired:
             tui.keys("Enter")
             time.sleep(1.0)
-            return True
-        if "High" not in labels:
-            log(f"echelle de raisonnement sans 'High' : {labels}")
-            tui.keys("Escape")
-            time.sleep(0.6)
-            return False
+            return desired, desired == target
         tui.keys("Down")
         time.sleep(0.35)
     tui.keys("Escape")
-    return False
+    return "", False
 
 
 def pick_model(tui: TUI, log: Log, prefer: str, timeout: int = 25) -> bool:
@@ -240,7 +264,8 @@ def pick_model(tui: TUI, log: Log, prefer: str, timeout: int = 25) -> bool:
     return False
 
 
-def force_high(tui: TUI, log: Log, require: bool, prefer_model: str) -> None:
+def force_effort(tui: TUI, log: Log, require: bool, prefer_model: str, target: str = DEFAULT_EFFORT) -> None:
+    """Force le niveau de raisonnement vise (Max par defaut, ou le plus haut niveau du modele)."""
     if prefer_model:
         if pick_model(tui, log, prefer_model):
             log(f"modele impose : {prefer_model}")
@@ -249,18 +274,17 @@ def force_high(tui: TUI, log: Log, require: bool, prefer_model: str) -> None:
 
     state = open_reasoning(tui, log)
     if state == "picker":
-        if select_high_reasoning(tui, log):
-            pane = tui.capture()
-            line = footer_line(pane)
+        label, exact = select_reasoning(tui, log, target)
+        if label:
+            rx = EFFORT_FOOTER_RES.get(label) or re.compile(r"•\s*" + re.escape(label) + r"\b", re.IGNORECASE)
+            shown = _wait_for(tui, lambda p: bool(rx.search(p)), timeout=4.0, interval=0.5)
+            line = footer_line(tui.capture())
             log(f"pied de page : {line}")
-            if FOOTER_HIGH_RE.search(pane):
-                log("raisonnement force : High")
+            if shown:
+                suffix = "" if exact else f" ('{target}' indisponible pour ce modele)"
+                log(f"raisonnement force : {label}{suffix}")
                 return
-            log("High selectionne mais le pied de page ne l'affiche pas encore")
-            time.sleep(1.5)
-            if FOOTER_HIGH_RE.search(tui.capture()):
-                log("raisonnement force : High")
-                return
+            log(f"{label} selectionne mais le pied de page ne l'affiche pas encore")
         state = "unknown"
 
     if state == "fixed":
@@ -269,7 +293,7 @@ def force_high(tui: TUI, log: Log, require: bool, prefer_model: str) -> None:
         log(f"ce modele n'offre pas de reglage de raisonnement (defaut catalogue) : {line}")
         if require:
             raise RuntimeError(
-                "FREEBUFF_REQUIRE_HIGH=1 mais le modele courant n'offre pas le choix 'High'. "
+                f"FREEBUFF_REQUIRE_EFFORT=1 mais le modele courant n'offre pas le choix '{target}'. "
                 "Definis FREEBUFF_MODEL_PREFER (ex. 'DeepSeek V4.1 Flash Fast') pour un modele a echelle de raisonnement."
             )
         return
@@ -277,8 +301,8 @@ def force_high(tui: TUI, log: Log, require: bool, prefer_model: str) -> None:
     pane = tui.capture()
     log.snapshot("raisonnement incertain", pane)
     if require:
-        raise RuntimeError("impossible de confirmer le raisonnement High (pied de page sans 'High').")
-    log("ATTENTION : raisonnement High non confirme, on continue (FREEBUFF_REQUIRE_HIGH=0).")
+        raise RuntimeError(f"impossible de confirmer le raisonnement {target} (pied de page sans '{target}').")
+    log(f"ATTENTION : raisonnement {target} non confirme, on continue (FREEBUFF_REQUIRE_EFFORT=0).")
 
 
 def _norm(text: str) -> str:
@@ -455,8 +479,11 @@ def main() -> int:
     try:
         wait_boot(tui, log)
         log("CLI Freebuff pret.")
-        force_high(tui, log, require=os.environ.get("FREEBUFF_REQUIRE_HIGH", "0") == "1",
-                   prefer_model=os.environ.get("FREEBUFF_MODEL_PREFER", "").strip())
+        require_effort = os.environ.get(
+            "FREEBUFF_REQUIRE_EFFORT", os.environ.get("FREEBUFF_REQUIRE_HIGH", "0")) == "1"
+        effort = os.environ.get("FREEBUFF_EFFORT", DEFAULT_EFFORT).strip() or DEFAULT_EFFORT
+        force_effort(tui, log, require=require_effort,
+                     prefer_model=os.environ.get("FREEBUFF_MODEL_PREFER", "").strip(), target=effort)
 
         full = args.full_prompt or os.environ.get("FREEBUFF_FULL_PROMPT", "0") == "1"
         message = task.read_text(encoding="utf-8") if full else build_kickoff(run_dir, task, repo)

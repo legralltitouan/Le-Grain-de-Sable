@@ -66,12 +66,13 @@ Alternative a `FREEBUFF_CREDENTIALS_JSON` : `FREEBUFF_AUTH_TOKEN` (le jeton seul
 | Variable | Defaut | Role |
 |---|---|---|
 | `SHORTS_DRY_RUN` | vide | `1` = tous les runs simulent, aucune publication |
-| `FREEBUFF_REQUIRE_HIGH` | `0` | `1` = echec du run si le pied de page Freebuff n'affiche pas `High` |
+| `FREEBUFF_EFFORT` | `Max` | niveau de raisonnement vise via `/reasoning` (repli sur le plus haut niveau du modele) |
+| `FREEBUFF_REQUIRE_EFFORT` | `0` | `1` = echec du run si le pied de page Freebuff n'affiche pas ce niveau |
 | `FREEBUFF_MODEL_PREFER` | vide | force un modele via `/model` |
 | `AGENT_PROVIDER` | `freebuff` | `freebuff`, `auto`, `opencode` ou `kilo` |
 | `OPENCODE_MODEL` / `KILO_MODEL` | vide / `kilo-auto/free` | modele de l'agent secondaire |
 
-Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_HIGH --body 0`.
+Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 
 ## Etape 5 — Activer et tester le cron
 
@@ -129,6 +130,6 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_HIGH --body 0`.
 - GitHub Actions : ~40–70 min par run (agent inclus). Depot prive = quota de minutes mensuel ;
   depot public = minutes illimitees (mais ne mets jamais de secret dans le code, seulement dans Secrets).
 - Freebuff : gratuit ; le CLI est interactif, le workflow le pilote dans **tmux** et force
-  `/reasoning` -> **High** quand le modele offre l'echelle.
+  `/reasoning` -> **Max** (ou le plus haut niveau du modele) quand le modele offre l'echelle.
 - Qwen3-TTS / Qwen3-ASR (speech.cpp) : local, gratuit ; GPU si disponible, sinon CPU (plus lent).
 - YouTube Data API : quota par defaut 10 000 unites/jour ; un upload + miniature ≈ 2 000 unites.

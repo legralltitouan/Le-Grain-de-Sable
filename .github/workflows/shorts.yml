@@ -1,6 +1,6 @@
 name: Shorts Factory
 
-# Un short par execution : l'agent Freebuff (raisonnement High, pilote dans tmux) produit le film,
+# Un short par execution : l'agent Freebuff (raisonnement Max, pilote dans tmux) produit le film,
 # le pipeline valide, publie sur YouTube, puis met a jour le registre state/published.* pour ne
 # jamais refaire un sujet deja publie.
 
@@ -92,8 +92,8 @@ jobs:
           path: |
             ~/lemo-opuscar
             ~/.cache/ms-playwright
-          key: lemo-${{ runner.os }}-${{ steps.date.outputs.week }}
-          restore-keys: lemo-${{ runner.os }}-
+          key: lemo-v2-${{ runner.os }}-${{ steps.date.outputs.week }}
+          restore-keys: lemo-v2-${{ runner.os }}-
 
       - name: Cache modeles Qwen (TTS + ASR)
         uses: actions/cache@v4
@@ -140,7 +140,8 @@ jobs:
         env:
           AGENT_PROVIDER: ${{ inputs.agent_provider || (vars.AGENT_PROVIDER || 'freebuff') }}
           AGENT_TIMEOUT_SEC: "6600"
-          FREEBUFF_REQUIRE_HIGH: ${{ vars.FREEBUFF_REQUIRE_HIGH || '0' }}
+          FREEBUFF_EFFORT: ${{ vars.FREEBUFF_EFFORT || 'Max' }}
+          FREEBUFF_REQUIRE_EFFORT: ${{ vars.FREEBUFF_REQUIRE_EFFORT || vars.FREEBUFF_REQUIRE_HIGH || '0' }}
           FREEBUFF_MODEL_PREFER: ${{ vars.FREEBUFF_MODEL_PREFER }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}

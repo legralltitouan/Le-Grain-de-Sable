@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Lance l'agent de production sur un run. Fournisseur choisi par AGENT_PROVIDER :
-#   freebuff (defaut) : CLI Freebuff pilote dans tmux (raisonnement High)
+#   freebuff (defaut) : CLI Freebuff pilote dans tmux (raisonnement Max)
 #   opencode          : opencode run --standalone (modele OPENCODE_MODEL, cle OPENCODE_API_KEY ou modele gratuit)
 #   kilo              : kilo run --auto (modele KILO_MODEL, defaut kilo-auto/free)
 #   auto              : freebuff, puis opencode, puis kilo en secours (si l'agent precedent echoue)
@@ -21,7 +21,7 @@ export PATH="$HOME/.local/bin:$PATH"
 log() { echo "[agent_run] $*" >&2; }
 
 run_freebuff() {
-  log "fournisseur : freebuff (tmux, raisonnement high)"
+  log "fournisseur : freebuff (tmux, raisonnement max)"
   python3 "$REPO/scripts/freebuff_ci.py" --repo "$REPO" --run-dir "$RUN_DIR_ABS" --task "$TASK"
 }
 

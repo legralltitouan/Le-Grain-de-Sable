@@ -10,11 +10,13 @@ terminal virtuel. Le pipeline utilise donc **tmux** :
 1. `scripts/seed_freebuff_ci.py` ecrit `~/.config/manicode/credentials.json` depuis le secret
    `FREEBUFF_CREDENTIALS_JSON` et `settings.json` (onboarding deja vu).
 2. `freebuff --cwd <repo> --trust-agents` est lance dans une session tmux 220x50.
-3. Le pilote attend l'ecran de chat (`for history`), envoie `/reasoning` et selectionne **High**
-   (fleches + Entree) quand le modele propose l'echelle de raisonnement ; il verifie le pied de
-   page (`<Modele> • High`). Si le modele n'offre pas de reglage (defaut catalogue), il le note
-   et continue — mets `FREEBUFF_REQUIRE_HIGH=1` pour rendre ce cas bloquant, et
-   `FREEBUFF_MODEL_PREFER` pour imposer un modele via `/model`.
+3. Le pilote attend l'ecran de chat (`for history`), envoie `/reasoning` et selectionne **Max**
+   (fleches + Entree) quand le modele propose l'echelle de raisonnement ; si le modele n'offre pas
+   `Max`, il prend le plus haut niveau de son echelle (`Ultra`, `Extra high`, `High`...) et le note
+   dans le log. Il verifie le pied de page (`<Modele> • Max`). Si le modele n'offre pas de reglage
+   (defaut catalogue), il le note et continue — mets `FREEBUFF_REQUIRE_EFFORT=1` pour rendre ce cas
+   bloquant, `FREEBUFF_EFFORT` pour viser un autre niveau, et `FREEBUFF_MODEL_PREFER` pour imposer
+   un modele via `/model`.
 4. Le pilote envoie une **consigne courte** (ASCII, ~400 caracteres) qui demande a l'agent de
    lire `work/<run>/TASK.md` : un collage de 20 Ko est ignore sans message par la zone de saisie
    du CLI. Il verifie que le texte apparait bien dans la saisie (sinon il le retape touche par
@@ -27,7 +29,7 @@ terminal virtuel. Le pipeline utilise donc **tmux** :
    jusqu'a 4 fois (`FREEBUFF_MAX_NUDGES`). A la fin il envoie `/end-session` puis `/exit`.
 
 Limite : si le CLI change de libelles d'interface, ajuste les chaines dans `scripts/freebuff_ci.py`
-(`wait_boot`, `reasoning_rows`, `force_high`). Le transcript complet du dernier run est dans
+(`wait_boot`, `reasoning_rows`, `force_effort`). Le transcript complet du dernier run est dans
 l'artefact GitHub (`work/<run_id>/logs/freebuff-transcript.log`).
 
 ## Recuperer le jeton Freebuff

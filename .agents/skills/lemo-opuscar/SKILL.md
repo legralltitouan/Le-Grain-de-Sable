@@ -11,8 +11,11 @@ installees par le workflow. Ne relance pas l'installation.
 
 1. Lis `$HOME/lemo-opuscar/AGENTS.md` (regles de production), puis `DIRECTOR.md` et `TECHNIQUE.md`.
 2. Le style du run est dans `$HOME/lemo-opuscar/styles/<style>/STYLE.md` : c'est le contrat visuel,
-   il est fixe. Le demo (`DEMO.md`, `demo/`) ne s'ouvre qu'APRES avoir ecrit `TREATMENT.md`, et
-   seulement pour apprendre des techniques (jamais pour reprendre son histoire ou ses plans).
+   il est fixe. Le demo (`DEMO.md`, `demo/`) s'ouvre APRES avoir ecrit `TREATMENT.md`, pour apprendre
+   des techniques et **reprendre ses briques techniques** (moteur de dessin, sous-titres, transitions,
+   `audio/score.py`, `audio/foley.py`, `audio/mix.py`), jamais pour reprendre son histoire ou ses plans.
+   Les sources des demos des styles de la rotation et les banques d'echantillons (`core/audio/instruments/`)
+   sont deja installees dans `$HOME/lemo-opuscar`.
 3. Le brief complet, le contrat de sortie et le registre des sujets deja publies sont dans
    `work/<run_id>/TASK.md` (fichier `TASK.md` a la racine du run).
 4. Outils du depot : `scripts/qwen_tts.py` (voix Qwen3-TTS : `ryan`, `aiden`, `vivian`, avec

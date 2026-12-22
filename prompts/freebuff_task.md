@@ -25,7 +25,16 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
     (de date, d'epoque ou de lieu), sous forme de **carton anime** : entree animee (0,25–0,4 s),
     tenue courte (1,2–2 s maximum), sortie animee. Une a deux fois dans le film au maximum.
     Un element natif du style (ex. le ruban d'echelle de `flat-space-explainer`) est autorise.
-  - **Aucun sous-titre statique** : voir 2.1 (sous-titres mot-a-mot dynamiques).
+  - **Aucun sous-titre statique** : voir 2.2 (sous-titres mot-a-mot dynamiques, bande de papier du style).
+- **Meme process que les demos Lemo-Opuscar (obligatoire)** : apres avoir ecrit le `TREATMENT.md`,
+  lis `DEMO.md` ET le code source du demo du style (`{{LIB}}/styles/{{STYLE}}/demo/` : moteur de dessin,
+  `film.js`, rendu des sous-titres, `audio/score.py`, `audio/foley.py`, `audio/mix.py`). Copie dans
+  ton dossier de film les briques techniques utiles (moteur, sous-titres, transitions, partition,
+  foley, mix) et adapte-les a ton sujet. Ne reinvente pas un moteur simplifie ni une musique pauvre
+  quand le demo fournit mieux : c'est le meme niveau de qualite qui est attendu.
+- **Interdits son (non negociables)** : aucun bruit continu ou repete (grattement de plume en
+  boucle), aucun son plus fort que la musique ou la voix, aucune coupure totale du son (voix +
+  musique + bruitages a zero), aucune longue fin sans voix. Voir 2.3.
 
 ## 1. Sujet (fait divers / affaire / mystere documente)
 
@@ -52,6 +61,8 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
   instruction de base qui impose un francais standard sans accent anglais). **8 a 12 lignes**,
   **90 a 110 mots au total** : phrases courtes, vives, une idee par ligne. Vise **42–50 s de parole**
   (calibre sur `narration.json` / `dur.json` : la duree varie ; resserre les lignes ou ajuste `speed`).
+  La derniere ligne se termine **1,5 a 2,5 s avant la fin du film** (3 s maximum) : pas de longue
+  plage muette a la fin.
 - **Trois voix pertinentes** (change de voix seulement quand le recit le justifie, 2 a 4 lignes max,
   sinon on perd le fil) :
   - `{{SPEAKER}}` (`ryan` par defaut : homme, voix dynamique au rythme soutenu) = narrateur ;
@@ -73,23 +84,55 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
   silence de base est `gap_s` ({{GAP_S}} s). Jamais plus de 1 s sans voix ni mouvement.
 
 ### 2.2 Sous-titres incrustes **dynamiques** (mot-a-mot)
-- Style « Shorts » vivant : **groupes de 2 a 5 mots** en gros, gras, tres lisibles, dans une
-  typographie coherente avec le style. Le **mot en train d'etre prononce est surligne** (boite de
-  couleur, changement de couleur ou leger pop d'echelle), et le groupe **entre avec une animation**
-  (pop, glisse, rebond leger) ; les mots deja dits restent lisibles.
+- **Meme fabrication que le demo du style** : reprends le rendu des sous-titres du demo (ou, a
+  defaut, la « bande de papier » decrite ici). **Jamais de boite rectangulaire plate** ni de bandeau
+  generique : le design des sous-titres fait partie du style.
+- **Bande de papier manuscrite** : bande de papier creme aux **bords irreguliers** (dechiree /
+  effrangee, legerement inclinee), fine ombre portee, contour fin a l'encre + halo clair autour des
+  lettres pour la lisibilite, texte **ecrit a la main** dans la police du style (Caveat / Reenie
+  Beanie pour urban-sketch), gros (≈ 62–74 px sur 1080) et bien contraste.
+- **Mot actif** : surligne par une **tache de lavis approximative** derriere le mot (rectangle
+  irregulier ou ovale a bords irreguliers, couleur d'accent du style — ex. terre cuite / ocre a
+  ~60 % en multiply), texte du mot actif en encre plus foncee et legerement agrandi (x1,05–1,08).
+  Le surlignage avance mot par mot au rythme de la parole (proportionnellement aux lettres si tu
+  n'as pas de timestamps par mot). **Pas** de gros bloc opaque ni de couleur criarde.
+- **Entree** : le groupe de mots **entre avec une animation** discrete (glissement vertical de
+  15–30 px + pop, 0,15–0,2 s) ; les mots deja dits restent lisibles.
 - Chaque replique (texte de `lines.json`) reste affichee pendant **toute sa duree** (pour `readcheck` :
-  le texte entier d'une replique doit rester visible au moins 1,8 s et jusqu'a la fin de la ligne) ;
-  a l'interieur, le surlignage avance mot par mot (proportionnellement aux syllables / lettres si tu
-  n'as pas de timestamps par mot). Si une ligne depasse ~55 caracteres, coupe-la en 2 cues.
+  le texte entier d'une replique doit rester visible au moins 1,8 s et jusqu'a la fin de la ligne).
+  Si une ligne depasse ~55 caracteres, coupe-la en 2 cues.
 - Position : **varie selon les plans** pour ne jamais masquer le sujet (bas, tiers bas, cote libre),
   toujours dans la zone sure : x entre 80 et 1000, y entre 1050 et 1620 (l'interface YouTube masque
-  le bas et le bord droit). Contraste fort (contour ou boite), jamais de sous-titre gris peu lisible.
+  le bas et le bord droit). Contraste fort, jamais de sous-titre gris peu lisible.
 - Exporte aussi `subtitles_fr.srt` dans le dossier du film.
 
-### 2.3 Son
-- Narration + musique originale (synthetisee ou echantillons libres) + foley. Loudness finale
-  **≈ -14 LUFS** (gerie par `core/render/mux.sh`). Musique rythmee, qui monte, avec 2 vrais silences
-  courts (0,4–0,8 s) places avant un retournement ou un mot cle — pas de longues plages mortes.
+### 2.3 Son (niveau demo obligatoire)
+Trois couches distinctes, fabriquees avec les outils du demo du style. Le son compte autant que
+l'image : c'est ce qui se remarque en premier quand il est mauvais.
+- **Musique** : partition originale dans la palette du style (ex. urban-sketch : valse jazz 3/4,
+  contrebasse pizzicato, brosses, piano, clarinette, vibraphone...), ecrite sur une **grille**
+  (tempo, mesures), avec une **melodie** et des **sections qui evoluent** (intro, montee, respiration,
+  retour du theme, resolution). **Interdit** : une boucle de 4 accords aux oscillateurs nus. Copie et
+  adapte l'architecture de `{{LIB}}/styles/{{STYLE}}/demo/audio/score.py`. Si ce score utilise des
+  instruments echantillonnes (`{{LIB}}/core/audio/sampler.py`), fais de meme et lance d'abord
+  `"{{LIB}}/.venv/bin/python" "{{LIB}}/core/audio/sampler.py" --need "<ton fichier mix.py>"` pour
+  telecharger les banques avant le long rendu image.
+- **Ambiance du lieu** : une nappe discrete par lieu / plan (souffle de papier, mer, port, vent,
+  cabine, tribunal, rue...) qui **change avec l'image** ; jamais de bruit large bande constant.
+- **Foley** : un son par action visible, dans la **matiere juste** (papier, bois, metal, eau, verre),
+  varie d'un plan a l'autre. **Interdit : un bruit de plume / grattement continu ou repete sous tous
+  les plans.** Un bruit de trait seulement pendant qu'un trait se dessine reellement, discret.
+- **Equilibre** : la voix domine (≈ 10 dB au-dessus de la musique) ; la musique baisse (duck) sous la
+  voix ; foley et ambiance restent **sous** la musique, jamais plus forts qu'elle ; aucun bruit
+  agressif ; foley filtre passe-haut ~90 Hz, basses controlees.
+- **Jamais de coupure totale** : voix, musique et bruitages ne s'arretent **jamais** ensemble.
+  Interdit de couper toutes les pistes (gate / fondu a zero) : aucun silence numerique (< -50 dB).
+  Un silence dramatique (0,4–0,6 s) baisse seulement la musique et laisse l'ambiance / le souffle ;
+  la voix n'est jamais coupee par un fondu. Un seul silence de ce type par film au maximum.
+- **Fin courte** : derniere ligne de voix terminee 1,5–2,5 s avant la fin du film (3 s max).
+- **Controles** : `{{PY}} scripts/audio_qc.py --run-dir {{RUN_DIR}}` doit afficher PASS (aucune
+  coupure totale >= 0,3 s, queue de fin <= 3,8 s) et `core/render/mux.sh` regle la loudness finale
+  **≈ -14 LUFS**.
 
 ### 2.4 Droits
 - **Aucun element protege** : pas de logo, photo, police ou musique sous copyright. Uniquement
@@ -103,6 +146,9 @@ Style Lemo-Opuscar : **`{{STYLE}}`**
 - Puis `{{LIB}}/DIRECTOR.md` et `{{LIB}}/TECHNIQUE.md`.
 - Le demo du style (`{{LIB}}/styles/{{STYLE}}/DEMO.md`, `demo/`) ne sert qu'a apprendre des techniques,
   **jamais** a reprendre son histoire, ses plans, sa structure ou son rythme. Ne le lis qu'apres avoir ecrit ton `TREATMENT.md`.
+  En revanche, **reprends ses briques techniques** (moteur de dessin et de texte, sous-titres,
+  transitions, `audio/score.py`, `audio/foley.py`, `audio/mix.py`) : c'est le process qui garantit la
+  qualite des demos.
 - Adapte la composition au **vertical 1080x1920** : le style reste reconnaissable, la mise en page est verticale.
 - Ne construis rien dans `{{LIB}}/styles/` : copie les briques utiles dans ton dossier de film.
 - Si le demo du style contient un HUD fixe ou une numerotation de pieces, **ne le reprends pas** (regle 0).
@@ -153,12 +199,26 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
   node core/render/readcheck.mjs "{{RUN_DIR_ABS}}/deliverable/film" --size 1080x1920
   node core/render/video.mjs "{{RUN_DIR_ABS}}/deliverable/film" --fps {{FPS}} --workers {{WORKERS}} --size 1080x1920 --out "{{RUN_DIR_ABS}}/deliverable/film/out/video.mp4"
   ```
+- **Qualite d'animation = niveau demo** : lis le code du demo (`demo/engine.js`, `demo/film.js`,
+  `demo/world.js`...) et reprends ses briques (trait avec derive/depassement, lavis decale, arrivee
+  de la couleur, panneaux pre-rendus encre + couleur separes, transitions par glissement de page /
+  whoosh, boil 12 i/s des personnages si le style le dit, micro-mouvement permanent). Ne reinvente
+  pas un moteur approximatif. Compare ta planche contact finale a `{{LIB}}/styles/{{STYLE}}/poster.jpg`.
+- **`window.EV` doit contenir les lignes de voix** : pour chaque ligne, un evenement
+  `{"t": <debut>, "type": "line", "id": "l01", "start": <debut>, "end": <fin>}` (memes temps que
+  les sous-titres, en secondes film), plus les evenements de foley / actions. `events.json` (ecrit
+  par `events.mjs`) est un livrable.
 - Regarde les stills (lis les images) et fais **au moins 2 planches contact** (`core/render/sheet.py`) avant de valider.
   Corrige ce qui est trop petit, trop sombre, illisible ou hors cadre. Puis fais une seule passe de corrections groupee.
 
 ### 4.4 Musique, foley, mix, mux
-- `mix.py` dans le dossier du film : narration (fichiers `<id>.wav` / piste concatenee) + score original + foley,
-  cale sur `EV` / la timeline, avec silences dramatiques et transitions sonores. Ecris `out/mix.wav` (stereo 48 kHz, 16-bit ou float).
+- `mix.py` dans le dossier du film : narration (fichiers `<id>.wav` / piste concatenee) + partition
+  originale + foley + ambiances, cales sur `EV` / la timeline. **Pars de l'architecture du demo**
+  (`{{LIB}}/styles/{{STYLE}}/demo/audio/score.py`, `foley.py`, `mix.py`) : stems separes, instruments
+  echantillonnes quand le demo en utilise (`core/audio/sampler.py`), foley procedurale lie aux
+  actions (`core/audio/sfx.py`), ducking sous la voix, un seul silence dramatique court sans jamais
+  tout couper (voir 2.3). Ecris `out/mix.wav` (stereo 48 kHz, 16-bit ou float) puis lance
+  `{{PY}} scripts/audio_qc.py --run-dir {{RUN_DIR}}` : il doit afficher PASS.
 - Masterisation :
   ```sh
   cd "$LIB"
@@ -175,7 +235,7 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
 | `thumbnail.jpg` | miniature **verticale 9:16 — 1080x1920** JPEG < 2 Mo, design dedie (voir 4.6) |
 | `thumbnail.json` | la specification passee a `make_thumbnail.py` |
 | `meta.json` | metadonnees YouTube (voir 4.7) |
-| `film/` | projet source complet : `index.html`, `build.sh`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `subtitles_fr.srt`, `final.mp4`, `poster.jpg`, `out/` (video, mix), `voice/` (lines.json, dur.json, wavs, narration.wav, narration.json) |
+| `film/` | projet source complet : `index.html`, `build.sh`, `events.json`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `subtitles_fr.srt`, `final.mp4`, `poster.jpg`, `out/` (video, mix), `voice/` (lines.json, dur.json, wavs, narration.wav, narration.json) |
 
 ### 4.6 Miniature verticale 9:16 (design dedie, pas une capture brute)
 1. Extrais 2–3 images fortes du film **sans texte incruste ni sous-titre** si possible (`ffmpeg -ss <t> -i short.mp4 -frames:v 1 -q:v 2 frame.jpg`).
@@ -216,11 +276,13 @@ chiffres et tirets uniquement. Ajoute `#Shorts` en premiere position des hashtag
 ### 4.8 Validation finale (obligatoire)
 ```sh
 {{PY}} scripts/validate_deliverable.py --run-dir {{RUN_DIR}}
+{{PY}} scripts/audio_qc.py --run-dir {{RUN_DIR}}
 ```
-Doit afficher **PASS** (code 0). Corrige tout echec (format, duree, loudness, meta, miniature 1080x1920, doublons).
-Verifie aussi toi-meme : lis la planche contact finale, verifie la voix (ASR), les sous-titres (lis 3 stills a des
-moments differents pour voir le mot surligne), l'absence de HUD fixe, et `readcheck`. Range tes scripts intermediaires
-dans `{{RUN_DIR}}/` (pas dans `deliverable/`).
+Les deux doivent afficher **PASS** (code 0). Corrige tout echec (format, duree, loudness, coupure totale
+du son, fin trop longue sans voix, meta, miniature 1080x1920, doublons).
+Verifie aussi toi-meme : lis la planche contact finale et compare-la au poster du demo, verifie la voix (ASR),
+les sous-titres (lis 3 stills a des moments differents pour voir la bande de papier et le mot surligne),
+l'absence de HUD fixe, et `readcheck`. Range tes scripts intermediaires dans `{{RUN_DIR}}/` (pas dans `deliverable/`).
 Quand PASS et que tu as relu une derniere fois les livrables : `touch {{RUN_DIR}}/DONE`.
 
 ## 5. Configuration du canal
@@ -250,12 +312,14 @@ Quand PASS et que tu as relu une derniere fois les livrables : `touch {{RUN_DIR}
 - **Plans ameliores** : montre l'action par l'image (objets, gestes, silences, reactions) plutot que de la
   commenter en texte. Un objet-cle = un plan dedie, un gros plan, un insert.
 - Varie le rythme : rapide, respiration courte, acceleration, silence avant le retournement.
-- Chaque action visible a un son. Trois couches : ambiance, foley, musique. Evite les longues plages sans voix :
-  si la voix s'arrete, c'est court (0,3–0,8 s) et l'image bouge.
+- Chaque action visible a un son. Trois couches : ambiance du lieu, foley, musique — reprises du demo du
+  style (voir 2.3). Interdits : bruit continu / repete (plume), bruit plus fort que la musique ou la voix,
+  coupure totale du son, longue fin sans voix. Evite les longues plages sans voix : si la voix s'arrete,
+  c'est court (0,3–0,8 s) et l'image bouge.
 - **Pas de HUD fixe** (date, lieu, compteur, numero de piece) ; cartons date/lieu animes seulement aux vrais
   changements (1–2 max).
-- **Sous-titres mot-a-mot dynamiques** : lisibles, contraste fort, mot actif surligne, position adaptee au plan,
-  jamais sur le sujet important, dans la zone sure.
+- **Sous-titres mot-a-mot dynamiques** : bande de papier du style, lisibles, contraste fort, mot actif
+  surligne par un lavis (voir 2.2), position adaptee au plan, jamais sur le sujet important, dans la zone sure.
 - Le sujet occupe au moins un tiers de la hauteur aux moments cles. Lisibilite d'abord (contraste, taille).
 - Rien de tout cela n'est optionnel : c'est ce qui separe un film d'un diaporama.
 - Environnement CI : Linux, {{WORKERS}} cœurs utiles, 16 Go RAM, pas de GPU. Evite les rendus WebGL lourds ;

@@ -11,7 +11,7 @@ GitHub Actions (cron 17:00 UTC / workflow_dispatch)
 │
 ├─ 1. Setup        Node 22, Python 3.12, ffmpeg 7+, tmux, Lemo-Opuscar (+ Chromium), speech.cpp (Qwen3-TTS + ASR), Freebuff CLI
 ├─ 2. prepare      scripts/pipeline.py prepare → style suivant de la rotation → work/<run>/TASK.md
-├─ 3. Production   scripts/agent_run.sh → Freebuff CLI pilote dans tmux (raisonnement High)
+├─ 3. Production   scripts/agent_run.sh → Freebuff CLI pilote dans tmux (raisonnement Max)
 │                    └─ l'agent realise le film avec Lemo-Opuscar :
 │                       sujet neuf → recherche → TREATMENT.md → animation code 1080x1920
 │                       → voix Qwen3-TTS (ryan / aiden / vivian ; ton, vitesse, blancs par ligne)
@@ -34,16 +34,17 @@ GitHub Actions (cron 17:00 UTC / workflow_dispatch)
 | `AGENTS.md`, `.agents/skills/lemo-opuscar/` | regles lues par l'agent (Freebuff, OpenCode, Kilo) + styles de la rotation |
 | `scripts/pipeline.py` | orchestrateur : `prepare`, `publish` (validation + YouTube + registre), `status` |
 | `scripts/agent_run.sh` | lance l'agent : Freebuff (tmux) par defaut, OpenCode / Kilo en option |
-| `scripts/freebuff_ci.py` | pilote tmux du CLI Freebuff : boot, `/reasoning` High, consigne courte vers `TASK.md`, relances, suivi, DONE |
+| `scripts/freebuff_ci.py` | pilote tmux du CLI Freebuff : boot, `/reasoning` Max (ou le plus haut niveau du modele), consigne courte vers `TASK.md`, relances, suivi, DONE |
 | `scripts/seed_freebuff_ci.py` | installe les identifiants Freebuff depuis les secrets GitHub |
 | `scripts/qwen_tts.py` | voix hors-ligne Qwen3-TTS (`aiden`, `ryan`, `vivian`, ...) : `delivery`, `speed`, blancs ; WAV par ligne + `dur.json` + `narration.wav` + `narration.json` |
 | `scripts/voice_check.py` | controle de la voix avec Qwen3-ASR (similarite texte/transcription) |
 | `scripts/make_thumbnail.py` | miniature verticale 1080x1920 (image du film + titre geant + accroche, polices OFL) |
-| `scripts/validate_deliverable.py` | controle final bloquant avant publication |
+| `scripts/validate_deliverable.py` | controle final bloquant avant publication (format, duree, son, meta, doublons) |
+| `scripts/audio_qc.py` | controle du son : coupures totales, fin trop longue sans voix |
 | `scripts/upload_youtube.py` | upload resumable + miniature + metadonnees (+ `--dry-run`) |
 | `scripts/youtube_oauth.py` | assistant local pour obtenir le refresh token YouTube |
 | `scripts/export_freebuff_creds.py` | exporte le jeton Freebuff local vers `.secrets/` (gitignore) |
-| `scripts/install_speechcpp.sh`, `setup_lemo_ci.sh` | installations CI (speech.cpp + modeles Qwen, Lemo-Opuscar) |
+| `scripts/install_speechcpp.sh`, `setup_lemo_ci.sh` | installations CI (speech.cpp + modeles Qwen, Lemo-Opuscar + sources des demos des styles + banques d'echantillons) |
 | `docs/SETUP_*.md` | guides pas a pas : GitHub, YouTube, Freebuff/tmux |
 | `docs/style-previews/` | apercus des styles (planches des pilotes + affiches des 11 styles) |
 | `work/<run_id>/` | sortie d'un run (gitignore) : `TASK.md`, `deliverable/`, `logs/`, `DONE` |
@@ -130,19 +131,22 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
 
 ## Contrat de livrable d'un run (`work/<id>/deliverable/`)
 
-- `short.mp4` : H.264/yuv420p, 1080x1920, 24 ou 30 fps, AAC, 48–63 s, ~-14 LUFS, pas de noir >= 1 s.
+- `short.mp4` : H.264/yuv420p, 1080x1920, 24 ou 30 fps, AAC, 48–63 s, ~-14 LUFS, pas de noir >= 1 s,
+  aucune coupure totale du son (>= 0,3 s sous -50 dB), derniere ligne de voix <= 3,8 s avant la fin.
 - `thumbnail.jpg` : **1080x1920 (9:16)** JPEG < 2 Mo, + `thumbnail.json` (spec du design). Si l'API
   YouTube refuse une miniature verticale, l'upload fabrique une version 16:9 de secours.
 - `meta.json` : `topic_key`, `topic_title`, `title` (<= 100 c.), `description` (<= 4900 c., >= 3
   hashtags dont `#Shorts`), `tags` (<= 500 c.), `sources` (>= 2 URL), `credits`, `duration_s`...
-- `film/` : projet source Lemo-Opuscar (`index.html`, `build.sh`, `TREATMENT.md`, `CREDITS`,
+- `film/` : projet source Lemo-Opuscar (`index.html`, `build.sh`, `events.json`, `TREATMENT.md`, `CREDITS`,
   `FACTS.md`, `subtitles_fr.srt`, `final.mp4`, `poster.jpg`, `voice/`).
 - `validation.json` et `publish_preview.json` / `upload_result.json` (ajoutes par le pipeline).
 
 ## Notes et limites
 
 - **Freebuff CLI** : interactif uniquement → pilote tmux. Voir `docs/SETUP_FREEBUFF.md`.
-  `FREEBUFF_REQUIRE_HIGH=1` rend bloquant le fait de ne pas voir `High` dans le pied de page.
+  `FREEBUFF_EFFORT` choisit le niveau vise (defaut `Max` ; si le modele ne l'offre pas, le plus haut
+  niveau de son echelle est pris) et `FREEBUFF_REQUIRE_EFFORT=1` rend bloquant le fait de ne pas voir
+  ce niveau dans le pied de page.
 - **Agents secondaires** : `AGENT_PROVIDER=opencode` ou `kilo` (ou `auto` : Freebuff puis OpenCode
   puis Kilo). Meme contrat de sortie, donc les quotas gratuits se combinent.
 - **Styles ✦** (comic-history, manga-panels, text-flash-cuts) demandent un generateur d'images
@@ -155,4 +159,10 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   `LEMO_ANGLE=swiftshader`.
 - **Regles d'edition (brief)** : rythme rapide (12–20 plans, changement visuel toutes les 1,5–2,5 s),
   aucun HUD fixe (date/lieu/numero de piece), cartons date animes uniquement aux vrais changements,
-  sous-titres mot-a-mot dynamiques, miniature 9:16.
+  sous-titres mot-a-mot dynamiques (bande de papier du style, mot actif surligne par un lavis),
+  miniature 9:16.
+- **Qualite = niveau des demos** : le brief impose de reprendre les briques techniques du demo du style
+  (moteur, sous-titres, `audio/score.py`, `foley.py`, `mix.py`) ; le workflow installe les sources des
+  demos des styles de la rotation et les banques d'echantillons (`core/audio/instruments/`).
+  Son : musique dans la palette du style, ambiance du lieu, foley varie et discret, aucun bruit continu
+  (plume en boucle), aucune coupure totale, pas de longue fin sans voix (verifie par `audio_qc.py`).
