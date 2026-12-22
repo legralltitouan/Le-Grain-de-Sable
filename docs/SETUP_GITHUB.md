@@ -114,7 +114,8 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
   `LEMO_LIB/styles/<slug>/STYLE.md` existe). Pour forcer un style sur un run : champ `style` du
   workflow, ou `python scripts/pipeline.py prepare --style <slug>`.
 - `python scripts/pipeline.py status` affiche la rotation et le prochain style.
-- Apercus : `docs/style-previews/` (planches des pilotes + affiches des 11 styles).
+- Apercus : `docs/style-previews/` (planches des 4 pilotes, bandes demo verticales des 7 autres styles
+  `demo-<slug>.jpg`, affiches des 11 styles).
 
 ## Etape 7 — Voix
 

@@ -66,7 +66,9 @@ GitHub Actions (cron 17:00 UTC / workflow_dispatch)
    donc par tous les styles dans l'ordre. Seules les publications reelles remplissent le registre
    anti-doublon `state/published.*`.
 
-   Les apercus sont dans `docs/style-previews/` (planches des pilotes et affiches des 11 styles).
+   Les apercus sont dans `docs/style-previews/` : planches des 4 pilotes (`pilote-*.jpg`), bandes
+   demo verticales 24–28 s des 7 autres styles (`demo-*.jpg`, sources dans `work/demo-<slug>/` en
+   local) et affiches des 11 styles (`style-*.jpg`).
    Pour ajouter un style : ajoute son slug au tableau. Pour en imposer un sur un run : champ
    `style` du workflow ou `--style <slug>` de `prepare`.
 

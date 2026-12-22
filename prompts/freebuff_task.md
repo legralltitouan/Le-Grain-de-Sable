@@ -293,8 +293,10 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
       v, mu, fo = db(V[i0:i1]), db(music[i0:i1]), db(foley[i0:i1])
       rep["lines"].append({"id": e["id"], "voice_db": round(v, 1), "music_db": round(mu, 1),
                            "foley_db": round(fo, 1), "delta_vm_db": round(v - mu, 1)})
-  # niveau de la musique dans les pauses (hors lignes) compare a voice_db
-  gap = music[~vact]
+  # niveau de la musique dans les pauses ENTRE deux lignes (>= 0,35 s), compare a voice_db
+  segs = [music[int(a["end"] * SR):int(b["start"] * SR)]
+          for a, b in zip(lines, lines[1:]) if b["start"] - a["end"] >= 0.35]
+  gap = np.concatenate(segs) if segs else np.zeros(SR, dtype=np.float32)
   rep["gaps"] = {"music_db": round(db(gap), 1), "voice_db": rep["voice_db"],
                  "delta_vm_db": round(db(gap) - rep["voice_db"], 1)}
   json.dump(rep, open(os.path.join(OUT, "mix_report.json"), "w"), ensure_ascii=False, indent=1)
