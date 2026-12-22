@@ -8,7 +8,8 @@ suit les regles ci-dessous.
 
 1. **Lis d'abord `TASK.md` du run** (chemin donne dans le message, ou `work/<run_id>/TASK.md`).
    Il contient le brief complet, le style (choisi par la rotation `style_rotation` de
-   `config/channel.json`), le registre des sujets deja publies et le contrat de sortie.
+   `config/channel.json`, curseur `state/rotation.json`), le registre des sujets deja publies et le
+   contrat de sortie.
 2. **Ne publie rien, ne fais aucun commit, ne modifie jamais** `state/`, `config/`, `scripts/`, `.github/`.
    Tu travailles uniquement dans `work/<run_id>/`.
 3. **Ne refais jamais un sujet** liste dans `state/published.txt` / `state/published.json`.
@@ -31,9 +32,16 @@ suit les regles ci-dessous.
   Les dates/lieux n'apparaissent qu'en carton anime, 1–2 fois, lors d'un vrai changement.
 - **Sous-titres mot-a-mot dynamiques** : mot actif surligne, entree animee, position adaptee au plan,
   dans la zone sure (x 80–1000, y 1050–1620), chaque replique visible >= 1,8 s.
-- **Voix** : Qwen3-TTS (`ryan` narrateur, `aiden` homme, `vivian` femme), francais fluide. Chaque
-  ligne porte un `delivery` (narration, murmure, cri, urgence, peur, suspense, grave, doux, triste,
-  colere, moqueur), un `speed` optionnel et des `pause_before` / `pause_after`.
+- **Voix** : Qwen3-TTS (`ryan` narrateur, `aiden` homme, `vivian` femme), francais fluide et vif :
+  debit cale automatiquement sur ~4,8 syllabes/s (`--rate`, jamais ralenti), lignes de 1,5 a 4,5 s.
+  Chaque ligne porte un `delivery` (narration, murmure, cri, urgence, peur, suspense, grave, doux,
+  triste, colere, moqueur), un `speed` optionnel (1.0–1.25) et des `pause_before` / `pause_after`.
+- **Son** : voix > musique > foley (musique >= 12 dB sous la voix pendant les lignes, <= voix - 9 dB
+  dans les pauses, foley >= 5 dB sous la musique), jamais de coupure totale, fin 1,5–2,5 s apres la
+  derniere ligne. `mix.py` ecrit `out/mix_report.json` (verifie par le validateur).
+- **Animation** : personnages complets et colores des le premier plan (pas de figure blanche),
+  poses credibles (chute = pose au sol dediee), figurants dessines proprement (jamais de
+  bonshommes-batons), transitions qui atterrissent sur la premiere image du plan suivant.
 - **Miniature** : 1080x1920 (9:16), design dedie, texte dans la zone sure (bas 260 px reserve).
 - **Styles en rotation** : `urban-sketch`, `impasto`, `halftone-dossier`, `flat-space-explainer`,
   `crayon-book`, `paper-lantern`, `silkscreen-poster`, `vintage-collage`, `spy-titles`,

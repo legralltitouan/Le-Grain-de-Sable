@@ -34,7 +34,25 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
   quand le demo fournit mieux : c'est le meme niveau de qualite qui est attendu.
 - **Interdits son (non negociables)** : aucun bruit continu ou repete (grattement de plume en
   boucle), aucun son plus fort que la musique ou la voix, aucune coupure totale du son (voix +
-  musique + bruitages a zero), aucune longue fin sans voix. Voir 2.3.
+  musique + bruitages a zero), aucune longue fin sans voix, musique jamais au niveau de la voix
+  dans les pauses. Voir 2.3.
+- **Animation : zero bug visible (non negociable)** :
+  - **Personnages** : un seul moteur de personnage coherent (celui du demo du style). Les figurants
+    sont dessines comme les heros (tete posee sur un cou, mains, proportions, meme echelle) ;
+    **jamais** de bonshommes-batons, de corps-blobs, de tetes flottantes ou de bras-tubes sans main.
+  - **Couleur** : aucun personnage ni objet-cle ne reste en contour seul (non lave, figure blanche /
+    « fantome ») plus de 0,3 s. Pas de « vidage » de couleur d'un heros : le lavis arrive en <= 0,3 s
+    et ne repart pas. Une figure incomplete (tete ou membre non colore) est un bug.
+  - **Poses** : chaque pose (danse, course, bras leve, chute, choc) garde une anatomie credible :
+    tete dans l'axe, membres attaches, pieds au sol. Une chute = **pose au sol dediee** (corps
+    allonge dessine), jamais une interpolation de pose de danse qui plie le corps en quatre.
+  - **Transitions** : la derniere image d'une transition (wipe, page tournee, glissement) = premiere
+    image du plan suivant (pas de saut de zoom, de cadrage ni de couleur a la fin du wipe).
+  - **Sujets visibles** : aucun personnage/objet cle coupe par le bord du cadre, aucun texte hors
+    de sa bande, aucune ligne de decor qui traverse un visage.
+  - **Verification obligatoire** : lis en pleine resolution 8 a 10 stills couvrant **chaque plan**
+    (dont les moments d'action : chute, geste, transition). Corrige chaque membre casse, tete
+    flottante, figure blanche, cadrage qui coupe, puis relis. Voir 4.3.
 
 ## 1. Sujet (fait divers / affaire / mystere documente)
 
@@ -59,10 +77,15 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
 ### 2.1 Narration et voix (Qwen3-TTS : ryan, aiden, vivian)
 - **Narration francaise, fluide et naturelle** avec Qwen3-TTS (`{{VOICE_MODEL}}`, langue `fr`,
   instruction de base qui impose un francais standard sans accent anglais). **8 a 12 lignes**,
-  **90 a 110 mots au total** : phrases courtes, vives, une idee par ligne. Vise **42–50 s de parole**
+  **90 a 110 mots au total** : phrases courtes, vives, une idee par ligne. Vise **40–48 s de parole**
   (calibre sur `narration.json` / `dur.json` : la duree varie ; resserre les lignes ou ajuste `speed`).
   La derniere ligne se termine **1,5 a 2,5 s avant la fin du film** (3 s maximum) : pas de longue
   plage muette a la fin.
+- **Debit : vif et regulier (jamais mou)**. `qwen_tts.py` cale automatiquement chaque ligne sur
+  **{{VOICE_RATE}} syllabes/s** (`--rate {{VOICE_RATE}}`) : il accelere les lignes que le modele a
+  etirees (jamais de ralentissement). Resultat attendu : **entre 4,4 et 5,4 syllabes/s par ligne**,
+  aucune ligne de plus de **5 s**. Une ligne qui depasse 4,5–5 s a l'ecrit est trop longue : coupe-la
+  en deux lignes plus courtes. Garde `speed` entre **1.0 et 1.25** (jamais en dessous de 1.0).
 - **Trois voix pertinentes** (change de voix seulement quand le recit le justifie, 2 a 4 lignes max,
   sinon on perd le fil) :
   - `{{SPEAKER}}` (`ryan` par defaut : homme, voix dynamique au rythme soutenu) = narrateur ;
@@ -71,14 +94,15 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
 - **Jouer chaque ligne** : le narrateur ne lit pas un texte, il raconte. Chaque ligne recoit un
   `delivery` (ton) pertinent :
   `narration` (defaut), `normal`, `murmure` (secret, confidence), `cri` (panique, ordre),
-  `urgence` (action, poursuite), `peur` (effroi, souffle court), `suspense` (bas, lent, tenu),
+  `urgence` (action, poursuite), `peur` (effroi, souffle court), `suspense` (bas, tenu, tendu),
   `grave` (solennel, verdict), `doux` (tendre, intime), `triste` (abattu), `colere` (rage froide),
   `moqueur` (suffisant, ironique).
   Exemple : la confession d'un temoin en `murmure`, l'alerte d'un marin en `cri`, le retournement
   en `suspense`, la chute en `grave`. Un cri ou un murmure doit etre justifie par la scene.
-- **Vitesse** : `speed` (1.0 = normal ; 0.85–0.95 plus lent, 1.05–1.18 plus rapide) est applique
-  automatiquement (atempo, hauteur conservee). Chaque preset `delivery` a une vitesse par defaut ;
-  `speed` la surcharge ligne par ligne. Accelere dans l'action, ralentis sur le retournement.
+- **Vitesse** : `speed` (1.0 = rythme du modele, 1.05–1.25 pour accelerer un peu) est applique
+  automatiquement (atempo, hauteur conservee) ; chaque preset `delivery` a une vitesse par defaut
+  (>= 1.0) ; `speed` la surcharge ligne par ligne. **Jamais de ligne ralentie** (speed < 1.0 refuse) :
+  le ton fait le rythme, pas la lenteur. Accelere legerement dans l'action.
 - **Blancs** : `pause_before` / `pause_after` en secondes (0 a 0.8 s) pour marquer un silence
   dramatique avant ou apres une ligne (ex. 0.45 s avant une revelation). Entre deux lignes, le
   silence de base est `gap_s` ({{GAP_S}} s). Jamais plus de 1 s sans voix ni mouvement.
@@ -91,6 +115,10 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
   effrangee, legerement inclinee), fine ombre portee, contour fin a l'encre + halo clair autour des
   lettres pour la lisibilite, texte **ecrit a la main** dans la police du style (Caveat / Reenie
   Beanie pour urban-sketch), gros (≈ 62–74 px sur 1080) et bien contraste.
+- **La bande s'adapte au texte** : charge les polices avant de mesurer (`await document.fonts.load(...)`
+  puis `document.fonts.ready` AVANT de calculer la mise en page), mesure chaque mot avec la police
+  finale, ajoute >= 34 px de marge de chaque cote et >= 22 px en haut/bas. Le texte ne depasse
+  **jamais** de la bande et la bande reste dans la zone sure (x 80–1000, y 1050–1620).
 - **Mot actif** : surligne par une **tache de lavis approximative** derriere le mot (rectangle
   irregulier ou ovale a bords irreguliers, couleur d'accent du style — ex. terre cuite / ocre a
   ~60 % en multiply), texte du mot actif en encre plus foncee et legerement agrandi (x1,05–1,08).
@@ -122,17 +150,31 @@ l'image : c'est ce qui se remarque en premier quand il est mauvais.
 - **Foley** : un son par action visible, dans la **matiere juste** (papier, bois, metal, eau, verre),
   varie d'un plan a l'autre. **Interdit : un bruit de plume / grattement continu ou repete sous tous
   les plans.** Un bruit de trait seulement pendant qu'un trait se dessine reellement, discret.
-- **Equilibre** : la voix domine (≈ 10 dB au-dessus de la musique) ; la musique baisse (duck) sous la
-  voix ; foley et ambiance restent **sous** la musique, jamais plus forts qu'elle ; aucun bruit
-  agressif ; foley filtre passe-haut ~90 Hz, basses controlees.
+- **Equilibre (regle des 3 niveaux, verifiee par le validateur)** :
+  - **Pendant la voix** : la voix domine, **musique >= 12 dB sous la voix** (viser 13–15 dB :
+    Δ(v−m) mesure entre 12 et 15 dB sur chaque ligne) ; **foley >= 5 dB sous la musique**.
+  - **Dans les pauses** : la musique ne remplit pas le vide ; **musique <= voix − 9 dB** (niveau des
+    pauses au moins 5,5 dB sous le niveau moyen de la voix, controle par `audio_qc.py`).
+  - **Recette qui marche** (dans `mix.py`) : 1) caler la musique **non duckee** sur la voix :
+    `music *= (voix_rms * 10**(-9/20)) / rms(music)` ; 2) ducking sous la voix : facteur
+    `1 − 0.48 * enveloppe` (enveloppe lisse : attaque 0,08–0,12 s, relache 0,25–0,35 s) -> musique
+    ≈ voix − 14 dB pendant les lignes, ≈ voix − 9 dB dans les pauses ; 3) foley calé **6 dB sous la
+    musique non duckee** et filtre passe-haut ~90 Hz, basses controlees ; 4) ambiances discretes.
+    Ne jamais normaliser la musique **apres** le ducking (cela remonte les pauses au niveau de la
+    voix). Aucun bruit agressif ; aucun pic au-dessus de la voix.
+- **Rapport de mix obligatoire** : `mix.py` ecrit `film/out/mix_report.json` (voir 4.4) et affiche
+  le tableau par ligne (voix / musique / foley / Δ).
 - **Jamais de coupure totale** : voix, musique et bruitages ne s'arretent **jamais** ensemble.
   Interdit de couper toutes les pistes (gate / fondu a zero) : aucun silence numerique (< -50 dB).
   Un silence dramatique (0,4–0,6 s) baisse seulement la musique et laisse l'ambiance / le souffle ;
   la voix n'est jamais coupee par un fondu. Un seul silence de ce type par film au maximum.
 - **Fin courte** : derniere ligne de voix terminee 1,5–2,5 s avant la fin du film (3 s max).
-- **Controles** : `{{PY}} scripts/audio_qc.py --run-dir {{RUN_DIR}}` doit afficher PASS (aucune
-  coupure totale >= 0,3 s, queue de fin <= 3,8 s) et `core/render/mux.sh` regle la loudness finale
-  **≈ -14 LUFS**.
+- **Controles** : `{{PY}} scripts/audio_qc.py --run-dir {{RUN_DIR}}` doit afficher PASS : aucune
+  coupure totale >= 0,3 s, queue de fin <= 3,8 s, **niveau des pauses au moins 5,5 dB sous la voix**
+  (pas de musique trop forte dans les trous). `validate_deliverable.py` verifie en plus le rapport
+  de mix (Δ voix−musique >= 11 dB par ligne, foley <= musique − 3 dB, musique des pauses <= voix − 8 dB)
+  et le debit de la voix (>= 4,2 syll/s median, aucune ligne < 3,5 syll/s ni > 5,4 s).
+  `core/render/mux.sh` regle la loudness finale **≈ -14 LUFS**.
 
 ### 2.4 Droits
 - **Aucun element protege** : pas de logo, photo, police ou musique sous copyright. Uniquement
@@ -169,14 +211,15 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
 1. Ecris `{{RUN_DIR}}/voice/lines.json` : liste d'objets
    `{"id":"l01","text":"...","say":"...","voice":"ryan","delivery":"narration","speed":1.0,"pause_after":0.25}`.
    - `text` = sous-titre affiche (chiffres en chiffres). `say` = texte prononce (nombres ecrits en toutes lettres, noms propres simplifies pour une prononciation francaise propre).
-   - `voice` : `{{SPEAKER}}` (narrateur), `aiden` (homme), `vivian` (femme). `delivery` : ton (tableau 2.1). `speed` : optionnel (surcharge la vitesse du preset). `pause_before` / `pause_after` : optionnels, en secondes. `instruct` : optionnel, precision de jeu en anglais. `seed` : optionnel, pour rejouer une prise identique.
-   - Une ligne = une phrase courte (1,5–5 s). Ordonne les lignes dans l'ordre de narration.
+   - `voice` : `{{SPEAKER}}` (narrateur), `aiden` (homme), `vivian` (femme). `delivery` : ton (tableau 2.1). `speed` : optionnel, entre 1.0 et 1.25 (jamais < 1.0). `pause_before` / `pause_after` : optionnels, en secondes. `instruct` : optionnel, precision de jeu en anglais. `seed` : optionnel, pour rejouer une prise identique.
+   - Une ligne = une phrase courte (1,5–4,5 s, jamais plus de 5 s). Ordonne les lignes dans l'ordre de narration.
+   - Le script cale chaque ligne sur **{{VOICE_RATE}} syllabes/s** (`--rate {{VOICE_RATE}}`) : il accelere seulement si le modele a etire la ligne. Verifie a la fin du log `[done] ... debit median` : il doit etre entre **4,4 et 5,4 syl/s**, sans ligne sous 3,8. Sinon, raccourcis les lignes trop longues et regenere avec `--force`.
    - Plan de voix : note dans `TREATMENT.md`, pour chaque ligne, la voix, le ton, la vitesse et les blancs choisis (et pourquoi).
 2. Genere la voix :
    ```sh
    {{TTS_CMD}}
    ```
-   Toutes les options : `--lines FILE --out DIR --concat out.wav --model {{VOICE_MODEL}} --voice {{SPEAKER}} --language fr --instruct "..." --speed 1.0 --gap {{GAP_S}} --threads {{WORKERS}} [--force]`.
+   Toutes les options : `--lines FILE --out DIR --concat out.wav --model {{VOICE_MODEL}} --voice {{SPEAKER}} --language fr --instruct "..." --speed 1.0 --rate {{VOICE_RATE}} --gap {{GAP_S}} --threads {{WORKERS}} [--force]`.
    Sortie : `<id>.wav` par ligne (silence coupe, vitesse appliquee), `dur.json` (duree de chaque ligne),
    `narration.wav` (piste concatenee avec les blancs) et `narration.json` (debut/fin de chaque ligne
    sur la piste concatenee : utilise-le pour caler la timeline et les sous-titres).
@@ -204,6 +247,27 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
   de la couleur, panneaux pre-rendus encre + couleur separes, transitions par glissement de page /
   whoosh, boil 12 i/s des personnages si le style le dit, micro-mouvement permanent). Ne reinvente
   pas un moteur approximatif. Compare ta planche contact finale a `{{LIB}}/styles/{{STYLE}}/poster.jpg`.
+- **Regles de dessin des personnages (a appliquer des le premier jet)** :
+  - Reutilise le rig/moteur de personnage du demo (ou le rig `figure()` du style) pour **tous** les
+    personnages, heros comme figurants : tete posee sur un cou, cheveux, mains dessinees, pieds,
+    proportions stables, echelle coherente avec la profondeur. Interdit : bonhomme-baton, corps-blob
+    avec jambes en traits, tete separee du corps, bras-tube qui se termine en rond sans main.
+  - **Couleur pleine des le premier plan** : la figure et le decor sont laves (couleur du style) des
+    l'arrivee ; l'arrivee du lavis dure <= 0,3 s. Jamais de heros blanc/contour seul qui traine, ni
+    de couleur qui se vide.
+  - **Poses credibles** : teste chaque pose sur still (danse, course, bras leve, chute). Une chute
+    ou un corps au sol = **dessin dedie** (corps allonge, membres flechis au sol), pas un melange de
+    poses de danse. Pas de tete qui traverse le torse, pas de jambe qui repasse devant la tete.
+  - **Figurants** : au-dela de 3–4 figurants, dessine une silhouette/foule simplifiee mais propre
+    (tetes rondes attachees, corps en robe/manteau, jambes), pas des points et des traits.
+- **Transitions sans saut** : une transition (wipe, page tournee, glissement) doit se terminer sur
+  exactement la premiere image du plan suivant (meme zoom, meme cadrage). Verifie la still a la fin
+  du wipe et au debut du plan.
+- **Passe de correction visuelle obligatoire** : apres le premier rendu, lis **8 a 10 stills en
+  pleine resolution** (un par plan, + chaque action : chute, geste, transition, ouverture, fin).
+  Liste par ecrit chaque defaut vu (figure blanche, membre casse, tete flottante, figurant-baton,
+  objet coupe au bord, texte hors bande, saut de cadrage) puis corrige-les tous, et relis 3 stills
+  apres correction. Un still avec un defaut d'animation = pas de DONE.
 - **`window.EV` doit contenir les lignes de voix** : pour chaque ligne, un evenement
   `{"t": <debut>, "type": "line", "id": "l01", "start": <debut>, "end": <fin>}` (memes temps que
   les sous-titres, en secondes film), plus les evenements de foley / actions. `events.json` (ecrit
@@ -217,8 +281,27 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
   (`{{LIB}}/styles/{{STYLE}}/demo/audio/score.py`, `foley.py`, `mix.py`) : stems separes, instruments
   echantillonnes quand le demo en utilise (`core/audio/sampler.py`), foley procedurale lie aux
   actions (`core/audio/sfx.py`), ducking sous la voix, un seul silence dramatique court sans jamais
-  tout couper (voir 2.3). Ecris `out/mix.wav` (stereo 48 kHz, 16-bit ou float) puis lance
-  `{{PY}} scripts/audio_qc.py --run-dir {{RUN_DIR}}` : il doit afficher PASS.
+  tout couper (voir 2.3). Ecris `out/mix.wav` (stereo 48 kHz, 16-bit ou float).
+- **Equilibre + rapport de mix (obligatoire)** : applique la recette de 2.3 (musique non duckee a
+  voix − 9 dB, ducking −5 dB sous la voix, foley a musique − 6 dB, jamais de normalisation apres
+  ducking). A la fin de `mix.py`, ecris `out/mix_report.json` :
+  ```python
+  # V = voix, music = musique APRES ducking, foley = foley final, vact = masque des lignes
+  rep = {"voice_db": round(db(V[vact]), 1), "lines": []}
+  for e in lines:  # evenements 'line' de events.json
+      i0, i1 = int(e["start"] * SR), int(e["end"] * SR)
+      v, mu, fo = db(V[i0:i1]), db(music[i0:i1]), db(foley[i0:i1])
+      rep["lines"].append({"id": e["id"], "voice_db": round(v, 1), "music_db": round(mu, 1),
+                           "foley_db": round(fo, 1), "delta_vm_db": round(v - mu, 1)})
+  # niveau de la musique dans les pauses (hors lignes) compare a voice_db
+  gap = music[~vact]
+  rep["gaps"] = {"music_db": round(db(gap), 1), "voice_db": rep["voice_db"],
+                 "delta_vm_db": round(db(gap) - rep["voice_db"], 1)}
+  json.dump(rep, open(os.path.join(OUT, "mix_report.json"), "w"), ensure_ascii=False, indent=1)
+  ```
+  (adapte les noms de variables aux tiens ; `db(x) = 20*log10(rms(x))`). Affiche aussi le tableau
+  par ligne. Puis lance `{{PY}} scripts/audio_qc.py --run-dir {{RUN_DIR}}` : il doit afficher PASS
+  (pas de coupure, fin courte, pauses au moins 5,5 dB sous la voix).
 - Masterisation :
   ```sh
   cd "$LIB"
@@ -235,7 +318,7 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
 | `thumbnail.jpg` | miniature **verticale 9:16 — 1080x1920** JPEG < 2 Mo, design dedie (voir 4.6) |
 | `thumbnail.json` | la specification passee a `make_thumbnail.py` |
 | `meta.json` | metadonnees YouTube (voir 4.7) |
-| `film/` | projet source complet : `index.html`, `build.sh`, `events.json`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `subtitles_fr.srt`, `final.mp4`, `poster.jpg`, `out/` (video, mix), `voice/` (lines.json, dur.json, wavs, narration.wav, narration.json) |
+| `film/` | projet source complet : `index.html`, `build.sh`, `events.json`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `subtitles_fr.srt`, `final.mp4`, `poster.jpg`, `out/` (video, mix, `mix_report.json`), `voice/` (lines.json, dur.json, wavs, narration.wav, narration.json) |
 
 ### 4.6 Miniature verticale 9:16 (design dedie, pas une capture brute)
 1. Extrais 2–3 images fortes du film **sans texte incruste ni sous-titre** si possible (`ffmpeg -ss <t> -i short.mp4 -frames:v 1 -q:v 2 frame.jpg`).
@@ -279,8 +362,10 @@ chiffres et tirets uniquement. Ajoute `#Shorts` en premiere position des hashtag
 {{PY}} scripts/audio_qc.py --run-dir {{RUN_DIR}}
 ```
 Les deux doivent afficher **PASS** (code 0). Corrige tout echec (format, duree, loudness, coupure totale
-du son, fin trop longue sans voix, meta, miniature 1080x1920, doublons).
-Verifie aussi toi-meme : lis la planche contact finale et compare-la au poster du demo, verifie la voix (ASR),
+du son, fin trop longue sans voix, musique trop forte dans les pauses ou sous la voix, voix trop lente,
+meta, miniature 1080x1920, doublons).
+Verifie aussi toi-meme : lis la planche contact finale et compare-la au poster du demo, relis 8 a 10
+stills (voir 4.3 : figure blanche, membre casse, figurant-baton, saut de transition), verifie la voix (ASR),
 les sous-titres (lis 3 stills a des moments differents pour voir la bande de papier et le mot surligne),
 l'absence de HUD fixe, et `readcheck`. Range tes scripts intermediaires dans `{{RUN_DIR}}/` (pas dans `deliverable/`).
 Quand PASS et que tu as relu une derniere fois les livrables : `touch {{RUN_DIR}}/DONE`.
@@ -314,8 +399,13 @@ Quand PASS et que tu as relu une derniere fois les livrables : `touch {{RUN_DIR}
 - Varie le rythme : rapide, respiration courte, acceleration, silence avant le retournement.
 - Chaque action visible a un son. Trois couches : ambiance du lieu, foley, musique — reprises du demo du
   style (voir 2.3). Interdits : bruit continu / repete (plume), bruit plus fort que la musique ou la voix,
-  coupure totale du son, longue fin sans voix. Evite les longues plages sans voix : si la voix s'arrete,
-  c'est court (0,3–0,8 s) et l'image bouge.
+  coupure totale du son, longue fin sans voix, musique au niveau de la voix dans les pauses. Evite les
+  longues plages sans voix : si la voix s'arrete, c'est court (0,3–0,8 s) et l'image bouge.
+- **Animation sans bug** : personnages complets et colores des le premier plan (pas de figure blanche),
+  poses credibles (chute = pose au sol dediee), figurants dessines proprement (jamais de batons/blobs),
+  transitions qui atterrissent sur la premiere image du plan suivant.
+- **Voix vive** : debit calibre sur ~4,8 syll/s (jamais de ligne molle ni ralentie), lignes courtes
+  (<= 4,5 s).
 - **Pas de HUD fixe** (date, lieu, compteur, numero de piece) ; cartons date/lieu animes seulement aux vrais
   changements (1–2 max).
 - **Sous-titres mot-a-mot dynamiques** : bande de papier du style, lisibles, contraste fort, mot actif

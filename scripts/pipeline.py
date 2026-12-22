@@ -55,17 +55,77 @@ def style_rotation(cfg: dict) -> list[str]:
     return rot
 
 
-def choose_style(cfg: dict, state: dict, explicit: str | None = None) -> tuple[str, int | None, str]:
+ROTATION_JSON = ROOT / "state" / "rotation.json"
+
+
+def load_rotation(root: Path | None = None) -> dict:
+    """Curseur de la rotation des styles (state/rotation.json)."""
+    path = (Path(root) if root else ROOT) / "state" / "rotation.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_rotation(data: dict, root: Path | None = None) -> None:
+    path = (Path(root) if root else ROOT) / "state" / "rotation.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data["updated_at"] = now_utc()
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def choose_style(cfg: dict, state: dict, explicit: str | None = None,
+                 rotation: dict | None = None) -> tuple[str, int | None, str]:
     """Style du prochain short : explicite, sinon suivant de la rotation.
-    La rotation avance avec le nombre de videos publiees (les dry-runs et echecs ne la font pas avancer).
+    La rotation suit le curseur `state/rotation.json` (avance apres chaque run valide, dry-run
+    compris) ; sans fichier de rotation, elle retombe sur le nombre de videos publiees.
     Retourne (style, index dans la rotation ou None, source)."""
     rot = style_rotation(cfg)
     if explicit and explicit != "auto":
         return explicit, (rot.index(explicit) if explicit in rot else None), "explicit"
     if not rot:
         sys.exit("prepare: aucun style defini. Passe --style <slug> ou renseigne style_rotation dans config/channel.json.")
-    idx = len(state.get("videos", [])) % len(rot)
+    cur = rotation if rotation is not None else load_rotation()
+    cursor = cur.get("cursor")
+    if not isinstance(cursor, int):
+        cursor = len(state.get("videos", []))
+    idx = cursor % len(rot)
     return rot[idx], idx, "rotation"
+
+
+def record_rotation(run_info: dict, dry_run: bool, root: Path | None = None) -> dict:
+    """Apres un run valide (dry-run ou publication), avance le curseur apres le style produit."""
+    cfg = load_config()
+    rot = style_rotation(cfg)
+    style = str(run_info.get("style") or "")
+    run_id = str(run_info.get("run_id") or "")
+    data = load_rotation(root)
+    hist = data.get("history") if isinstance(data.get("history"), list) else []
+    if run_id and any(isinstance(h, dict) and h.get("run_id") == run_id for h in hist):
+        return data
+    cursor = data.get("cursor")
+    if not isinstance(cursor, int):
+        cursor = 0
+    if rot and style in rot:
+        cursor = (rot.index(style) + 1) % len(rot)
+    data["cursor"] = cursor
+    hist.append({
+        "run_id": run_id,
+        "style": style,
+        "mode": run_info.get("mode"),
+        "result": "dry-run" if dry_run else "published",
+        "at": now_utc(),
+    })
+    data["history"] = hist[-40:]
+    save_rotation(data, root)
+    if rot:
+        print(f"ROTATION: prochain style = {rot[cursor]} (position {cursor + 1}/{len(rot)})")
+    return data
 
 
 def render_task(run_id: str, run_dir: Path, cfg: dict, mode: str, style: str, topic: str | None) -> str:
@@ -97,6 +157,7 @@ def render_task(run_id: str, run_dir: Path, cfg: dict, mode: str, style: str, to
         "--voice", speaker,
         "--language", str(voice.get("language", "fr")),
         "--speed", str(voice.get("speed", 1.0)),
+        "--rate", str(voice.get("rate", 4.8)),
         "--gap", str(voice.get("gap_s", 0.28)),
         "--seed", str(voice.get("seed", 42)),
         "--threads", str(workers),
@@ -126,6 +187,7 @@ def render_task(run_id: str, run_dir: Path, cfg: dict, mode: str, style: str, to
         "{{SPEAKER}}": speaker,
         "{{VOICE_ENGINE}}": engine,
         "{{VOICE_MODEL}}": model,
+        "{{VOICE_RATE}}": str(voice.get("rate", 4.8)),
         "{{GAP_S}}": str(voice.get("gap_s", 0.28)),
         "{{CAST_JSON}}": json.dumps(voice.get("cast", {}), ensure_ascii=False),
         "{{TOPIC_DIRECTIVE}}": directive,
@@ -142,7 +204,8 @@ def render_task(run_id: str, run_dir: Path, cfg: dict, mode: str, style: str, to
 def cmd_prepare(args) -> int:
     cfg = load_config()
     state = registry.load_state(ROOT)
-    style, style_idx, style_src = choose_style(cfg, state, args.style or None)
+    rotation = load_rotation()
+    style, style_idx, style_src = choose_style(cfg, state, args.style or None, rotation)
     if not (Path(os.environ.get("LEMO_LIB") or str(Path.home() / "lemo-opuscar")) / "styles" / style / "STYLE.md").exists():
         print(f"prepare: attention, {style}/STYLE.md introuvable dans la lib (sera telechargee en CI)", file=sys.stderr)
     run_id = args.run_id or (dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4])
@@ -166,6 +229,7 @@ def cmd_prepare(args) -> int:
             "voice": voice_cfg.get("voice", "ryan"),
             "language": voice_cfg.get("language", "fr"),
             "speed": voice_cfg.get("speed", 1.0),
+            "rate": voice_cfg.get("rate", 4.8),
             "gap_s": voice_cfg.get("gap_s", 0.28),
             "cast": voice_cfg.get("cast", {}),
         },
@@ -198,6 +262,11 @@ def cmd_publish(args) -> int:
             print(f"  - {e}", file=sys.stderr)
         return 1
     print("VALIDATION: PASS")
+
+    # la rotation avance pour tout run valide (simulation comprise) ; le registre anti-doublon,
+    # lui, n'enregistre que les videos reellement publiees.
+    if run_info:
+        record_rotation(run_info, dry_run=args.dry_run)
 
     meta = json.loads((deliver / "meta.json").read_text(encoding="utf-8"))
     short = deliver / "short.mp4"
@@ -257,9 +326,14 @@ def cmd_status(_args) -> int:
     print(f"Videos publiees : {len(state.get('videos', []))}")
     rot = style_rotation(cfg)
     if rot:
-        nxt, idx, _ = choose_style(cfg, state, None)
+        rs = load_rotation()
+        nxt, idx, _ = choose_style(cfg, state, None, rs)
         print(f"Rotation des styles : {' -> '.join(rot)}")
-        print(f"Prochain style : {nxt} (position {idx + 1}/{len(rot)})")
+        print(f"Prochain style : {nxt} (position {idx + 1}/{len(rot)}, curseur state/rotation.json)")
+        hist = rs.get("history") if isinstance(rs.get("history"), list) else []
+        if hist:
+            last = hist[-1]
+            print(f"Dernier run enregistre : {last.get('run_id')} — {last.get('style')} ({last.get('result')})")
     print(registry.render_txt(state))
     work = ROOT / "work"
     if work.is_dir():

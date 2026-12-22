@@ -1,0 +1,20 @@
+{
+  "cursor": 1,
+  "history": [
+    {
+      "run_id": "20261222-165319-460b",
+      "style": "urban-sketch",
+      "mode": "ci",
+      "result": "dry-run",
+      "at": "2026-12-22T16:53:19Z"
+    },
+    {
+      "run_id": "20261222-181710-6fd3",
+      "style": "urban-sketch",
+      "mode": "ci",
+      "result": "dry-run",
+      "at": "2026-12-22T18:17:10Z"
+    }
+  ],
+  "updated_at": "2026-12-22T20:00:00Z"
+}

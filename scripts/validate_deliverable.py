@@ -196,6 +196,63 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
         except Exception as exc:  # noqa: BLE001
             err(f"analyse video impossible : {exc}")
 
+    # --- 2c. debit de la voix (pas de ligne molle) ---------------------------------
+    pace = audio_qc.voice_pace(film / "voice" / "lines.json")
+    if pace.get("available"):
+        info["voice_pace"] = {k: pace[k] for k in ("median_sps", "min_sps", "max_sps", "slow_lines", "fast_lines", "long_lines")}
+        if pace["median_sps"] < audio_qc.VOICE_MIN_MEDIAN_SPS:
+            err(f"voix trop lente : debit median {pace['median_sps']} syll/s (< {audio_qc.VOICE_MIN_MEDIAN_SPS}) — regenere la voix (qwen_tts.py cale le debit sur ~4,8 syll/s)")
+        for r in pace["lines"]:
+            if r["sps"] < audio_qc.VOICE_MIN_LINE_SPS:
+                err(f"ligne {r['id']} trop lente : {r['sps']} syll/s ({r['syllables']} syll. en {r['dur']} s, min {audio_qc.VOICE_MIN_LINE_SPS})")
+            elif r["sps"] > audio_qc.VOICE_MAX_LINE_SPS:
+                warn(f"ligne {r['id']} tres rapide : {r['sps']} syll/s")
+            if r["dur"] > audio_qc.VOICE_MAX_LINE_S:
+                err(f"ligne {r['id']} trop longue : {r['dur']} s (max {audio_qc.VOICE_MAX_LINE_S} s) — coupe la en deux")
+    else:
+        warn("film/voice/lines.json ou durees introuvables : debit de la voix non verifie")
+
+    # --- 2d. equilibre du mix (rapport ecrit par mix.py) ----------------------------
+    mix_rep_path = film / "out" / "mix_report.json"
+    if not mix_rep_path.is_file():
+        err("fichier manquant : film/out/mix_report.json (rapport d'equilibre voix/musique/foley ecrit par mix.py, voir 2.3 et 4.4)")
+    else:
+        try:
+            rep = json.loads(mix_rep_path.read_text(encoding="utf-8"))
+            rows = rep.get("lines") if isinstance(rep, dict) else None
+            if not isinstance(rows, list) or not rows:
+                err("mix_report.json : liste 'lines' manquante ou vide")
+            else:
+                bad_vm, bad_fol = [], []
+                for r in rows:
+                    try:
+                        v, mu, fo = float(r["voice_db"]), float(r["music_db"]), float(r["foley_db"])
+                    except (KeyError, TypeError, ValueError):
+                        err(f"mix_report.json : ligne invalide {r} (voice_db, music_db, foley_db requis)")
+                        continue
+                    if v - mu < 11.0:
+                        bad_vm.append((str(r.get("id", "?")), round(v - mu, 1)))
+                    bad_fol.append((str(r.get("id", "?")), round(fo - mu, 1)))
+                if bad_vm:
+                    err("musique trop forte sous la voix : ecart voix-musique < 11 dB sur " +
+                        ", ".join(f"{i} ({d} dB)" for i, d in bad_vm[:6]))
+                if bad_fol:
+                    mean_fol = sum(d for _, d in bad_fol) / len(bad_fol)
+                    info["mix_foley_below_music_db"] = round(mean_fol, 1)
+                    if mean_fol > -3.0:
+                        err(f"foley trop fort : {mean_fol:+.1f} dB sous la musique pendant les lignes (max -3 dB)")
+                gaps = rep.get("gaps") or {}
+                if isinstance(gaps, dict) and gaps.get("music_db") is not None and gaps.get("voice_db") is not None:
+                    gd = float(gaps["music_db"]) - float(gaps["voice_db"])
+                    info["mix_gap_music_db"] = round(gd, 1)
+                    if gd > -8.0:
+                        err(f"musique trop forte dans les pauses : {gd:+.1f} dB sous la voix (max -8 dB)")
+                deltas = [round(float(r["voice_db"]) - float(r["music_db"]), 1) for r in rows if "voice_db" in r and "music_db" in r]
+                if deltas:
+                    info["mix_min_delta_vm_db"] = min(deltas)
+        except Exception as exc:  # noqa: BLE001
+            err(f"mix_report.json illisible : {exc}")
+
     # --- 3. miniature ---------------------------------------------------------
     if thumb.is_file():
         try:

@@ -61,6 +61,11 @@ GitHub Actions (cron 17:00 UTC / workflow_dispatch)
    `paper-lantern` → `silkscreen-poster` → `vintage-collage` → `spy-titles` →
    `assembly-line-diagram` → `rubber-hose` → retour au debut.
 
+   La rotation suit le curseur `state/rotation.json` : apres chaque run valide (simulation
+   `dry_run` comprise), le curseur avance apres le style produit — les tests successifs passent
+   donc par tous les styles dans l'ordre. Seules les publications reelles remplissent le registre
+   anti-doublon `state/published.*`.
+
    Les apercus sont dans `docs/style-previews/` (planches des pilotes et affiches des 11 styles).
    Pour ajouter un style : ajoute son slug au tableau. Pour en imposer un sur un run : champ
    `style` du workflow ou `--style <slug>` de `prepare`.
@@ -165,4 +170,11 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   (moteur, sous-titres, `audio/score.py`, `foley.py`, `mix.py`) ; le workflow installe les sources des
   demos des styles de la rotation et les banques d'echantillons (`core/audio/instruments/`).
   Son : musique dans la palette du style, ambiance du lieu, foley varie et discret, aucun bruit continu
-  (plume en boucle), aucune coupure totale, pas de longue fin sans voix (verifie par `audio_qc.py`).
+  (plume en boucle), aucune coupure totale, pas de longue fin sans voix, musique >= 12 dB sous la voix
+  pendant les lignes et <= voix - 9 dB dans les pauses (verifie par `audio_qc.py` + `mix_report.json`).
+- **Voix vive** : `qwen_tts.py` cale chaque ligne sur ~4,8 syllabes/s (`--rate`, accelere seulement,
+  jamais de ligne ralentie) ; le validateur refuse une voix trop lente (debit median < 4,2 syll/s,
+  ligne < 3,5 syll/s ou > 5,4 s).
+- **Animation sans bug** : personnages complets et colores des le premier plan, poses credibles
+  (chute = pose au sol dediee), figurants dessines proprement (jamais de batons/blobs), transitions
+  qui atterrissent sur la premiere image du plan suivant ; 8 a 10 stills relus avant DONE.

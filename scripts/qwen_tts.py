@@ -16,8 +16,11 @@ lines.json : [{"id": "l01", "text": "...", "say": "texte prononce (optionnel)",
 - `delivery` : ton de la ligne (preset ci-dessous : narration, normal, murmure, cri, urgence, peur,
   suspense, grave, doux, triste, colere, moqueur). Ajoute sa direction de jeu a l'instruction de
   base et donne une vitesse par defaut.
-- `speed` : vitesse appliquee apres generation (atempo ffmpeg, hauteur conservee ; >1 plus rapide,
-  <1 plus lent). Surcharge la vitesse du preset ; `--speed` multiplie celle des presets.
+- `speed` : vitesse demandee (atempo ffmpeg, hauteur conservee ; jamais < 1.0). Surcharge la vitesse
+  du preset ; `--speed` multiplie celle des presets.
+- Debit calibre automatiquement : chaque ligne est ramenee vers `--rate` syllabes/s (defaut 4.8) en
+  accelerant seulement (jamais ralenti) ; une ligne deja dans la tolerance (~10 %) garde sa vitesse.
+  `--rate 0` desactive ce calage. Evite les lignes molles generees par le modele.
 - `pause_before` / `pause_after` : blancs en secondes autour de la ligne dans la piste concatenee
   (--concat) et dans <concat>.json.
 - `instruct` : precision de jeu supplementaire (en anglais), ajoutee a l'instruction de base.
@@ -42,7 +45,11 @@ import wave
 from array import array
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from audio_qc import count_syllables  # noqa: E402
+
 DEFAULT_MODEL = "qwen3-tts-1.7b"
+DEFAULT_RATE = 4.8  # syllabes/s visees (voix de short dynamique : ~4,5-5,2)
 DEFAULT_VOICE = "ryan"
 DEFAULT_LANG = "fr"
 SAMPLE_RATE = 24000
@@ -59,14 +66,14 @@ QWEN_VOICES = ("aiden", "dylan", "eric", "ono_anna", "ryan", "serena", "sohee", 
 DELIVERIES: dict[str, tuple[str, float]] = {
     "narration": ("Natural, engaging storytelling delivery, steady, vivid and clear.", 1.0),
     "normal": ("Natural conversational delivery, clear and relaxed.", 1.0),
-    "murmure": ("Whispered softly, breathy, secretive and intimate.", 0.96),
-    "cri": ("Shout this line loud and alarmed, at full voice, with raw urgency.", 1.04),
-    "urgence": ("Urgent and pressing, driving the words forward with tense energy.", 1.08),
+    "murmure": ("Whispered softly, breathy, secretive and intimate.", 1.0),
+    "cri": ("Shout this line loud and alarmed, at full voice, with raw urgency.", 1.05),
+    "urgence": ("Urgent and pressing, driving the words forward with tense energy.", 1.06),
     "peur": ("Frightened and breathless, the voice trembling with fear.", 1.04),
-    "suspense": ("Low, hushed and tense, dark and mysterious, dramatic weight.", 0.96),
-    "grave": ("Deep, grave and solemn, weighty, like delivering a verdict.", 0.94),
-    "doux": ("Soft, warm and gentle, tender and intimate.", 0.96),
-    "triste": ("Sad and heavy-hearted, subdued and mournful.", 0.95),
+    "suspense": ("Low, hushed and tense, dark and mysterious, dramatic weight.", 1.0),
+    "grave": ("Deep, grave and solemn, weighty, like delivering a verdict.", 1.0),
+    "doux": ("Soft, warm and gentle, tender and intimate.", 1.0),
+    "triste": ("Sad and heavy-hearted, subdued and mournful.", 1.0),
     "colere": ("Angry and forceful, sharp and intense, barely contained fury.", 1.05),
     "moqueur": ("Smug and mocking, light and teasing, with a sly smile in the voice.", 1.02),
 }
@@ -247,7 +254,14 @@ def main() -> int:
     ap.add_argument("--instruct", default=os.environ.get("QWEN_TTS_INSTRUCT", DEFAULT_BASE_INSTRUCT),
                     help="instruction de base (francais fluide) commune a toutes les lignes")
     ap.add_argument("--speed", type=float, default=float(os.environ.get("TTS_SPEED", "1.0")),
-                    help="multiplicateur de vitesse des presets (>1 plus rapide, <1 plus lent)")
+                    help="multiplicateur de vitesse des presets (>= 1.0 ; 1.0 = rythme du modele)")
+    ap.add_argument("--rate", type=float, default=float(os.environ.get("TTS_RATE", str(DEFAULT_RATE))),
+                    help="debit vise en syllabes/s (defaut 4.8 ; 0 = pas de calage)")
+    ap.add_argument("--rate-tol", type=float, default=0.10,
+                    help="tolerance autour du debit vise avant d'accelerer une ligne (defaut 0.10)")
+    ap.add_argument("--max-speed", type=float, default=1.6, help="vitesse totale maximale (defaut 1.6)")
+    ap.add_argument("--min-speed", type=float, default=1.0,
+                    help="vitesse totale minimale (defaut 1.0 : on ne ralentit jamais une ligne)")
     ap.add_argument("--gap", type=float, default=0.28, help="silence de base entre deux lignes pour --concat (s)")
     ap.add_argument("--concat", default="", help="ecrit aussi la piste concatenee vers ce WAV (+ <concat>.json)")
     ap.add_argument("--seed", type=int, default=int(os.environ.get("QWEN_TTS_SEED", "42")))
@@ -260,8 +274,10 @@ def main() -> int:
     voice_default = str(args.voice).strip().lower()
     if voice_default not in QWEN_VOICES:
         sys.exit(f"qwen_tts: voix '{args.voice}' inconnue (connues : {', '.join(QWEN_VOICES)})")
-    if not 0.5 <= args.speed <= 2.0:
-        sys.exit("qwen_tts: --speed doit etre entre 0.5 et 2.0")
+    if not 0.9 <= args.speed <= 2.0:
+        sys.exit("qwen_tts: --speed doit etre entre 0.9 et 2.0")
+    if args.max_speed < args.min_speed:
+        sys.exit("qwen_tts: --max-speed doit etre >= --min-speed")
 
     lines_path = Path(args.lines)
     lines = json.loads(lines_path.read_text(encoding="utf-8"))
@@ -286,43 +302,64 @@ def main() -> int:
     t0 = time.time()
     total_audio = 0.0
     used_voices: set[str] = set()
+    used_speeds: dict[str, float] = {}
+    syl_counts: dict[str, int] = {}
     with tempfile.TemporaryDirectory(prefix="qwen_tts_") as td:
         for i, ln in enumerate(lines):
             lid = str(ln["id"])
             text = str(ln.get("say") or ln.get("text"))
             wav_path = out / f"{lid}.wav"
+            syll = count_syllables(text)
+            syl_counts[lid] = syll
             if wav_path.is_file() and lid in durations and not args.force:
                 print(f"[skip] {lid} {durations[lid]:.2f}s (deja genere)")
                 total_audio += float(durations[lid])
+                used_speeds.setdefault(lid, round(float(ln.get("speed", DELIVERIES[normalize_delivery(ln.get("delivery"))][1] * args.speed)), 3))
                 continue
             line_voice = str(ln.get("voice") or voice_default).strip().lower()
             if line_voice not in QWEN_VOICES:
                 sys.exit(f"qwen_tts: ligne {lid} : voix '{line_voice}' inconnue (connues : {', '.join(QWEN_VOICES)})")
             delivery = normalize_delivery(ln.get("delivery"))
             preset_instruct, preset_speed = DELIVERIES[delivery]
-            speed = float(ln.get("speed", preset_speed * args.speed))
-            if not 0.5 <= speed <= 2.0:
-                sys.exit(f"qwen_tts: ligne {lid} : speed {speed} hors limites (0.5 a 2.0)")
+            speed_req = float(ln.get("speed", preset_speed * args.speed))
+            if not 0.5 <= speed_req <= 2.0:
+                sys.exit(f"qwen_tts: ligne {lid} : speed {speed_req} hors limites (0.5 a 2.0)")
             extra = str(ln.get("instruct") or "").strip()
             instruct = " ".join(x for x in (base_instruct, preset_instruct, extra) if x)
             seed = int(ln.get("seed", args.seed + i))
             tmp = Path(td) / f"{lid}.raw.wav"
+            tmp_trim = Path(td) / f"{lid}.trim.wav"
             tmp_speed = Path(td) / f"{lid}.speed.wav"
             t_line = time.time()
             synth_line(speech, args.model, line_voice, str(ln.get("language") or args.language),
                        instruct, seed, text, tmp, args.device or None, args.threads)
+            raw_samples, sr, _ = read_wav(tmp)
+            raw_samples = trim_silence(raw_samples, sr)
+            d_raw = len(raw_samples) / sr
+            # calage du debit : accelere la ligne si le modele l'a etiree (jamais de ralentissement)
+            total_speed = max(args.min_speed, speed_req)
+            if args.rate > 0 and syll > 0 and d_raw > 0:
+                target_d = syll / args.rate
+                rate_req = syll / (d_raw / max(speed_req, 1e-6))
+                need = d_raw / target_d
+                if rate_req < args.rate * (1.0 - args.rate_tol) and need > total_speed:
+                    total_speed = min(args.max_speed, need)
+            total_speed = round(min(args.max_speed, max(args.min_speed, total_speed)), 3)
             src = tmp
-            if abs(speed - 1.0) >= 0.005:
-                apply_speed(tmp, tmp_speed, speed)
+            if abs(total_speed - 1.0) >= 0.005:
+                write_wav(tmp_trim, raw_samples, sr)
+                apply_speed(tmp_trim, tmp_speed, total_speed)
                 src = tmp_speed
             samples, sr, _ = read_wav(src)
             samples = trim_silence(samples, sr)
             write_wav(wav_path, samples, sr)
             d = round(len(samples) / sr, 3)
+            rate_sps = round(syll / d, 2) if syll and d > 0 else 0.0
             durations[lid] = d
+            used_speeds[lid] = total_speed
             total_audio += d
             used_voices.add(line_voice)
-            print(f"[ok] {lid} {d:.2f}s (voix {line_voice}, {delivery}, x{speed:.2f}) "
+            print(f"[ok] {lid} {d:.2f}s (voix {line_voice}, {delivery}, x{total_speed:.2f}, {syll} syl, {rate_sps:.2f} syl/s) "
                   f"({time.time() - t_line:.1f}s) {str(ln.get('text', ''))[:70]}", flush=True)
             # sauvegarde incrementale
             dur_path.write_text(json.dumps(durations, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -362,7 +399,9 @@ def main() -> int:
                 "dur": round(end - start, 3),
                 "voice": str(ln.get("voice") or voice_default),
                 "delivery": normalize_delivery(ln.get("delivery")),
-                "speed": round(float(ln.get("speed", DELIVERIES[normalize_delivery(ln.get("delivery"))][1] * args.speed)), 3),
+                "speed": used_speeds.get(fn_id(ln), round(float(ln.get("speed", DELIVERIES[normalize_delivery(ln.get("delivery"))][1] * args.speed)), 3)),
+                "syllables": syl_counts.get(fn_id(ln), count_syllables(str(ln.get("say") or ln.get("text") or ""))),
+                "rate_sps": round(syl_counts.get(fn_id(ln), count_syllables(str(ln.get("say") or ln.get("text") or ""))) / max(0.001, end - start), 2),
                 "pause_before": round(pb, 3),
                 "pause_after": round(pa, 3),
             })
@@ -384,8 +423,14 @@ def main() -> int:
               f"timing {timing_path}")
 
     total_speech = sum(ordered.values())
+    sps = [syl_counts.get(lid, 0) / ordered[lid] for lid in ordered if syl_counts.get(lid) and ordered[lid] > 0]
+    sps_txt = ""
+    if sps:
+        srt = sorted(sps)
+        med = srt[len(srt) // 2] if len(srt) % 2 else (srt[len(srt) // 2 - 1] + srt[len(srt) // 2]) / 2
+        sps_txt = f", debit median {med:.2f} syl/s (min {min(sps):.2f}, max {max(sps):.2f})"
     print(f"[done] {len(ordered)} lignes, parole {total_speech:.1f}s, generation {time.time() - t0:.0f}s, "
-          f"modele {args.model}, voix {', '.join(sorted(used_voices)) or voice_default}")
+          f"modele {args.model}, voix {', '.join(sorted(used_voices)) or voice_default}{sps_txt}")
     return 0
 
 

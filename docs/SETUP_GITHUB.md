@@ -95,11 +95,18 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
    "assembly-line-diagram", "rubber-hose"]
   ```
 
-- Le style du prochain short depend du **nombre de videos publiees** dans `state/published.json` :
-  0 publiee -> `urban-sketch`, 1 -> `impasto`, 2 -> `halftone-dossier`, 3 -> `flat-space-explainer`,
-  4 -> `crayon-book`, 5 -> `paper-lantern`, 6 -> `silkscreen-poster`, 7 -> `vintage-collage`,
-  8 -> `spy-titles`, 9 -> `assembly-line-diagram`, 10 -> `rubber-hose`, 11 -> retour au debut.
-- Un `dry_run` ou un run echoue ne fait pas avancer la rotation.
+- Le style du prochain short suit le **curseur `state/rotation.json`** (`cursor` = position dans
+  `style_rotation`, `history` = 40 derniers runs). Apres chaque run **valide** (controle PASS,
+  `dry_run` compris), le curseur avance apres le style qui vient d'etre produit : les tests
+  successifs passent donc bien par tous les styles dans l'ordre (`urban-sketch` -> `impasto` ->
+  `halftone-dossier` -> ... -> `rubber-hose` -> retour au debut).
+- Un run echoue avant validation ne fait pas avancer le curseur. Le registre anti-doublon
+  (`state/published.*`), lui, n'enregistre que les videos reellement publiees (pas les `dry_run`).
+- Le workflow commite `state/rotation.json` (et `state/published.*` si publication) a la fin de
+  chaque run valide. En local : `python scripts/pipeline.py publish --run-dir work/<id> --dry-run`
+  met aussi le curseur a jour.
+- Pour rejouer un style deja fait : champ `style` du workflow ou `--style <slug>` (le curseur se
+  place ensuite apres ce style).
 - Tous ces styles existent dans la bibliotheque Lemo-Opuscar
   (`LEMO_LIB/styles/<slug>/STYLE.md`) et se produisent en code, sans generateur d'images externe.
   `paper-lantern` demande 30 fps (le format accepte 24 ou 30 fps).
@@ -113,8 +120,11 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 
 - Voix par defaut : **Qwen3-TTS** (`qwen3-tts-1.7b` via speech.cpp), langue `fr`, instruction de
   base qui impose un francais fluide. Trois voix : `ryan` (narrateur), `aiden` (homme), `vivian`
-  (femme). Reglages dans `config/channel.json` -> `voice` ; jeu par ligne dans `voice/lines.json`
-  (`delivery`, `speed`, `pause_before` / `pause_after`).
+  (femme). Reglages dans `config/channel.json` -> `voice` (`speed` 1.04, `rate` 4.8 syllabes/s) ;
+  jeu par ligne dans `voice/lines.json` (`delivery`, `speed` entre 1.0 et 1.25, `pause_before` /
+  `pause_after`). `qwen_tts.py` cale chaque ligne sur ~4,8 syllabes/s en accelerant seulement (jamais
+  de ligne ralentie) ; le validateur refuse une voix trop lente (debit median < 4,2 syll/s, ligne
+  < 3,5 syll/s ou > 5,4 s).
 - Les modeles Qwen sont telecharges par `scripts/install_speechcpp.sh --pull "qwen3-tts-1.7b qwen3-asr-0.6b"`
   et mis en cache (`~/.cache/speech.cpp`).
 
