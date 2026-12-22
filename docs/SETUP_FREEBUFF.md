@@ -15,10 +15,16 @@ terminal virtuel. Le pipeline utilise donc **tmux** :
    page (`<Modele> • High`). Si le modele n'offre pas de reglage (defaut catalogue), il le note
    et continue — mets `FREEBUFF_REQUIRE_HIGH=1` pour rendre ce cas bloquant, et
    `FREEBUFF_MODEL_PREFER` pour imposer un modele via `/model`.
-4. La mission (`TASK.md`) est collee en collage entre crochets puis envoyee.
+4. Le pilote envoie une **consigne courte** (ASCII, ~400 caracteres) qui demande a l'agent de
+   lire `work/<run>/TASK.md` : un collage de 20 Ko est ignore sans message par la zone de saisie
+   du CLI. Il verifie que le texte apparait bien dans la saisie (sinon il le retape touche par
+   touche) avant d'appuyer sur Entree, puis attend un signe de demarrage (barre de statut
+   occupee, boite d'admission).
 5. Le pilote repond aux boites d'admission (`Enter: confirm and send`, `Enter: retry`), archive
    des captures du terminal toutes les 30 s, et attend le fichier `work/<run>/DONE`
-   (ou `FAILED`). A la fin il envoie `/end-session` puis `/exit`.
+   (ou `FAILED`). Si le CLI affiche un panneau de questions, il repond vide (Echap = Skip).
+   Si l'agent s'arrete sans `DONE` (fin de tour, session d'une heure expiree), il le relance
+   jusqu'a 4 fois (`FREEBUFF_MAX_NUDGES`). A la fin il envoie `/end-session` puis `/exit`.
 
 Limite : si le CLI change de libelles d'interface, ajuste les chaines dans `scripts/freebuff_ci.py`
 (`wait_boot`, `reasoning_rows`, `force_high`). Le transcript complet du dernier run est dans
@@ -53,6 +59,9 @@ Copie **tout le contenu** du fichier dans le secret GitHub `FREEBUFF_CREDENTIALS
 - **Premier envoi** : une boite peut demander `Enter: confirm and send` (admission de session) :
   le pilote appuie sur Entree.
 - **Un run = une session** : a la fin, `/end-session` libere la session backend.
+- **Session d'une heure** : d'apres le CLI, une session Freebuff se termine seule au bout d'une
+  heure. Sur un run plus long, l'agent s'arrete ; le pilote envoie une relance qui demarre une
+  nouvelle session et le travail continue (les fichiers produits restent sur disque).
 - **Fiabilite** : le workflow a `concurrency: shorts-publish` (pas deux runs en parallele) et
   un timeout agent de 110 min (job 150 min).
 - **Autres fournisseurs** : `scripts/agent_run.sh` accepte `AGENT_PROVIDER=opencode`

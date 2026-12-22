@@ -2,9 +2,12 @@
 """Pilote le CLI Freebuff (TUI interactive) dans une session tmux, en CI.
 
 Pourquoi tmux : le CLI Freebuff n'a pas de mode headless. On le lance donc dans un
-terminal virtuel, on force le raisonnement (commande /reasoning -> High), on colle la
-mission (collage entre crochets), puis on attend que l'agent ecrive <run_dir>/DONE
-(ou <run_dir>/FAILED). Des captures regulieres du terminal sont archivees.
+terminal virtuel, on force le raisonnement (commande /reasoning -> High), on envoie une
+consigne courte qui pointe sur <run_dir>/TASK.md (le brief complet reste sur disque : un
+collage de 20 Ko n'est pas pris en compte par la zone de saisie du CLI), puis on attend
+que l'agent ecrive <run_dir>/DONE (ou <run_dir>/FAILED). Si l'agent s'arrete sans DONE
+(fin de tour, session d'une heure expiree...), le pilote le relance. Des captures
+regulieres du terminal sont archivees.
 
 Usage :
   python3 scripts/freebuff_ci.py --repo . --run-dir work/<run_id> --task work/<run_id>/TASK.md
@@ -33,6 +36,18 @@ EFFORT_LABELS = ["Instant", "Minimal", "Low", "Balanced", "High", "Extra high", 
 ROW_RE = re.compile(r"^[›>]?\s*(" + "|".join(re.escape(x) for x in EFFORT_LABELS) + r")\b")
 FOOTER_HIGH_RE = re.compile(r"•\s*High\b", re.IGNORECASE)
 FLASH_RE = re.compile(r"DeepSeek V4\.1 Flash(?!\s*(?:Fast|Slow|Efficient))")
+
+# Libelles d'interface du CLI Freebuff (verifies dans le bundle 0.2.39) : barre de statut,
+# zone de saisie et panneau de questions.
+BUSY_RE = re.compile(
+    r"\u25a0\s*Esc\b|high demand \u2014 in line|Can't reach Freebuff's servers|Press Ctrl-C again to exit"
+)
+IDLE_SESSION_RE = re.compile(r"\u2715\s*End session\b")
+IDLE_WELCOME_RE = re.compile(r"Enter a coding task")
+ASK_USER_MARK = "Some questions for you"
+ADMISSION_RE = re.compile(
+    r"Enter: (?:confirm and send|retry|take over|choose another model|change model)"
+)
 
 
 class TUI:
@@ -66,6 +81,15 @@ class TUI:
         time.sleep(0.45)
         self.keys("Enter")
         time.sleep(0.6)
+
+    def type_literal(self, text: str, chunk: int = 80, delay: float = 0.06) -> None:
+        """Tape le texte comme des touches (sans Entree), par petits blocs."""
+        for i in range(0, len(text), chunk):
+            subprocess.run(
+                ["tmux", "send-keys", "-t", self.session, "-l", "--", text[i:i + chunk]],
+                capture_output=True, check=False,
+            )
+            time.sleep(delay)
 
 
 class Log:
@@ -257,6 +281,132 @@ def force_high(tui: TUI, log: Log, require: bool, prefer_model: str) -> None:
     log("ATTENTION : raisonnement High non confirme, on continue (FREEBUFF_REQUIRE_HIGH=0).")
 
 
+def _norm(text: str) -> str:
+    return " ".join(text.split())
+
+
+def pane_contains(pane: str, text: str) -> bool:
+    return _norm(text) in _norm(pane)
+
+
+def prompt_marker(prompt: str) -> str:
+    """Fragment de fin du message : reste visible meme si la zone de saisie defile."""
+    return _norm(prompt)[-32:]
+
+
+def pane_is_busy(pane: str) -> bool:
+    return bool(BUSY_RE.search(pane))
+
+
+def pane_session_idle(pane: str) -> bool:
+    return bool(IDLE_SESSION_RE.search(pane))
+
+
+def pane_input_empty(pane: str) -> bool:
+    """Vrai si la zone de saisie affiche son texte d'aide (donc aucun texte en cours)."""
+    return any(s in pane for s in ("Enter a coding task", "Add to the current task",
+                                   "Ctrl-C to cancel queued messages"))
+
+
+def pane_asks_user(pane: str) -> bool:
+    return ASK_USER_MARK in pane
+
+
+def pane_admission(pane: str) -> str:
+    for label in ("Enter: confirm and send", "Enter: retry", "Enter: take over",
+                  "Enter: choose another model", "Enter: change model"):
+        if label in pane:
+            return label
+    return ""
+
+
+def pane_turn_ended(pane: str) -> bool:
+    """Vrai quand le CLI est revenu a l'arret (fin de tour, session expiree)."""
+    if pane_is_busy(pane) or pane_asks_user(pane):
+        return False
+    return pane_session_idle(pane) or bool(IDLE_WELCOME_RE.search(pane))
+
+
+def _rel(path: Path, repo: Path) -> str:
+    try:
+        return path.resolve().relative_to(repo.resolve()).as_posix()
+    except ValueError:
+        return path.resolve().as_posix()
+
+
+def build_kickoff(run_dir: Path, task: Path, repo: Path) -> str:
+    """Consigne courte (ASCII) : le brief complet reste dans TASK.md sur disque."""
+    rel_run, rel_task = _rel(run_dir, repo), _rel(task, repo)
+    return (
+        f"Mission de production (run {run_dir.name}). Lis le fichier {rel_task} dans ce depot "
+        f"et execute-le completement, seul, sans poser de question et sans t'arreter avant la fin. "
+        f"Tous les livrables vont dans {rel_run}/deliverable/. "
+        f"Derniere action obligatoire : creer {rel_run}/DONE (ou {rel_run}/FAILED avec la raison "
+        f"si c'est impossible). Commence maintenant."
+    )
+
+
+def build_nudge(run_dir: Path, task: Path, repo: Path) -> str:
+    rel_run, rel_task = _rel(run_dir, repo), _rel(task, repo)
+    return (
+        f"La mission n'est pas terminee : le fichier {rel_run}/DONE n'existe pas encore et tu ne dois pas t'arreter. "
+        f"Reprends le travail deja fait dans {rel_run}/ et poursuis la mission de {rel_task} jusqu'au bout. "
+        f"Verifie que les livrables sont dans {rel_run}/deliverable/ et que scripts/validate_deliverable.py affiche PASS, "
+        f"puis cree {rel_run}/DONE (ou {rel_run}/FAILED avec la raison si c'est impossible). Ne pose aucune question."
+    )
+
+
+def _wait_for(tui: TUI, predicate, timeout: float, interval: float = 0.5) -> bool:
+    end = time.time() + timeout
+    while time.time() < end:
+        if predicate(tui.capture()):
+            return True
+        time.sleep(interval)
+    return False
+
+
+def _turn_started(pane: str) -> bool:
+    """Signe que le message envoye a bien lance un tour (et non un Entree sans effet)."""
+    return pane_is_busy(pane) or pane_asks_user(pane) or bool(pane_admission(pane))
+
+
+def submit_prompt(tui: TUI, log: Log, prompt: str) -> None:
+    """Saisit un message court, verifie qu'il est dans la saisie, puis l'envoie.
+
+    Un collage trop gros est ignore sans message par le CLI : on n'envoie qu'une consigne
+    courte. Si le collage entre crochets n'apparait pas dans la saisie, on retape le texte
+    avec send-keys -l. Apres Entree, on attend un signe de demarrage (barre de statut
+    occupee, question, admission) ou une saisie videe pour ne pas attendre DONE dans le vide.
+    """
+    marker = prompt_marker(prompt)
+    for attempt in range(1, 5):
+        tui.keys("C-u")
+        time.sleep(0.3)
+        if attempt % 2 == 1:
+            tui.paste(prompt)
+            mode = "collage"
+        else:
+            tui.type_literal(prompt)
+            mode = "frappe"
+        in_input = lambda p: pane_contains(p, marker) and not pane_input_empty(p)
+        if not _wait_for(tui, in_input, timeout=8.0):
+            log(f"soumission essai {attempt} ({mode}) : le texte n'apparait pas dans la saisie")
+            continue
+        log(f"soumission essai {attempt} ({mode}) : texte visible dans la saisie, appui sur Entree")
+        tui.keys("Enter")
+        if _wait_for(tui, _turn_started, timeout=20.0):
+            log.snapshot("message envoye", tui.capture())
+            return
+        pane = tui.capture()
+        if pane_input_empty(pane):
+            log("message accepte (la saisie s'est videe)")
+            log.snapshot("message envoye", pane)
+            return
+        log(f"soumission essai {attempt} ({mode}) : Entree sans effet, nouvel essai")
+    log.snapshot("soumission impossible", tui.capture())
+    raise RuntimeError("impossible de soumettre la consigne au CLI Freebuff (texte non pris en compte)")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent))
@@ -264,6 +414,8 @@ def main() -> int:
     ap.add_argument("--task", required=True)
     ap.add_argument("--session", default="")
     ap.add_argument("--timeout", type=int, default=int(os.environ.get("AGENT_TIMEOUT_SEC", "6600")))
+    ap.add_argument("--full-prompt", action="store_true",
+                    help="coller tout le contenu de TASK.md au lieu de la consigne courte (deconseille)")
     args = ap.parse_args()
 
     repo = Path(args.repo).resolve()
@@ -306,19 +458,18 @@ def main() -> int:
         force_high(tui, log, require=os.environ.get("FREEBUFF_REQUIRE_HIGH", "0") == "1",
                    prefer_model=os.environ.get("FREEBUFF_MODEL_PREFER", "").strip())
 
-        prompt = task.read_text(encoding="utf-8")
-        log(f"envoi de la mission ({len(prompt)} caracteres) ...")
-        tui.keys("C-u")
-        time.sleep(0.2)
-        tui.paste(prompt)
-        time.sleep(1.2)
-        tui.keys("Enter")
-        time.sleep(3.0)
-        log.snapshot("mission envoyee", tui.capture())
+        full = args.full_prompt or os.environ.get("FREEBUFF_FULL_PROMPT", "0") == "1"
+        message = task.read_text(encoding="utf-8") if full else build_kickoff(run_dir, task, repo)
+        log(f"envoi de la consigne ({len(message)} caracteres, "
+            f"{'brief complet' if full else 'consigne courte vers TASK.md'}) ...")
+        submit_prompt(tui, log, message)
 
         deadline = started + args.timeout
         last_snap = 0.0
         retries = 0
+        nudges = 0
+        max_nudges = int(os.environ.get("FREEBUFF_MAX_NUDGES", "4"))
+        idle_since: float | None = None
         done_path = run_dir / "DONE"
         failed_path = run_dir / "FAILED"
         while time.time() < deadline:
@@ -336,26 +487,59 @@ def main() -> int:
             now = time.time()
             if now - last_snap >= 30:
                 log.snapshot(f"suivi (+{int(now - started)}s)", pane)
-                log(f"suivi : +{int(now - started)}s, {int(deadline - now)}s restantes")
+                extra = f", relances {nudges}/{max_nudges}" if nudges else ""
+                log(f"suivi : +{int(now - started)}s, {int(deadline - now)}s restantes{extra}")
                 last_snap = now
-            if "Enter: confirm and send" in pane:
-                tui.keys("Enter")
-                log("boite d'admission : confirmation (Entree)")
+
+            admission = pane_admission(pane)
+            if admission in ("Enter: confirm and send", "Enter: retry"):
+                if admission == "Enter: retry":
+                    retries += 1
+                    if retries > 6:
+                        raise RuntimeError("admission de session refusee apres 6 tentatives")
+                    time.sleep(2.0 * min(retries, 3))
+                    tui.keys("Enter")
+                    log(f"boite d'admission : nouvelle tentative {retries}/6")
+                else:
+                    tui.keys("Enter")
+                    log("boite d'admission : confirmation (Entree)")
+                idle_since = None
                 time.sleep(1.5)
-            elif "Enter: retry" in pane:
-                retries += 1
-                if retries > 4:
-                    raise RuntimeError("admission de session refusee apres 4 tentatives")
-                time.sleep(2.0 * retries)
-                tui.keys("Enter")
-                log(f"boite d'admission : nouvelle tentative {retries}/4")
-                time.sleep(2.0)
-            elif "Enter: take over" in pane:
-                raise RuntimeError("session deja active sur le compte (boite 'take over') — relance le workflow")
-            elif "Enter: choose another model" in pane or "Enter: change model" in pane:
+                continue
+            if admission:
+                log.snapshot("admission bloquante", pane)
+                if admission == "Enter: take over":
+                    raise RuntimeError("session deja active sur le compte (boite 'take over') — relance le workflow")
                 raise RuntimeError("le modele choisi n'est pas disponible pour ce compte (voir /model)")
-            elif any(s in pane for s in ("Press ENTER to login", "Please open the URL", "Open this URL to log in")):
+            if any(s in pane for s in ("Press ENTER to login", "Please open the URL", "Open this URL to log in")):
                 raise RuntimeError("session Freebuff expiree (login demande)")
+
+            if pane_asks_user(pane):
+                log("l'agent pose une question : reponse vide (Echap = Skip)")
+                log.snapshot("question de l'agent", pane)
+                tui.keys("Escape")
+                idle_since = None
+                time.sleep(2.0)
+                continue
+
+            if pane_is_busy(pane):
+                idle_since = None
+            elif pane_turn_ended(pane):
+                if idle_since is None:
+                    idle_since = now
+                    log("l'agent semble a l'arret (fin de tour ou session expiree) : verification ...")
+                elif now - idle_since >= 8.0:
+                    idle_since = None
+                    if nudges >= max_nudges:
+                        log.snapshot("agent a l'arret sans DONE", pane)
+                        raise RuntimeError(f"l'agent s'est arrete sans creer DONE (apres {nudges} relances)")
+                    nudges += 1
+                    log(f"aucun DONE et l'agent est a l'arret : relance {nudges}/{max_nudges}")
+                    log.snapshot("relance de l'agent", pane)
+                    submit_prompt(tui, log, build_nudge(run_dir, task, repo))
+                    last_snap = time.time()
+            else:
+                idle_since = None
             time.sleep(4.0)
         else:
             log.snapshot("timeout", tui.capture())

@@ -34,7 +34,7 @@ GitHub Actions (cron 17:00 UTC / workflow_dispatch)
 | `AGENTS.md`, `.agents/skills/lemo-opuscar/` | regles lues par l'agent (Freebuff, OpenCode, Kilo) + styles de la rotation |
 | `scripts/pipeline.py` | orchestrateur : `prepare`, `publish` (validation + YouTube + registre), `status` |
 | `scripts/agent_run.sh` | lance l'agent : Freebuff (tmux) par defaut, OpenCode / Kilo en option |
-| `scripts/freebuff_ci.py` | pilote tmux du CLI Freebuff : boot, `/reasoning` High, collage du brief, suivi, DONE |
+| `scripts/freebuff_ci.py` | pilote tmux du CLI Freebuff : boot, `/reasoning` High, consigne courte vers `TASK.md`, relances, suivi, DONE |
 | `scripts/seed_freebuff_ci.py` | installe les identifiants Freebuff depuis les secrets GitHub |
 | `scripts/qwen_tts.py` | voix hors-ligne Qwen3-TTS (`aiden`, `ryan`, `vivian`, ...) : `delivery`, `speed`, blancs ; WAV par ligne + `dur.json` + `narration.wav` + `narration.json` |
 | `scripts/voice_check.py` | controle de la voix avec Qwen3-ASR (similarite texte/transcription) |
