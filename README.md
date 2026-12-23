@@ -201,9 +201,12 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   Arret sans DONE ou session terminee = reprise avec `freebuff --continue` (conversation restauree).
 - **Budget de rendu CI** : 4 vCPU sans GPU. Mesures sur runner 2 vCPU (pessimistes) : moteur impasto du
   demo ss=2 ~19 s/image (impossible), ss=1 ~6-8 s/image, kit impasto a planches bakees ~1,5-2 s/image,
-  canvas 2D leger 0,1-0,5 s/image. L'agent lance `scripts/render_budget.py --film <film>` avant
-  `video.mjs` (doit afficher BUDGET RENDU : OK, <= 35 min, 4 workers) et demarre le rendu complet en
-  arriere-plan des que le film est stable (au plus tard T+100 min).
+  canvas 2D leger 0,1-0,5 s/image ; style WebGL lourd (crayon-book) sur SwiftShader ~2 s/image seul,
+  les 4 workers n'accelerent pas (les 4 vCPU sont deja satures). L'agent lance
+  `scripts/render_budget.py --film <film>` avant `video.mjs` : le script mesure une image seule puis un
+  sondage parallele, affiche une fourchette et le nombre de workers recommande ; il doit afficher
+  BUDGET RENDU : OK (estimation <= 45 min). Le rendu complet demarre des que le film est stable
+  (au plus tard T+100 min) ; le pilote affiche la progression de `logs/video.log` dans le journal.
 - **Kit impasto** : pour le style `impasto` (WebGL lourd), le brief impose `assets/kits/impasto/`
   (moteur du demo + `bake()` / `drawBaked()` : planches fixes peintes une fois en 2x, cachees, puis
   rejouees chaque image avec la camera ; coups animes via `drawNow`). Meme rendu que le demo/pilote,

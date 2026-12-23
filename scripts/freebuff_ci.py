@@ -685,12 +685,19 @@ def main() -> int:
         pending_resend_at = 0.0
         pending_text = ""
         resumes = 0
+        last_vid = ""
+        last_vid_at = 0.0
+        last_vid_change = 0.0
 
         def reset_ui_state() -> None:
             nonlocal last_snap, last_act, idle_since, unknown_since, unknown_esc_done, adm_active
             nonlocal adm_label, adm_text, adm_since, adm_next, adm_tries, adm_giveup_at
+            nonlocal last_vid, last_vid_at, last_vid_change
             last_snap = time.time()
             last_act = time.time()
+            last_vid = ""
+            last_vid_at = 0.0
+            last_vid_change = 0.0
             idle_since = None
             unknown_since = None
             unknown_esc_done = False
@@ -770,6 +777,27 @@ def main() -> int:
                 if act:
                     log(f"activite : {act}")
                 last_act = now
+
+            # progression du rendu complet (logs/video.log) : le journal la montre meme quand
+            # l'agent attend en silence (une attente longue ne doit pas ressembler a une boucle).
+            vlog = run_dir / "logs" / "video.log"
+            if vlog.is_file():
+                try:
+                    fresh = now - vlog.stat().st_mtime <= 300
+                    vline = ""
+                    if fresh:
+                        vlines = [x.strip() for x in vlog.read_text(encoding="utf-8", errors="replace").splitlines() if x.strip()]
+                        vline = vlines[-1][:160] if vlines else ""
+                except OSError:
+                    vline = ""
+                if vline and vline != last_vid:
+                    last_vid = vline
+                    last_vid_at = now
+                    last_vid_change = now
+                    log(f"rendu : {vline}")
+                elif vline and now - last_vid_at >= 120:
+                    last_vid_at = now
+                    log(f"rendu : (inchange depuis {int(now - last_vid_change)}s) {vline}")
 
             # ---- boite d'admission (message + action) ------------------------------
             box = admission_box(pane)

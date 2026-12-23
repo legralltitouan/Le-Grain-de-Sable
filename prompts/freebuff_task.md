@@ -69,7 +69,8 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
   images avec le vrai code de dessin, tu les OUVRES et les REGARDES (outil de lecture d'images), tu
   ecris ce que tu vois dans `deliverable/film/out/REVIEW.md`, tu corriges, tu re-rends et tu relis
   (passe 2) AVANT le rendu complet. Un still avec un defaut = pas de DONE. Le validateur exige
-  `out/REVIEW.md` (2 passes + `VERDICT: OK`), `out/keys/passe1/` (>= 8 jpg) et `out/keys/passe2/` (>= 3 jpg).
+  `out/REVIEW.md` (2 passes + `## Test du spectateur` + `VERDICT: OK`), `out/keys/passe1/` (>= 12 jpg),
+  `out/keys/passe2/` (>= 4 jpg) et `out/look/` (>= 2 jpg).
 - **Interdit : le diaporama (non negociable)** : le mp4 final doit etre le rendu **image par image** du film
   HTML par `core/render/video.mjs` (chaque image vient de `window.render(t)`, a 24 ou 30 i/s). Interdit d'assembler
   le film avec des images cles fixes, `-loop 1`, des zooms/pans ffmpeg, un diaporama ou des sous-titres figes par
@@ -257,7 +258,7 @@ Utilise `$LIB={{LIB}}`. Python pipeline : `{{PY}}`. Les outils Lemo tournent dep
 **Plan de temps (budget agent : 5 h ; le job GitHub Actions peut durer 6 h)** :
 T+0–15 min traitement + look (3 images de style et planche de modele regardees) ; T+15–40 min voix Qwen + ASR + partition/musique ;
 T+40–85 min animation + `out/keys/passe1` (12 a 16 images regardees, une par plan) + corrections + `out/keys/passe2` (relue) ;
-T+85–115 min rendu complet lance en arriere-plan (`render_budget.py` OK) ; T+115–145 min mix, mux, miniature, meta, srt ;
+T+85–115 min rendu complet lance en arriere-plan (`render_budget.py` OK ; compter jusqu'a 45 min de rendu) ; T+115–145 min mix, mux, miniature, meta, srt ;
 T+145–175 min validation + relecture + `DONE`. Tu as jusqu'a 5 h : utilise le temps pour la qualite (regarder plus
 d'images, corriger tous les defauts, refaire une passe), pas pour ajouter des plans. Si tu prends du retard, coupe dans
 les fioritures, jamais dans la revue visuelle ni dans le rendu image par image. Mets `{{RUN_DIR}}/JOURNAL.md` a jour a chaque etape.
@@ -334,9 +335,14 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
    des que 8 images sont bonnes et le budget OK, cf. ci-dessous). Controles visuels obligatoires dans la revue :
    sous-titres = rendu du demo, mot actif verifie sur 3 stills a 0,4 s d'ecart (il avance, pas de boite translucide),
    transitions qui atterrissent sur la premiere image du plan suivant, aucun personnage ni objet cle coupe au bord,
+   **textes** : relis chaque still a 100 % (recadrage 1:1) et verifie que chaque mot est entier et dans sa boite
+   (cartons d'ouverture et de date compris : la boite doit etre dimensionnee sur `ctx.measureText` + marge ; un mot
+   coupe ou un carton recouvert par un nuage/un decor = defaut bloquant), aucune etiquette tronquee, aucun mot en
+   cire blanche lisible avant le passage du lavis, aucune etoile/decoration qui touche les lettres d'un mot,
    **instrument de coin** (si present : releve pour chaque plan ou il apparait son titre, sa valeur, sa comparaison
    et sa duree — s'il reste plus de 4 s, si un mot est du jargon, si une valeur est absurde, fausse ou hors sujet =
-   defaut a corriger ou instrument a retirer), et **pertinence** (ce que la voix dit = ce que l'image montre).
+   defaut a corriger ou instrument a retirer), **dernier plan** (pas de grande zone vide > ~25 % de l'ecran),
+   et **pertinence** (ce que la voix dit = ce que l'image montre).
 
    **Test du spectateur (obligatoire, a la fin de `REVIEW.md`)** : un tableau ou tu te mets a la place de
    quelqu'un qui ne connait ni le sujet ni le style, pour au moins 6 images cles (les plus chargees) :
@@ -359,8 +365,10 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
   node core/render/readcheck.mjs "{{RUN_DIR_ABS}}/deliverable/film" --size 1080x1920
   node core/render/video.mjs "{{RUN_DIR_ABS}}/deliverable/film" --fps {{FPS}} --workers {{WORKERS}} --size 1080x1920 --out "{{RUN_DIR_ABS}}/deliverable/film/out/video.mp4"
   ```
-  La CI publique a 4 vCPU (16 Go RAM) : `--workers {{WORKERS}}` (= 4) pour `video.mjs` (le budget de `render_budget.py`
-  est calcule pour 4 workers).
+  La CI publique a 4 vCPU (16 Go RAM). `render_budget.py` mesure le rendu d'une image seule ET en parallele
+  ({{WORKERS}} processus) : il indique le nombre de workers a utiliser (`Workers recommandes : N`).
+  Sur un style WebGL lourd (SwiftShader), il recommande souvent `--workers 1` : les 4 workers ne vont pas
+  plus vite, ils se partagent les memes 4 vCPU. Utilise exactement le `--workers` recommande.
 - **Budget de rendu CI (obligatoire AVANT de lancer video.mjs)** : la CI publique = 4 vCPU, pas de GPU
   (`LEMO_ANGLE=swiftshader`). Mesures reelles en CI (sur l'ancien runner 2 vCPU, donc pessimistes) a 1080x1920 : moteur impasto du demo ss=2 = ~19 s/image
   (impossible : 1300 images = plusieurs heures) ; ss=1 = 6–8 s/image (trop lent aussi) ; kit impasto a planches
@@ -369,8 +377,13 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
   ```sh
   {{PY}} scripts/render_budget.py --film {{RUN_DIR_ABS}}/deliverable/film
   ```
-  Le script rend 3 images en mode CI et donne le temps estime (chargement + rendu, {{WORKERS}} workers). Il doit afficher
-  **BUDGET RENDU : OK** (<= 35 min) avant de lancer le rendu complet. Sinon, optimiser :
+  Le script rend 5 images seules puis {{WORKERS}} images en parallele, en mode CI, et donne une fourchette honnete
+  du temps complet (il ne divise plus par le nombre de workers sans mesurer). Il doit afficher
+  **BUDGET RENDU : OK** (estimation <= 45 min) avant de lancer le rendu complet. Sinon, optimiser :
+  - **style WebGL (crayon-book, etc.)** : SwiftShader sature deja les 4 vCPU (un style WebGL lourd peut prendre
+    40 min pour 52 s de film, meme avec 4 workers) : garde `--workers 1` s'il est recommande, baker les couches
+    fixes (papier, cire, lavis hors action) en images une fois, ne garder qu'une passe WebGL par image, ss=1.
+    Lance le rendu des que possible (T+90 min au plus tard) : un rendu WebGL peut etre long.
   - **style `impasto`** : copie le kit `assets/kits/impasto/` dans `film/engine/` (moteur du demo + planches
     en cache : `new Impasto(canvas, {W:1080, H:1920, ss:1, bakeSS:2})`, `E.bake(...)` au chargement pour chaque
     planche, `E.drawBaked(...)` par image, `E.drawNow(...)` pour les coups animes). Mode d'emploi :
@@ -386,6 +399,12 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
   progression (`w0 60/656 120s` = 60 images/worker en 120 s) : si le rythme reel depasse de 1,5x l'estimation,
   arreter, alleger (bakeSS:1, moins de planches, pre-rendu 2D) et relancer — ne jamais laisser tourner quelque
   chose qui finira apres la limite.
+- **Attendre un rendu en arriere-plan sans ressembler a une boucle** : `logs/video.log` recoit une ligne de
+  progression (video.mjs l'ecrit) et le pilote l'affiche dans le journal du run (`rendu : w2 240/312 1607s`).
+  Ne lance jamais une commande d'attente muette de plusieurs minutes : sonde avec une commande courte toutes
+  les 60–90 s max (`tail -2 {{RUN_DIR}}/logs/video.log; date -u +%H:%M:%S`), et note l'avancee dans `JOURNAL.md`
+  toutes les ~5 min (`20:35 — rendu w0/w1/w2 300/312, w3 180/312`). Si la progression n'avance plus pendant
+  5 min, le rendu est bloque : relance-le (verrou et segments obsoletes supprimes).
 - **Qualite d'animation = niveau demo** : lis le code du demo (`demo/engine.js`, `demo/film.js`,
   `demo/world.js`...) et reprends ses briques (trait avec derive/depassement, lavis decale, arrivee
   de la couleur, panneaux pre-rendus encre + couleur separes, transitions par glissement de page /
@@ -480,7 +499,7 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
    - `title` : 2 a 5 mots maximum, enormes, lisibles en tout petit. `highlight` = un mot du titre mis en couleur d'accent.
    - `footline` : une promesse courte (ex. "10 disparus. Aucune trace."). Pas de mensonge ni de clique-bait vulgaire.
    - Le generateur place le kicker en haut et le titre dans la partie basse, au-dessus de la zone sure (260 px).
-4. **Regarde l'image** (lis le JPEG) et verifie : format 1080x1920, contraste, texte dans le cadre, rien de coupe, visage/objet cle visible, pas de texte parasite du film derriere le titre. Itere si besoin.
+4. **Regarde l'image** (lis le JPEG) et verifie : format 1080x1920, contraste, texte dans le cadre, rien de coupe, visage/objet cle visible, pas de texte parasite du film derriere le titre (un nom, un tampon ou un mot du film a moitie cache par le titre = choisir une autre image ou recadrer), pas de bande vide ou hors sujet (sol, ciel, bord de page) en haut ou en bas. Itere si besoin.
 
 ### 4.7 `meta.json` (contrat strict — tout en francais, sans balises HTML)
 ```json
@@ -578,7 +597,7 @@ Quand PASS et que tu as relu une derniere fois les livrables : `touch {{RUN_DIR}
 
 ## 8. Pieges deja vus en CI (a ne pas refaire)
 
-Exemples reels d'un run precedent, tous refuses maintenant :
+Exemples reels de runs precedents, tous refuses maintenant :
 - Ruban d'echelle colle tout le film avec « CHAMP 12 km » / « 40 m » / « 8 cm » / « 2 m » sans explication,
   sur une carte, une veste, un livre, un code, une frise de 74 ans (ou « 2 m » ne veut rien dire) : le
   spectateur ne comprend pas. Applique la regle 0 (instrument clair, vrai, bref) ou retire-le.
@@ -593,3 +612,20 @@ Exemples reels d'un run precedent, tous refuses maintenant :
 - Sous-titre pose sur un tampon ou un telephone, nom d'une personne coupe par un bord : verifie chaque plan.
 - Un plan qui montre autre chose que la phrase dite (ex. la liste du ruban pendant que la voix dit « la police
   n'a pas confirme ») : decale le plan ou change l'image.
+- **Textes rognes par leur boite** (style crayon-book) : carton « 1er decemb / Somert » au lieu de « 1er decembre
+  1948 · Somerton Beach, Australie » (boite trop etroite, nuage par-dessus) ; etiquette « ETIQUE / C » au lieu de
+  « ETIQUETTES COUPEES » (mot coupe par un retour a la ligne force). Dimensionne chaque boite sur la largeur
+  mesuree du texte (`ctx.measureText`, police chargee) + marge, dessine le carton au-dessus du decor, et relis
+  chaque texte en recadrage 1:1.
+- **Etiquettes trop petites** : titre du livre sur la voiture dessine a ~20 px, illisible : tout texte utile
+  >= 28 px sur le plan ou il apparait (ou gros plan dedie).
+- **Loupe posee sur un texte** : la poignee traverse le code et les lettres du dessous se superposent au verre :
+  dessine un extrait agrandi propre dans la lentille, hors du texte d'origine, poignee a cote.
+- **Cire blanche (wax resist)** : le mot « CARL WEBB » etait lisible en gris avant le lavis, et deux etoiles en
+  cire touchaient les lettres (on lisait « CARL » avec un accent). Le mot en cire reste invisible avant le lavis
+  (dessine seulement quand le lavis arrive) et les decorations restent a >= 30 px des lettres.
+- **Dernier plan vide** : 40 % de papier blanc en bas du dernier plan. Termine sur une image pleine ou un carton,
+  pas sur une grande zone vide.
+- **Miniature** : fond avec « CARL WEBB » a moitie cache par le titre et bande de sol verte en haut du cadre.
+  Choisis un fond sans texte du film, ou recadre/zoome sur la zone utile (focus + zoom) et verifie la miniature
+  entiere avant de valider.

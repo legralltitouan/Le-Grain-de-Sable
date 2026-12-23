@@ -64,10 +64,12 @@ suit les regles ci-dessous.
 - **Revue visuelle exigeante** : 12–16 images cles (une par plan) + 2 passes + section
   « Test du spectateur » dans `out/REVIEW.md` ; releve de l'instrument/HUD ; 12 jpg en passe 1,
   4 en passe 2, 2 dans `out/look/` (bloquant dans le validateur).
-- **Budget de rendu CI** : `python3 scripts/render_budget.py --film <film>` (4 workers) doit afficher
-  BUDGET RENDU : OK avant `video.mjs` ; rendre les planches fixes une fois (cache) ; style impasto :
-  `assets/kits/impasto/` (planches bakees). Lancer le rendu complet en arriere-plan des T+100 min
-  (budget agent 5 h, job 6 h ; CI publique = 4 vCPU, 16 Go RAM, pas de GPU).
+- **Budget de rendu CI** : `python3 scripts/render_budget.py --film <film>` (mesure 1 image seule + un
+  sondage parallele, recommande `--workers 1` si les workers n'accelerent pas, ex. styles WebGL sous
+  SwiftShader) doit afficher BUDGET RENDU : OK (<= 45 min) avant `video.mjs` ; rendre les planches fixes
+  une fois (cache) ; style impasto : `assets/kits/impasto/` (planches bakees). Lancer le rendu complet en
+  arriere-plan des T+100 min (budget agent 5 h, job 6 h ; CI publique = 4 vCPU, 16 Go RAM, pas de GPU).
+  Pendant le rendu, le pilote affiche la progression de `logs/video.log` dans le journal du run.
 - **Miniature** : 1080x1920 (9:16), design dedie, texte dans la zone sure (bas 260 px reserve).
 - **Styles en rotation** : `urban-sketch`, `impasto`, `halftone-dossier`, `flat-space-explainer`,
   `crayon-book`, `paper-lantern`, `silkscreen-poster`, `vintage-collage`, `spy-titles`,
@@ -83,7 +85,8 @@ suit les regles ci-dessous.
 - `scripts/make_thumbnail.py` : miniature verticale 1080x1920 a partir d'une image du film + textes.
 - `scripts/validate_deliverable.py` : controle final (format, duree, son, meta, miniature, doublons,
   conformite du mp4 au film HTML via `scripts/video_qc.py`).
-- `scripts/render_budget.py` : estime le temps de rendu en mode CI (SwiftShader, 4 workers).
+- `scripts/render_budget.py` : estime le temps de rendu en mode CI (SwiftShader) : image seule +
+  sondage parallele, fourchette, workers recommandes ; code 0 = budget OK, 1 = trop lent, 2 = erreur.
 - `assets/kits/impasto/` : moteur impasto du demo + planches en cache (`bake`/`drawBaked`) pour la CI.
 - `$LEMO_LIB/core/` : rendu headless (still/video/events/readcheck), mix/mux, sampler, sfx, srt.
   Toujours masteriser avec `LEMO_COLOR=bt709 sh core/render/mux.sh ...` (sortie yuv420p/bt709 exigee).
