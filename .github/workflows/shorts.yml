@@ -48,9 +48,9 @@ env:
 jobs:
   produce:
     runs-on: ubuntu-latest
-    # Job 4 h max (limite GitHub : 6 h) ; l'agent a un budget de 2 h (AGENT_TIMEOUT_SEC=7200),
+    # Job 6 h max (limite GitHub) ; l'agent a un budget de 5 h (AGENT_TIMEOUT_SEC=18000),
     # le reste couvre setup, validation (video_qc) et publication.
-    timeout-minutes: 240
+    timeout-minutes: 360
 
     steps:
       - name: Checkout
@@ -141,7 +141,7 @@ jobs:
       - name: Production (agent + Qwen TTS + Lemo-Opuscar)
         env:
           AGENT_PROVIDER: ${{ inputs.agent_provider || (vars.AGENT_PROVIDER || 'freebuff') }}
-          AGENT_TIMEOUT_SEC: "7200"
+          AGENT_TIMEOUT_SEC: "18000"
           FREEBUFF_EFFORT: ${{ vars.FREEBUFF_EFFORT || 'Max' }}
           FREEBUFF_REQUIRE_EFFORT: ${{ vars.FREEBUFF_REQUIRE_EFFORT || vars.FREEBUFF_REQUIRE_HIGH || '0' }}
           FREEBUFF_MODEL_PREFER: ${{ vars.FREEBUFF_MODEL_PREFER }}
@@ -153,7 +153,7 @@ jobs:
           # Freebuff : modele inchange (DeepSeek V4.1 Flash, raisonnement Max) ; en cas d'arret
           # sans DONE, le pilote reprend la conversation avec --continue (voir scripts/freebuff_ci.py).
           FREEBUFF_CONTINUE: "1"
-          FREEBUFF_MAX_RESUMES: "8"
+          FREEBUFF_MAX_RESUMES: "12"
         run: |
           chmod +x scripts/agent_run.sh
           bash scripts/agent_run.sh "${{ steps.prep.outputs.run_dir }}"

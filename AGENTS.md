@@ -34,9 +34,17 @@ suit les regles ci-dessous.
 - **Rythme rapide** : 12–20 plans, changement visuel toutes les 1,5–2,5 s, accroche en 1,5 s,
   transitions variees, 5 mouvements de camera minimum, micro-animations permanentes.
 - **Aucun HUD fixe** : pas de date/lieu/compteur permanent, pas de « PIECE 06 » ni de numero de dossier.
-  Les dates/lieux n'apparaissent qu'en carton anime, 1–2 fois, lors d'un vrai changement.
-- **Sous-titres mot-a-mot dynamiques** : mot actif surligne, entree animee, position adaptee au plan,
-  dans la zone sure (x 80–1000, y 1050–1620), chaque replique visible >= 1,8 s.
+  Les dates/lieux n'apparaissent qu'en carton anime, 1–2 fois, lors d'un vrai changement. Instrument
+  natif du style (ex. ruban d'echelle) : tolere seulement s'il est clair (titre en francais, valeur
+  reelle + comparaison), vrai d'un plan a l'autre et bref (2,5–3 s a chaque changement d'echelle, pas
+  en continu, jamais sur les plans abstraits) ; sinon on ne l'affiche pas.
+- **Pertinence et lisibilite** : l'image montre ce que la voix dit ; schemas legendes (>= 30 px) ou
+  remplaces par un dessin concret ; textes >= 28 px, orthographe et termes exacts, un personnage =
+  un visage/une tenue.
+- **Sous-titres mot-a-mot dynamiques** : design du demo du style (s'il n'a pas de surlignage, on n'en
+  invente pas), mot actif par couleur ou fin trait (jamais de boite translucide), >= 44 px, position
+  adaptee au plan, jamais sur un objet cle ni un visage, dans la zone sure (x 80–1000, y 1050–1620),
+  chaque replique visible >= 1,8 s.
 - **Voix** : Qwen3-TTS (`ryan` narrateur, `aiden` homme, `vivian` femme), francais fluide et vif :
   debit cale automatiquement sur ~4,8 syllabes/s (`--rate`, jamais ralenti), lignes de 1,5 a 4,5 s.
   Chaque ligne porte un `delivery` (narration, murmure, cri, urgence, peur, suspense, grave, doux,
@@ -51,11 +59,15 @@ suit les regles ci-dessous.
   (24/30 i/s). Interdit : images cles fixes, `-loop 1`, zoom/pan ffmpeg, sous-titres figes par plan.
   Le validateur compare 5 images du mp4 au rendu HTML aux memes instants et rejette tout ecart.
 - **Sous-titres = rendu du demo** : police, taille, contour, position du demo (pas de bandeau encadre
-  si le demo n'en a pas) ; lavis du mot actif aligne sur le mot et qui avance mot par mot.
+  si le demo n'en a pas) ; mot actif par couleur ou fin trait, qui avance mot par mot ; jamais de
+  boite/tache translucide derriere le mot.
+- **Revue visuelle exigeante** : 12–16 images cles (une par plan) + 2 passes + section
+  « Test du spectateur » dans `out/REVIEW.md` ; releve de l'instrument/HUD ; 12 jpg en passe 1,
+  4 en passe 2, 2 dans `out/look/` (bloquant dans le validateur).
 - **Budget de rendu CI** : `python3 scripts/render_budget.py --film <film>` (4 workers) doit afficher
   BUDGET RENDU : OK avant `video.mjs` ; rendre les planches fixes une fois (cache) ; style impasto :
-  `assets/kits/impasto/` (planches bakees). Lancer le rendu complet en arriere-plan des T+70 min
-  (budget agent 2 h, job 4 h ; CI publique = 4 vCPU, 16 Go RAM, pas de GPU).
+  `assets/kits/impasto/` (planches bakees). Lancer le rendu complet en arriere-plan des T+100 min
+  (budget agent 5 h, job 6 h ; CI publique = 4 vCPU, 16 Go RAM, pas de GPU).
 - **Miniature** : 1080x1920 (9:16), design dedie, texte dans la zone sure (bas 260 px reserve).
 - **Styles en rotation** : `urban-sketch`, `impasto`, `halftone-dossier`, `flat-space-explainer`,
   `crayon-book`, `paper-lantern`, `silkscreen-poster`, `vintage-collage`, `spy-titles`,

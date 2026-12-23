@@ -169,8 +169,9 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   `LEMO_ANGLE=swiftshader`.
 - **Regles d'edition (brief)** : rythme rapide (12–20 plans, changement visuel toutes les 1,5–2,5 s),
   aucun HUD fixe (date/lieu/numero de piece), cartons date animes uniquement aux vrais changements,
-  sous-titres mot-a-mot dynamiques (bande de papier du style, mot actif surligne par un lavis),
-  miniature 9:16.
+  instrument natif du style seulement s'il est clair, vrai et bref, pertinence des plans (l'image
+  montre ce que la voix dit) et schemas legendes, sous-titres mot-a-mot dynamiques (design du demo,
+  mot actif par couleur ou fin trait, jamais de boite translucide), miniature 9:16.
 - **Qualite = niveau des demos** : le brief impose de reprendre les briques techniques du demo du style
   (moteur, sous-titres, `audio/score.py`, `foley.py`, `mix.py`) ; le workflow installe les sources des
   demos des styles de la rotation et les banques d'echantillons (`core/audio/instruments/`).
@@ -187,21 +188,22 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   ou planche de modele regardees), puis images cles `film/out/keys/passe1/` (>= 8 jpg) regardees avec
   l'outil de lecture d'images, defauts notes dans `film/out/REVIEW.md`, corriges, `film/out/keys/passe2/`
   (>= 3 jpg) relues, `VERDICT: OK`, et seulement ensuite le rendu complet. Journal `work/<run>/JOURNAL.md`.
-  Le validateur exige `REVIEW.md` (2 passes + `VERDICT: OK`), les deux dossiers d'images cles et le journal.
+  Le validateur exige `REVIEW.md` (2 passes, section `Test du spectateur`, releve de l'instrument/HUD, `VERDICT: OK`),
+  `out/look/` (>= 2 jpg), `keys/passe1/` (>= 12 jpg), `keys/passe2/` (>= 4 jpg) et le journal.
 - **Anti-diaporama** : le mp4 doit etre le rendu image par image du film HTML par `video.mjs` (24/30 i/s).
   Le validateur re-rend 5 images du film HTML au hasard et les compare aux images du mp4 (ecart normalise
   median <= 0,20, max <= 0,35) : un diaporama d'images cles fixes + zoom/pan ffmpeg, des sous-titres figes
   ou une video etrangere sont refuses. Le brief interdit explicitement ce contournement.
-- **Pilote Freebuff (CI)** : depot public = 4 vCPU, 16 Go RAM, budget agent 2 h (job 4 h max,
-  `AGENT_TIMEOUT_SEC=7200`). Boites d'admission journalisees (texte) et gerees : `retry` = Entree +
+- **Pilote Freebuff (CI)** : depot public = 4 vCPU, 16 Go RAM, budget agent 5 h (job 6 h max,
+  `AGENT_TIMEOUT_SEC=18000`). Boites d'admission journalisees (texte) et gerees : `retry` = Entree +
   attentes croissantes, `choose another model` (limite de sessions) = Echap + pause puis nouvel envoi
   (modele inchange : DeepSeek V4.1 Flash, raisonnement Max), `take over` = attente puis prise en main.
   Arret sans DONE ou session terminee = reprise avec `freebuff --continue` (conversation restauree).
 - **Budget de rendu CI** : 4 vCPU sans GPU. Mesures sur runner 2 vCPU (pessimistes) : moteur impasto du
   demo ss=2 ~19 s/image (impossible), ss=1 ~6-8 s/image, kit impasto a planches bakees ~1,5-2 s/image,
   canvas 2D leger 0,1-0,5 s/image. L'agent lance `scripts/render_budget.py --film <film>` avant
-  `video.mjs` (doit afficher BUDGET RENDU : OK, <= 25 min, 4 workers) et demarre le rendu complet en
-  arriere-plan des que le film est stable (au plus tard T+70 min).
+  `video.mjs` (doit afficher BUDGET RENDU : OK, <= 35 min, 4 workers) et demarre le rendu complet en
+  arriere-plan des que le film est stable (au plus tard T+100 min).
 - **Kit impasto** : pour le style `impasto` (WebGL lourd), le brief impose `assets/kits/impasto/`
   (moteur du demo + `bake()` / `drawBaked()` : planches fixes peintes une fois en 2x, cachees, puis
   rejouees chaque image avec la camera ; coups animes via `drawNow`). Meme rendu que le demo/pilote,

@@ -5,7 +5,7 @@ Rend 3 images du film avec core/render/still.mjs de Lemo-Opuscar sous LEMO_ANGLE
 (le mode reel de la CI) et extrapole le temps du rendu complet image par image.
 
 Usage : python3 scripts/render_budget.py --film work/<run>/deliverable/film
-        [--dur 58] [--fps 24] [--workers 4] [--max-min 25] [--size 1080x1920] [--times 6 26 44]
+        [--dur 58] [--fps 24] [--workers 4] [--max-min 35] [--size 1080x1920] [--times 6 26 44]
 Code 0 = budget OK, code 1 = trop lent (optimiser avant de lancer), code 2 = mesure impossible.
 """
 from __future__ import annotations
@@ -46,7 +46,7 @@ def main() -> int:
     ap.add_argument("--dur", type=float, default=None)
     ap.add_argument("--fps", type=float, default=24.0)
     ap.add_argument("--workers", type=int, default=4)
-    ap.add_argument("--max-min", type=float, default=25.0)
+    ap.add_argument("--max-min", type=float, default=35.0)
     ap.add_argument("--size", default="1080x1920")
     ap.add_argument("--times", nargs="+", type=float, default=None)
     args = ap.parse_args()

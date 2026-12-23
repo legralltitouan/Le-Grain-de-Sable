@@ -29,18 +29,19 @@ Journal : chaque message du pilote, chaque boite d'admission (texte complet), un
 capture du terminal toutes les FREEBUFF_SNAPSHOT_SEC sont ecrits dans
 <run_dir>/logs/freebuff-transcript.log (stdout du workflow + artefact).
 
-Budget : AGENT_TIMEOUT_SEC=7200 (2 h) par defaut ; le job GitHub Actions peut durer 4 h.
+Budget : AGENT_TIMEOUT_SEC=18000 (5 h) par defaut ; le job GitHub Actions peut durer 6 h.
 
 Usage :
   python3 scripts/freebuff_ci.py --repo . --run-dir work/<run_id> --task work/<run_id>/TASK.md
 
 Variables utiles :
   FREEBUFF_BIN (defaut: freebuff)        FREEBUFF_EXTRA_ARGS (defaut: vide)
-  AGENT_TIMEOUT_SEC (defaut: 7200)       FREEBUFF_REQUIRE_EFFORT (defaut: 0)
+  AGENT_TIMEOUT_SEC (defaut: 18000)      FREEBUFF_REQUIRE_EFFORT (defaut: 0)
   FREEBUFF_EFFORT (defaut: Max)          FREEBUFF_MODEL_PREFER (defaut: vide)
   FREEBUFF_SESSION (defaut: fb-<run_id>)
   FREEBUFF_CONTINUE (defaut: 1)          1 = reprendre la conversation avec --continue
-  FREEBUFF_MAX_RESUMES (defaut: 8)       nombre max de reprises (--continue) par run
+  FREEBUFF_MAX_RESUMES (defaut: 12)      nombre max de reprises (--continue) par run
+  FREEBUFF_IDLE_GRACE_SEC (defaut: 20)   attente avant de reprendre un agent immobile
   FREEBUFF_TAKEOVER_WAIT (defaut: 45)    secondes d'attente avant de prendre la main
   FREEBUFF_RATE_WAIT_SECS (defaut: 180,420,900)  pauses apres une limite de sessions
   FREEBUFF_ADMISSION_GIVEUP_SEC (defaut: 900)    abandon si l'admission echoue encore
@@ -560,7 +561,7 @@ def main() -> int:
     ap.add_argument("--run-dir", required=True)
     ap.add_argument("--task", required=True)
     ap.add_argument("--session", default="")
-    ap.add_argument("--timeout", type=int, default=int(os.environ.get("AGENT_TIMEOUT_SEC", "7200")))
+    ap.add_argument("--timeout", type=int, default=int(os.environ.get("AGENT_TIMEOUT_SEC", "18000")))
     ap.add_argument("--full-prompt", action="store_true",
                     help="coller tout le contenu de TASK.md au lieu de la consigne courte (deconseille)")
     args = ap.parse_args()
@@ -607,13 +608,13 @@ def main() -> int:
     effort = os.environ.get("FREEBUFF_EFFORT", DEFAULT_EFFORT).strip() or DEFAULT_EFFORT
     prefer_model = os.environ.get("FREEBUFF_MODEL_PREFER", "").strip()
     use_continue = os.environ.get("FREEBUFF_CONTINUE", "1") != "0"
-    max_resumes = env_int("FREEBUFF_MAX_RESUMES", 8)
+    max_resumes = env_int("FREEBUFF_MAX_RESUMES", 12)
     takeover_wait = env_float("FREEBUFF_TAKEOVER_WAIT", 45.0)
     admit_giveup = env_float("FREEBUFF_ADMISSION_GIVEUP_SEC", 900.0)
     admit_start_timeout = env_float("FREEBUFF_ADMISSION_START_SEC", 150.0)
     snap_sec = env_float("FREEBUFF_SNAPSHOT_SEC", 30.0)
     act_sec = env_float("FREEBUFF_ACTIVITY_SEC", 60.0)
-    idle_grace = env_float("FREEBUFF_IDLE_GRACE_SEC", 12.0)
+    idle_grace = env_float("FREEBUFF_IDLE_GRACE_SEC", 20.0)
     unknown_esc_sec = env_float("FREEBUFF_UNKNOWN_ESC_SEC", 75.0)
     unknown_resume_sec = env_float("FREEBUFF_UNKNOWN_RESUME_SEC", 120.0)
     try:

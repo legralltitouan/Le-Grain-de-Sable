@@ -77,13 +77,13 @@ Copie **tout le contenu** du fichier dans le secret GitHub `FREEBUFF_CREDENTIALS
   cote Freebuff). Le message exact est dans le journal (`boite d'admission [...] : ...`).
 - **Un run = une session (ou plusieurs)** : a la fin, `/end-session` libere la session backend.
 - **Session d'une heure** : d'apres le CLI, une session Freebuff se termine seule au bout d'une
-  heure. Sur un run plus long (2 h de budget), l'agent s'arrete ; le pilote le reprend avec
-  `freebuff --continue` (conversation restauree, travail repris sur disque).
+  heure (observe : ~35–50 min). Sur un run plus long (5 h de budget), l'agent s'arrete ; le pilote
+  le reprend avec `freebuff --continue` (conversation restauree, travail repris sur disque).
 - **Compte partage CLI / Desktop** : le secret `FREEBUFF_CREDENTIALS_JSON` est le jeton de ton
   compte. Si tu utilises Freebuff Desktop en meme temps que le run, la boite `take over` peut
   apparaitre : le pilote attend 45 s puis prend la main (cela coupe l'autre session).
 - **Fiabilite** : le workflow a `concurrency: shorts-publish` (pas deux runs en parallele), un
-  budget agent de 2 h (job 4 h max) et le depot est public (4 vCPU, 16 Go RAM, minutes Actions
+  budget agent de 5 h (job 6 h max) et le depot est public (4 vCPU, 16 Go RAM, minutes Actions
   illimitees ; aucun secret dans le code, seulement dans Secrets).
 - **Autres fournisseurs** : `scripts/agent_run.sh` accepte `AGENT_PROVIDER=opencode`
   (`opencode run --standalone --model ...`) ou `kilo` (`kilo run --auto --model kilo-auto/free`),

@@ -24,8 +24,37 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
   - **Les dates / lieux / epoques n'apparaissent que ponctuellement**, lors d'un vrai changement
     (de date, d'epoque ou de lieu), sous forme de **carton anime** : entree animee (0,25–0,4 s),
     tenue courte (1,2–2 s maximum), sortie animee. Une a deux fois dans le film au maximum.
-    Un element natif du style (ex. le ruban d'echelle de `flat-space-explainer`) est autorise.
-  - **Aucun sous-titre statique** : voir 2.2 (sous-titres mot-a-mot dynamiques, bande de papier du style).
+  - **Instrument natif du style (ruban d'echelle, etc.) : accepte seulement s'il est clair et vrai.**
+    Un repere que le spectateur ne comprend pas est un defaut, meme s'il vient du demo. Interdit :
+    un repere qui reste a l'ecran presque tout le film ; un mot de jargon non explique (« CHAMP »,
+    « FOV ») ; des icones muettes ; des valeurs arbitraires, fausses ou qui changent sans raison
+    (ex. « CHAMP 2 m » sur une frise de 74 ans, « CHAMP 8 cm » sur un code, « 40 cm » sur un livre).
+    Pour etre garde, l'instrument doit :
+    - porter un titre en francais que tout le monde comprend (« LARGEUR DE VUE », « TAILLE REELLE »,
+      « ZOOM ») ;
+    - afficher la largeur reelle dessinee dans le cadre, unite juste, plus une comparaison parlante
+      (« ≈ 1 terrain de foot », « ≈ 2 feuilles A4 », « ≈ 1 immeuble ») ;
+    - donner la meme valeur pour le meme objet d'un plan a l'autre ;
+    - n'apparaitre qu'au moment d'un vrai changement d'echelle (entree dans un niveau : 2,5–3 s,
+      entree et sortie animees), puis s'effacer ; jamais pendant les plans d'action, de dialogue,
+      ni sur les plans abstraits (frise, arbre, code, ADN) ou il ne mesure rien ;
+    - montrer les vraies etapes du film, avec un nom lisible (>= 26 px) et un repere « vous etes
+      ici » ; pas d'icone generique muette, pas de « ? ».
+    Si tu ne peux pas le rendre clair, juste et utile : ne l'affiche pas. Garde les autres signatures
+    du style (guide, anneau, ligne de visee, palette).
+  - **Pertinence des plans** : a chaque instant, l'image montre ce que la voix raconte (objet, geste,
+    lieu, chiffre). Un plan qui ne fait que decorer ou qui montre autre chose que la phrase = plan
+    a refaire. Un plan = une idee. Pas de graphique decoratif (camembert, arbre, grille) sans
+    legende claire et sans lien avec le chiffre dit dans la voix ; pas de schema qui sert deux fois
+    a deux choses differentes ; remplace-le par un dessin concret (objet, lieu, geste) ou donne-lui
+    ses legendes en francais >= 30 px, lisibles en 1 s (pas de point de 8 px, pas de nom en 14 px,
+    pas de « ? »).
+  - **Textes a l'ecran** : tout texte utile >= 28 px (tags >= 22 px), 2 lignes maximum, en francais
+    correct et relu (termes exacts : « masque de platre », pas « plastron » ; « ADN » ; aucun mot
+    anglais). Chaque personne nommee porte son nom et son role en lisible ; un personnage garde le
+    meme visage et la meme tenue d'un plan a l'autre ; deux personnes differentes ne se ressemblent
+    pas.
+  - **Aucun sous-titre statique** : voir 2.2 (sous-titres mot-a-mot dynamiques, design du demo du style).
 - **Meme process que les demos Lemo-Opuscar (obligatoire)** : apres avoir ecrit le `TREATMENT.md`,
   lis `DEMO.md` ET le code source du demo du style (`{{LIB}}/styles/{{STYLE}}/demo/` : moteur de dessin,
   `film.js`, rendu des sous-titres, `audio/score.py`, `audio/foley.py`, `audio/mix.py`). Copie dans
@@ -123,27 +152,30 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
   silence de base est `gap_s` ({{GAP_S}} s). Jamais plus de 1 s sans voix ni mouvement.
 
 ### 2.2 Sous-titres incrustes **dynamiques** (mot-a-mot)
-- **Meme fabrication que le demo du style** : reprends le rendu des sous-titres du demo (ou, a
-  defaut, la « bande de papier » decrite ici). **Jamais de boite rectangulaire plate** ni de bandeau
-  generique : le design des sous-titres fait partie du style.
-- **Copie le rendu du demo tel quel** (police, taille, contour/ombre, position, fond eventuel) : pas de bandeau
-  encadre ni de liseré dore si le demo n'en a pas (ex. impasto : serif creme a contour sombre, texte pose
-  directement sur l'image). Le lavis du mot actif est **aligne sur le mot** (meme centre, largeur voisine,
-  derriere le texte, discret) et avance mot par mot. Verifie-le sur 3 stills a 0,4 s d'ecart dans une meme
-  replique : le lavis doit avoir change de mot. Un lavis decale, trop gros ou fige = bug.
-- **Bande de papier manuscrite** : bande de papier creme aux **bords irreguliers** (dechiree /
-  effrangee, legerement inclinee), fine ombre portee, contour fin a l'encre + halo clair autour des
-  lettres pour la lisibilite, texte **ecrit a la main** dans la police du style (Caveat / Reenie
-  Beanie pour urban-sketch), gros (≈ 62–74 px sur 1080) et bien contraste.
+- **Meme fabrication que le demo du style, a l'identique** : reprends le rendu des sous-titres du demo
+  (police, taille, position, fond eventuel, barre ou bande d'accent). **S'il n'y a pas de surlignage
+  dans le demo, n'en invente pas.** **Jamais de boite rectangulaire plate** ni de bandeau generique :
+  le design des sous-titres fait partie du style.
+- **Copie le rendu du demo tel quel** : pas de bandeau encadre ni de liseré dore si le demo n'en a pas
+  (ex. impasto : serif creme a contour sombre, texte pose directement sur l'image ; flat-space-explainer :
+  texte creme, fin contour nuit, barre soleil a gauche, aucun fond). Le mot actif se signale par sa
+  **couleur** (jaune soleil / accent du style) ou un fin trait sous le mot, et avance mot par mot ;
+  verifie-le sur 3 stills a 0,4 s d'ecart dans une meme replique (le mot actif doit avoir change).
+  **Interdit : une tache ou un rectangle translucide derriere le mot** (un lavis jaune a 60 % sur fond
+  bleu devient une boite marron qui ressemble a un bug) ; pas de saut de taille ; le mot reste a sa place.
+  (Styles dont le demo a un vrai lavis — ex. urban-sketch, impasto : garde le lavis du demo, opaque,
+  de la couleur du style, ajuste au mot, jamais un rectangle translucide.)
+- **Bande de papier manuscrite** (quand le demo du style utilise une bande de papier, ex. urban-sketch) :
+  bande de papier creme aux **bords irreguliers** (dechiree / effrangee, legerement inclinee), fine ombre
+  portee, contour fin a l'encre + halo clair autour des lettres pour la lisibilite, texte **ecrit a la main**
+  dans la police du style (Caveat / Reenie Beanie pour urban-sketch), gros (≈ 62–74 px sur 1080) et bien contraste.
 - **La bande s'adapte au texte** : charge les polices avant de mesurer (`await document.fonts.load(...)`
   puis `document.fonts.ready` AVANT de calculer la mise en page), mesure chaque mot avec la police
   finale, ajoute >= 34 px de marge de chaque cote et >= 22 px en haut/bas. Le texte ne depasse
   **jamais** de la bande et la bande reste dans la zone sure (x 80–1000, y 1050–1620).
-- **Mot actif** : surligne par une **tache de lavis approximative** derriere le mot (rectangle
-  irregulier ou ovale a bords irreguliers, couleur d'accent du style — ex. terre cuite / ocre a
-  ~60 % en multiply), texte du mot actif en encre plus foncee et legerement agrandi (x1,05–1,08).
-  Le surlignage avance mot par mot au rythme de la parole (proportionnellement aux lettres si tu
-  n'as pas de timestamps par mot). **Pas** de gros bloc opaque ni de couleur criarde.
+- **Mot actif** : couleur d'accent du style (jaune soleil, ocre, terre cuite...) ou fin trait dessous,
+  taille stable ; **jamais** de bloc ou de tache translucide derriere le mot ; le surlignage avance mot
+  par mot au rythme de la parole (proportionnellement aux lettres si tu n'as pas de timestamps par mot).
 - **Entree** : le groupe de mots **entre avec une animation** discrete (glissement vertical de
   15–30 px + pop, 0,15–0,2 s) ; les mots deja dits restent lisibles.
 - Chaque replique (texte de `lines.json`) reste affichee pendant **toute sa duree** (pour `readcheck` :
@@ -152,6 +184,9 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
 - Position : **varie selon les plans** pour ne jamais masquer le sujet (bas, tiers bas, cote libre),
   toujours dans la zone sure : x entre 80 et 1000, y entre 1050 et 1620 (l'interface YouTube masque
   le bas et le bord droit). Contraste fort, jamais de sous-titre gris peu lisible.
+- **Lisibilite** : texte >= 44 px en 1080x1920 ; contour ou plaque nuit opaque des que le fond est
+  charge ; le sous-titre ne passe jamais sur un visage, un tampon, un titre ou un objet cle ; jamais
+  plus de 2 lignes ; chaque replique doit se lire d'un coup d'oeil sur le still.
 - Exporte aussi `subtitles_fr.srt` dans le dossier du film.
 
 ### 2.3 Son (niveau demo obligatoire)
@@ -219,12 +254,13 @@ Style Lemo-Opuscar : **`{{STYLE}}`**
 
 Utilise `$LIB={{LIB}}`. Python pipeline : `{{PY}}`. Les outils Lemo tournent depuis `$LIB` avec le chemin absolu du film.
 
-**Plan de temps (budget agent : 2 h ; le job GitHub Actions peut durer 4 h)** :
-T+0–10 min traitement + look (3 images de style et model sheet regardes) ; T+10–25 min voix Qwen + ASR + partition/musique ;
-T+25–55 min animation + `out/keys/passe1` (8 a 12 images regardees) + corrections + `out/keys/passe2` (relue) ;
-T+55–70 min rendu complet lance en arriere-plan (`render_budget.py` OK) ; T+70–95 min mix, mux, miniature, meta, srt ;
-T+95–110 min validation + relecture + `DONE`. Si tu prends du retard, coupe dans les fioritures, jamais dans la revue
-visuelle ni dans le rendu image par image. Mets `{{RUN_DIR}}/JOURNAL.md` a jour a chaque etape.
+**Plan de temps (budget agent : 5 h ; le job GitHub Actions peut durer 6 h)** :
+T+0–15 min traitement + look (3 images de style et planche de modele regardees) ; T+15–40 min voix Qwen + ASR + partition/musique ;
+T+40–85 min animation + `out/keys/passe1` (12 a 16 images regardees, une par plan) + corrections + `out/keys/passe2` (relue) ;
+T+85–115 min rendu complet lance en arriere-plan (`render_budget.py` OK) ; T+115–145 min mix, mux, miniature, meta, srt ;
+T+145–175 min validation + relecture + `DONE`. Tu as jusqu'a 5 h : utilise le temps pour la qualite (regarder plus
+d'images, corriger tous les defauts, refaire une passe), pas pour ajouter des plans. Si tu prends du retard, coupe dans
+les fioritures, jamais dans la revue visuelle ni dans le rendu image par image. Mets `{{RUN_DIR}}/JOURNAL.md` a jour a chaque etape.
 
 ### 4.1 Traitement (avant tout code)
 Ecris `{{RUN_DIR}}/deliverable/film/TREATMENT.md` : 3 structures candidates puis ton choix,
@@ -232,7 +268,11 @@ logline, arc (accroche dans les **1,5 premiere seconde** → mise en place → r
 benchmark (ce qu'on apprend / ce qu'on ne prend pas), **shot list de 12 a 20 plans** (cadrage, angle,
 mouvement, duree, action, raison), beat sheet seconde par seconde, cue map musicale, table de sound design,
 plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par ligne), design typographique et des sous-titres
-(position, couleur du mot actif, animation), cartons date (1–2 maximum, avec leur animation).
+(position, couleur du mot actif, animation), cartons date (1–2 maximum, avec leur animation),
+**instrument de coin** (utilise ou non ; s'il est utilise : titre, valeurs, comparaisons, moments
+d'apparition — voir 0), et une **table plan ↔ voix** : pour chaque plan, le texte exact de la voix
+qu'il illustre et ce que l'image montre qui le prouve (objet, geste, chiffre). Un plan sans preuve
+visuelle liee a la phrase est un plan a revoir avant de coder.
 
 ### 4.2 Voix Qwen3-TTS (obligatoire)
 1. Ecris `{{RUN_DIR}}/voice/lines.json` : liste d'objets
@@ -271,11 +311,12 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
 
 #### 4.3b Boucle de revue visuelle (obligatoire, avant le rendu complet)
 Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
-1. **Passe 1** : rends 8 a 12 images cles couvrant chaque plan et chaque action (chute, geste, transition, ouverture,
-   fin) dans `{{RUN_DIR}}/deliverable/film/out/keys/passe1/` (noms `t_12.4.jpg`), une planche contact
+1. **Passe 1** : rends 12 a 16 images cles (une par plan, + chaque action : chute, geste, transition, ouverture, fin)
+   dans `{{RUN_DIR}}/deliverable/film/out/keys/passe1/` (noms `t_12.4.jpg`), une planche contact
    (`core/render/sheet.py`) et une bande de 5 images a 0,2 s d'ecart pour chaque action cle (`strip_*.jpg`).
-2. **Regarde-les** : ouvre chaque JPEG avec l'outil de lecture d'images (pas seulement `ls` ni les dimensions) et
-   ecris `{{RUN_DIR}}/deliverable/film/out/REVIEW.md` :
+   Ajoute aussi 2 stills de sous-titres a 0,4 s d'ecart (le mot actif doit avoir change).
+2. **Regarde-les** : ouvre chaque JPEG en pleine resolution avec l'outil de lecture d'images (pas seulement `ls`
+   ni les dimensions) et ecris `{{RUN_DIR}}/deliverable/film/out/REVIEW.md` :
    ```
    # Revue visuelle — passe 1
    | image | regardee | verdict | defaut vu | correction |
@@ -283,13 +324,30 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
    | t_12.4.jpg | oui | defaut | figure blanche 0,4 s | lavis des le premier plan |
    ```
 3. **Corrige** tous les defauts trouves (une seule passe de corrections groupee), relance le rendu des images.
-4. **Passe 2** : re-rends au moins les images corrigees + 3 autres dans `out/keys/passe2/`, rouvre-les et ajoute
-   `# Revue visuelle — passe 2` a `REVIEW.md` (memes colonnes ; chaque defaut de la passe 1 doit etre `OK` ou
-   re-corrige), puis une derniere ligne `VERDICT: OK`. 3 passes maximum.
+   Apres un defaut vu, cherche la meme famille de defaut partout ailleurs dans le film (tous les sous-titres,
+   tous les schemas, tous les visages, tous les textes) : une seule image corrigee ne suffit pas.
+4. **Passe 2** : re-rends au moins les images corrigees + 4 autres (dont les 2 pires) dans `out/keys/passe2/`,
+   rouvre-les et ajoute `# Revue visuelle — passe 2` a `REVIEW.md` (memes colonnes ; chaque defaut de la passe 1
+   doit etre `OK` ou re-corrige), puis ajoute la section `## Test du spectateur` (tableau ci-dessous) et une
+   derniere ligne `VERDICT: OK`. 4 passes maximum ; au-dela, simplifie le plan fautif.
 5. Le rendu complet (`video.mjs`) ne demarre qu'avec `render_budget.py` OK et la passe 2 relue (ou en arriere-plan
-   des que 3 a 4 images sont bonnes et le budget OK, cf. ci-dessous). Controles visuels obligatoires dans la revue :
-   sous-titres = rendu du demo, lave du mot actif verifie sur 3 stills a 0,4 s d'ecart (il avance), transitions qui
-   atterrissent sur la premiere image du plan suivant, aucun personnage ni objet cle coupe au bord, aucun HUD fixe.
+   des que 8 images sont bonnes et le budget OK, cf. ci-dessous). Controles visuels obligatoires dans la revue :
+   sous-titres = rendu du demo, mot actif verifie sur 3 stills a 0,4 s d'ecart (il avance, pas de boite translucide),
+   transitions qui atterrissent sur la premiere image du plan suivant, aucun personnage ni objet cle coupe au bord,
+   **instrument de coin** (si present : releve pour chaque plan ou il apparait son titre, sa valeur, sa comparaison
+   et sa duree — s'il reste plus de 4 s, si un mot est du jargon, si une valeur est absurde, fausse ou hors sujet =
+   defaut a corriger ou instrument a retirer), et **pertinence** (ce que la voix dit = ce que l'image montre).
+
+   **Test du spectateur (obligatoire, a la fin de `REVIEW.md`)** : un tableau ou tu te mets a la place de
+   quelqu'un qui ne connait ni le sujet ni le style, pour au moins 6 images cles (les plus chargees) :
+
+   | image | ce que dit la voix a cet instant | ce que l'image montre | un inconnu comprend-il ? (texte, schema, instrument) | tout est-il lisible et sans chevauchement ? | verdict |
+   |---|---|---|---|---|---|
+   | t_12.4.jpg | « ... » | ... | oui/non — pourquoi | oui/non — defaut vu | OK / corriger |
+
+   Regles du verdict : si tu hesites, c'est un defaut a corriger. Un plan dont l'image ne montre pas ce que dit
+   la voix, un texte < 28 px, un schema sans legende, un instrument incomprehensible, un sous-titre sur un visage
+   ou un tampon, un mot mal orthographie a l'ecran = **pas de DONE**.
 
 - `{{RUN_DIR}}/deliverable/film/index.html` expose `window.DUR`, `window.render(t)`, `window.READY`, `window.EV`, `window.TEXTS(t)`.
   Determine, sans etat cache, sans `Date.now()` ni `Math.random()` non seede.
@@ -311,8 +369,8 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
   ```sh
   {{PY}} scripts/render_budget.py --film {{RUN_DIR_ABS}}/deliverable/film
   ```
-  Le script rend 3 images en mode CI et donne le temps estime (chargement + rendu, 2 workers). Il doit afficher
-  **BUDGET RENDU : OK** (<= 25 min) avant de lancer le rendu complet. Sinon, optimiser :
+  Le script rend 3 images en mode CI et donne le temps estime (chargement + rendu, {{WORKERS}} workers). Il doit afficher
+  **BUDGET RENDU : OK** (<= 35 min) avant de lancer le rendu complet. Sinon, optimiser :
   - **style `impasto`** : copie le kit `assets/kits/impasto/` dans `film/engine/` (moteur du demo + planches
     en cache : `new Impasto(canvas, {W:1080, H:1920, ss:1, bakeSS:2})`, `E.bake(...)` au chargement pour chaque
     planche, `E.drawBaked(...)` par image, `E.drawNow(...)` pour les coups animes). Mode d'emploi :
@@ -322,8 +380,8 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
     par image ne redessiner que ce qui bouge ; pas de `ctx.filter='blur(...)'` ni de `shadowBlur` sur de grandes
     surfaces dans la boucle de rendu (fleches une fois au chargement).
   - Garder 1080x1920 et **24 ou 30 i/s** (jamais 8/10/12 i/s dupliques, jamais d'images fixes).
-- **Lancer le rendu complet tot, en arriere-plan** : des que le film passe `readcheck` et que 3–4 stills sont
-  bons (au plus tard a T+70 min), lancer `video.mjs` en tache de fond (log dans `{{RUN_DIR}}/logs/video.log`) et,
+- **Lancer le rendu complet tot, en arriere-plan** : des que le film passe `readcheck` et que 8 stills sont
+  bons (au plus tard a T+100 min), lancer `video.mjs` en tache de fond (log dans `{{RUN_DIR}}/logs/video.log`) et,
   pendant qu'il tourne, finir musique, miniature, meta, srt. Verifier la vitesse sur les 2 premieres lignes de
   progression (`w0 60/656 120s` = 60 images/worker en 120 s) : si le rythme reel depasse de 1,5x l'estimation,
   arreter, alleger (bakeSS:1, moins de planches, pre-rendu 2D) et relancer — ne jamais laisser tourner quelque
@@ -349,12 +407,13 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
 - **Transitions sans saut** : une transition (wipe, page tournee, glissement) doit se terminer sur
   exactement la premiere image du plan suivant (meme zoom, meme cadrage). Verifie la still a la fin
   du wipe et au debut du plan.
-- **Passe de correction visuelle obligatoire (4.3b)** : rends `out/keys/passe1/` (8 a 12 stills : un par plan
+- **Passe de correction visuelle obligatoire (4.3b)** : rends `out/keys/passe1/` (12 a 16 stills : un par plan
   + chaque action : chute, geste, transition, ouverture, fin), ouvre-les et regarde-les, liste dans
   `out/REVIEW.md` chaque defaut vu (figure blanche, membre casse, tete flottante, figurant-baton, objet coupe
-  au bord, texte hors bande, saut de cadrage, lave decale), corrige-les tous, puis re-rends `out/keys/passe2/`
-  (au moins les images corrigees + 3 autres), relis-les et termine par `VERDICT: OK`. Un still avec un defaut
-  d'animation = pas de DONE.
+  au bord, texte hors bande, saut de cadrage, lave decale, boite translucide derriere le mot actif, texte
+  < 28 px, schema sans legende, instrument incomprehensible, plan hors sujet), corrige-les tous, puis
+  re-rends `out/keys/passe2/` (au moins les images corrigees + 4 autres), relis-les, ajoute
+  `## Test du spectateur` et termine par `VERDICT: OK`. Un still avec un defaut = pas de DONE.
 - **`window.EV` doit contenir les lignes de voix** : pour chaque ligne, un evenement
   `{"t": <debut>, "type": "line", "id": "l01", "start": <debut>, "end": <fin>}` (memes temps que
   les sous-titres, en secondes film), plus les evenements de foley / actions. `events.json` (ecrit
@@ -456,11 +515,12 @@ du son, fin trop longue sans voix, musique trop forte dans les pauses ou sous la
 meta, miniature 1080x1920, doublons).
 Verifie aussi toi-meme : lis la planche contact finale et compare-la au poster du demo, relis 8 a 10
 stills (voir 4.3 : figure blanche, membre casse, figurant-baton, saut de transition), verifie la voix (ASR),
-les sous-titres (lis 3 stills a des moments differents pour voir la bande de papier et le mot surligne),
-l'absence de HUD fixe, et `readcheck`. Range tes scripts intermediaires dans `{{RUN_DIR}}/` (pas dans `deliverable/`).
+les sous-titres (lis 3 stills a des moments differents : design du demo, mot actif qui avance, jamais de
+boite translucide), l'instrument de coin (titre clair, valeur juste, court — ou absent), la pertinence
+(l'image montre ce que la voix dit) et `readcheck`. Range tes scripts intermediaires dans `{{RUN_DIR}}/` (pas dans `deliverable/`).
 Le validateur exige aussi la boucle de revue visuelle (`film/out/REVIEW.md` avec `# Revue visuelle — passe 1`,
-`# Revue visuelle — passe 2` et `VERDICT: OK` ; `film/out/keys/passe1/` >= 8 jpg ; `film/out/keys/passe2/` >= 3 jpg)
-et le journal `{{RUN_DIR}}/JOURNAL.md` (>= 6 lignes).
+`# Revue visuelle — passe 2`, la section `## Test du spectateur` et `VERDICT: OK` ; `film/out/keys/passe1/` >= 12 jpg ;
+`film/out/keys/passe2/` >= 4 jpg ; `film/out/look/` >= 2 jpg) et le journal `{{RUN_DIR}}/JOURNAL.md` (>= 6 lignes).
 Quand PASS et que tu as relu une derniere fois les livrables : `touch {{RUN_DIR}}/DONE`.
 
 ## 5. Configuration du canal
@@ -500,15 +560,36 @@ Quand PASS et que tu as relu une derniere fois les livrables : `touch {{RUN_DIR}
 - **Voix vive** : debit calibre sur ~4,8 syll/s (jamais de ligne molle ni ralentie), lignes courtes
   (<= 4,5 s).
 - **Pas de HUD fixe** (date, lieu, compteur, numero de piece) ; cartons date/lieu animes seulement aux vrais
-  changements (1–2 max).
-- **Sous-titres mot-a-mot dynamiques** : bande de papier du style, lisibles, contraste fort, mot actif
-  surligne par un lavis (voir 2.2), position adaptee au plan, jamais sur le sujet important, dans la zone sure.
+  changements (1–2 max). Instrument natif du style : seulement s'il est clair, vrai et bref (voir 0).
+- **Pertinence** : l'image montre ce que la voix dit ; schemas legendes et lisibles ; aucune personne ni aucun
+  objet ambigu.
+- **Sous-titres mot-a-mot dynamiques** : design du demo du style, lisibles (>= 44 px), contraste fort, mot actif
+  par couleur ou fin trait (jamais de boite translucide, voir 2.2), position adaptee au plan, jamais sur le sujet
+  important, dans la zone sure.
 - Le sujet occupe au moins un tiers de la hauteur aux moments cles. Lisibilite d'abord (contraste, taille).
 - **Planches impasto** : format du demo/pilote (`Ref(1280, 2200, 1)`), `paintRef(R, { R: [48, 24, 12, 6], T: 16 })`,
   puis details explicites (ecume, reflets, etoiles) ; interdit : grands a-plats lisses/vectoriels comme decor
   principal. Compare ta planche contact au poster du demo avant de valider.
-- **Zero diaporama** : chaque image du mp4 sort de `window.render(t)` ; sous-titres mot-a-mot vivants (le lavis
-  avance), transitions animees, camera et elements en mouvement permanent.
+- **Zero diaporama** : chaque image du mp4 sort de `window.render(t)` ; sous-titres mot-a-mot vivants (le mot
+  actif avance), transitions animees, camera et elements en mouvement permanent.
 - Rien de tout cela n'est optionnel : c'est ce qui separe un film d'un diaporama.
-- Environnement CI : Linux, 4 vCPU, 16 Go RAM, pas de GPU ; budget agent 2 h (job 4 h max). Evite les rendus WebGL lourds ;
+- Environnement CI : Linux, 4 vCPU, 16 Go RAM, pas de GPU ; budget agent 5 h (job 6 h max). Evite les rendus WebGL lourds ;
   si le style en utilise, mets `LEMO_ANGLE=swiftshader` et teste tot. Surveille ton temps : garde ~15 min pour les controles.
+
+## 8. Pieges deja vus en CI (a ne pas refaire)
+
+Exemples reels d'un run precedent, tous refuses maintenant :
+- Ruban d'echelle colle tout le film avec « CHAMP 12 km » / « 40 m » / « 8 cm » / « 2 m » sans explication,
+  sur une carte, une veste, un livre, un code, une frise de 74 ans (ou « 2 m » ne veut rien dire) : le
+  spectateur ne comprend pas. Applique la regle 0 (instrument clair, vrai, bref) ou retire-le.
+- Lavis translucide jaune derriere le mot actif des sous-titres : sur le bleu nuit, il devient une boite
+  marron qui ressemble a un bug. Mot actif par couleur / fin trait, ou lavis opaque du demo.
+- « CHEVEUX DANS LE PLASTRON » a l'ecran alors que la voix dit « masque de platre » : relis tous les textes.
+- Camembert bleu/vert sans legende pour « 5 min a pied », puis le meme camembert reutilise comme mini-carte
+  pour un autre sens ; arbre genealogique etiquette en 12 px ; frise avec des annees en 14 px ; « ? » dans le
+  ruban. Un schema doit se comprendre en 1 s, ou laisse la place au dessin concret.
+- Deux portraits differents pour la meme personne presumee (Carl Webb puis un autre visage au plan suivant) :
+  un personnage = un seul visage, une seule tenue.
+- Sous-titre pose sur un tampon ou un telephone, nom d'une personne coupe par un bord : verifie chaque plan.
+- Un plan qui montre autre chose que la phrase dite (ex. la liste du ruban pendant que la voix dit « la police
+  n'a pas confirme ») : decale le plan ou change l'image.

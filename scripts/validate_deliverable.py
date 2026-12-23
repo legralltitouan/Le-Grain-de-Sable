@@ -279,11 +279,15 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
     # passe re-rendue et relue AVANT le rendu complet (4.3a / 4.3b du brief).
     if film.is_dir():
         out = film / "out"
+        look = out / "look"
+        look_jpgs = sorted(look.glob("*.jpg")) if look.is_dir() else []
         dir1, dir2 = out / "keys" / "passe1", out / "keys" / "passe2"
         keys1 = sorted(dir1.glob("*.jpg")) if dir1.is_dir() else []
         keys2 = sorted(dir2.glob("*.jpg")) if dir2.is_dir() else []
         review = out / "REVIEW.md"
-        info["visual_review"] = {"passe1": len(keys1), "passe2": len(keys2), "review": review.is_file()}
+        info["visual_review"] = {"look": len(look_jpgs), "passe1": len(keys1), "passe2": len(keys2), "review": review.is_file()}
+        if len(look_jpgs) < 2:
+            err(f"preuve du look : {len(look_jpgs)} image(s) dans deliverable/film/out/look/ (minimum 2, voir 4.3a)")
         if not review.is_file():
             err("revue visuelle manquante : deliverable/film/out/REVIEW.md (2 passes d'images cles regardees, voir 4.3b)")
         else:
@@ -295,10 +299,38 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                     "avec les defauts vus et les corrections faites")
             if re.search(r"(?im)^\W*VERDICT\s*:\s*OK\b", rev) is None:
                 err("REVIEW.md doit finir par 'VERDICT: OK' apres la passe 2 (aucun defaut restant)")
-        if len(keys1) < 8:
-            err(f"revue visuelle : {len(keys1)} image(s) cle(s) en passe 1 (minimum 8) dans deliverable/film/out/keys/passe1/")
-        if len(keys2) < 3:
-            err(f"revue visuelle : {len(keys2)} image(s) cle(s) en passe 2 (minimum 3) dans deliverable/film/out/keys/passe2/ "
+
+            def _pass_rows(text: str, n: int) -> int:
+                m = re.search(r"(?ims)^#+.*\bpasse\s*" + str(n) + r"\b(.*?)(?=^#+ |\Z)", text)
+                if not m:
+                    return 0
+                return len(re.findall(r"(?im)^\s*\|[^|\n]*\|\s*oui\s*\|", m.group(1)))  # 'oui' ou 'OUI'
+
+            n1, n2 = _pass_rows(rev, 1), _pass_rows(rev, 2)
+            info["visual_review"]["rows_passe1"] = n1
+            info["visual_review"]["rows_passe2"] = n2
+            if n1 < 12:
+                err(f"REVIEW.md : {n1} ligne(s) 'oui' en passe 1 (minimum 12 : une image cles par plan, regardee)")
+            if n2 < 4:
+                err(f"REVIEW.md : {n2} ligne(s) 'oui' en passe 2 (minimum 4 images re-regardees apres correction)")
+            # Test du spectateur : l'inconnu comprend-il l'image (texte, schema, instrument, pertinence) ?
+            ms = re.search(r"(?ims)^#+.*test du spectateur(.*?)(?=^#+ |\Z)", rev)
+            if not ms:
+                err("REVIEW.md : section '## Test du spectateur' manquante (tableau: ce que dit la voix, ce que montre "
+                    "l'image, un inconnu comprend-il, lisibilite, verdict - voir 4.3b)")
+            else:
+                trows = [l for l in ms.group(1).splitlines() if l.strip().startswith("|")]
+                drows = [l for l in trows if not re.match(r"^\s*\|[\s:\-|]+\|\s*$", l)]
+                n_spect = max(0, len(drows) - 1)   # moins la ligne d'en-tete
+                info["visual_review"]["spectator_rows"] = n_spect
+                if n_spect < 5:
+                    err(f"REVIEW.md : 'Test du spectateur' a {n_spect} ligne(s) de test (minimum 6 images cles)")
+            if not re.search(r"(?i)\b(instrument|ruban|hud)\b", rev):
+                err("REVIEW.md : aucun releve de l'instrument de coin / HUD (titre, valeur, duree, comprehension)")
+        if len(keys1) < 12:
+            err(f"revue visuelle : {len(keys1)} image(s) cle(s) en passe 1 (minimum 12, une par plan) dans deliverable/film/out/keys/passe1/")
+        if len(keys2) < 4:
+            err(f"revue visuelle : {len(keys2)} image(s) cle(s) en passe 2 (minimum 4) dans deliverable/film/out/keys/passe2/ "
                 "(images re-rendues apres correction)")
         journal = run_dir / "JOURNAL.md"
         if not journal.is_file():
