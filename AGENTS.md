@@ -21,8 +21,13 @@ suit les regles ci-dessous.
    `short.mp4`, `thumbnail.jpg` (verticale 1080x1920), `meta.json`, et le projet source dans `film/`
    (`index.html`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `build.sh`, sous-titres).
    Puis `python3 scripts/validate_deliverable.py --run-dir work/<run_id>` doit afficher PASS.
+   **Boucle de revue visuelle (comme en local)** : `film/out/REVIEW.md` (2 passes : `# Revue visuelle — passe 1`,
+   `# Revue visuelle — passe 2`, `VERDICT: OK`), images cles REGARDEES dans `film/out/keys/passe1/` (>= 8 jpg)
+   et `film/out/keys/passe2/` (>= 3 jpg re-rendues apres correction), + journal `work/<run_id>/JOURNAL.md`.
 6. **Fin de mission** : ecris `work/<run_id>/DONE` (derniere action, via un outil de shell).
    En cas de blocage impossible a resoudre : `work/<run_id>/FAILED` avec la raison.
+   Pendant le run, note chaque etape dans `work/<run_id>/JOURNAL.md` (heure UTC, etape, resultat) :
+   le journal est relu apres coup avec `logs/freebuff-transcript.log` (activite de l'agent + boites d'admission).
 
 ## Regles de mise en scene (resume du brief)
 
@@ -47,9 +52,10 @@ suit les regles ci-dessous.
   Le validateur compare 5 images du mp4 au rendu HTML aux memes instants et rejette tout ecart.
 - **Sous-titres = rendu du demo** : police, taille, contour, position du demo (pas de bandeau encadre
   si le demo n'en a pas) ; lavis du mot actif aligne sur le mot et qui avance mot par mot.
-- **Budget de rendu CI** : `python3 scripts/render_budget.py --film <film>` doit afficher
+- **Budget de rendu CI** : `python3 scripts/render_budget.py --film <film>` (4 workers) doit afficher
   BUDGET RENDU : OK avant `video.mjs` ; rendre les planches fixes une fois (cache) ; style impasto :
-  `assets/kits/impasto/` (planches bakees). Lancer le rendu complet en arriere-plan des T+50 min.
+  `assets/kits/impasto/` (planches bakees). Lancer le rendu complet en arriere-plan des T+70 min
+  (budget agent 2 h, job 4 h ; CI publique = 4 vCPU, 16 Go RAM, pas de GPU).
 - **Miniature** : 1080x1920 (9:16), design dedie, texte dans la zone sure (bas 260 px reserve).
 - **Styles en rotation** : `urban-sketch`, `impasto`, `halftone-dossier`, `flat-space-explainer`,
   `crayon-book`, `paper-lantern`, `silkscreen-poster`, `vintage-collage`, `spy-titles`,
@@ -65,7 +71,7 @@ suit les regles ci-dessous.
 - `scripts/make_thumbnail.py` : miniature verticale 1080x1920 a partir d'une image du film + textes.
 - `scripts/validate_deliverable.py` : controle final (format, duree, son, meta, miniature, doublons,
   conformite du mp4 au film HTML via `scripts/video_qc.py`).
-- `scripts/render_budget.py` : estime le temps de rendu en mode CI (SwiftShader, 2 workers).
+- `scripts/render_budget.py` : estime le temps de rendu en mode CI (SwiftShader, 4 workers).
 - `assets/kits/impasto/` : moteur impasto du demo + planches en cache (`bake`/`drawBaked`) pour la CI.
 - `$LEMO_LIB/core/` : rendu headless (still/video/events/readcheck), mix/mux, sampler, sfx, srt.
   Toujours masteriser avec `LEMO_COLOR=bt709 sh core/render/mux.sh ...` (sortie yuv420p/bt709 exigee).

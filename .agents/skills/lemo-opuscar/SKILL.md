@@ -20,8 +20,12 @@ installees par le workflow. Ne relance pas l'installation.
    `work/<run_id>/TASK.md` (fichier `TASK.md` a la racine du run).
 4. Outils du depot : `scripts/qwen_tts.py` (voix Qwen3-TTS : `ryan`, `aiden`, `vivian`, avec
    `delivery`, `speed`, `pause_before` / `pause_after`), `scripts/voice_check.py`,
-   `scripts/make_thumbnail.py`, `scripts/validate_deliverable.py`.
-5. Livre `work/<run_id>/deliverable/` puis ecris `work/<run_id>/DONE` (derniere action).
+   `scripts/make_thumbnail.py`, `scripts/validate_deliverable.py`, `scripts/render_budget.py`.
+5. **Meme process qu'en local** : `TREATMENT.md` d'abord, puis look (3 images de style / planche de modele
+   regardees), puis images cles `film/out/keys/passe1/` > regardees > `film/out/REVIEW.md` > corrigees >
+   `film/out/keys/passe2/` > relues > `VERDICT: OK` > seulement ensuite le rendu complet. Note chaque etape
+   dans `work/<run_id>/JOURNAL.md`.
+6. Livre `work/<run_id>/deliverable/` puis ecris `work/<run_id>/DONE` (derniere action).
 
 ## Styles de la rotation
 

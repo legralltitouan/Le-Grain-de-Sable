@@ -58,7 +58,8 @@ function plate(pl, o) {
   `alpha` (fondu), le voile radial `reveal` (approx.) ou des coups dynamiques par-dessus. Les titres/notations qui
   apparaissent se dessinent tres bien en coups dynamiques (`drawNow`) ou par `alpha`.
 - **Cout** (mesure sur le film pilote, SwiftShader, 1080x1920) : moteur du demo 1,3 s/image ; ce kit 0,17 s/image.
-  En CI (2 vCPU) : ~1,5-2 s/image -> 1312 images / 2 workers = 15-20 min, plus ~3-5 min de bake au chargement.
+  En CI : ~1,5-2 s/image sur 2 vCPU -> 1312 images / 2 workers = 15-20 min, plus ~3-5 min de bake au
+  chargement (~2x moins sur le runner public a 4 vCPU, `--workers 4`).
   Si le temps manque : `bakeSS: 1` (bake ~3x plus rapide, planches un peu moins lisses) ou moins de planches.
 - **Toujours mesurer avant de lancer le rendu complet** :
   `python3 scripts/render_budget.py --film <film>` (3 images en mode CI + estimation en minutes).

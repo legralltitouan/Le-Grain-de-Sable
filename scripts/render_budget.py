@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Estime le temps de rendu d'un film en mode CI (2 vCPU, pas de GPU) avant de lancer video.mjs.
+"""Estime le temps de rendu d'un film en mode CI (4 vCPU, pas de GPU) avant de lancer video.mjs.
 
 Rend 3 images du film avec core/render/still.mjs de Lemo-Opuscar sous LEMO_ANGLE=swiftshader
 (le mode reel de la CI) et extrapole le temps du rendu complet image par image.
 
 Usage : python3 scripts/render_budget.py --film work/<run>/deliverable/film
-        [--dur 58] [--fps 24] [--workers 2] [--max-min 20] [--size 1080x1920] [--times 6 26 44]
+        [--dur 58] [--fps 24] [--workers 4] [--max-min 25] [--size 1080x1920] [--times 6 26 44]
 Code 0 = budget OK, code 1 = trop lent (optimiser avant de lancer), code 2 = mesure impossible.
 """
 from __future__ import annotations
@@ -45,7 +45,7 @@ def main() -> int:
     ap.add_argument("--film", required=True)
     ap.add_argument("--dur", type=float, default=None)
     ap.add_argument("--fps", type=float, default=24.0)
-    ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--max-min", type=float, default=25.0)
     ap.add_argument("--size", default="1080x1920")
     ap.add_argument("--times", nargs="+", type=float, default=None)
@@ -99,6 +99,7 @@ def main() -> int:
         print("  - pre-peindre les plans fixes une fois (canvas hors ecran / drawImage) et ne redessiner par image que ce qui bouge")
         print("  - pas de ctx.filter blur / shadowBlur plein ecran par image ; pas de WebGL lourd recree")
         print("  - style impasto : utiliser assets/kits/impasto/ (planches bakees, ~0,17 s/image en local)")
+        print("  - verifier aussi le nombre de workers : la CI publique a 4 vCPU (--workers 4)")
         print("  - style WebGL : baisser ss a 1 (et eventuellement baker les planches), garder 1080x1920 ;")
         print("  - interdit : baisser les i/s sous 24 ou livrer des images fixes.")
         return 1

@@ -73,7 +73,7 @@
     ]
   },
   "limits": {
-    "agent_timeout_minutes": 110,
+    "agent_timeout_minutes": 120,
     "min_sources": 2,
     "duration_min_s": 48,
     "duration_max_s": 63

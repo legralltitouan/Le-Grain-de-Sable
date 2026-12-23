@@ -6,18 +6,46 @@ terminal virtuel, on force le raisonnement au niveau Max (commande /reasoning ; 
 modele n'offre pas Max, on prend le plus haut niveau de son echelle), on envoie une
 consigne courte qui pointe sur <run_dir>/TASK.md (le brief complet reste sur disque : un
 collage de 20 Ko n'est pas pris en compte par la zone de saisie du CLI), puis on attend
-que l'agent ecrive <run_dir>/DONE (ou <run_dir>/FAILED). Si l'agent s'arrete sans DONE
-(fin de tour, session d'une heure expiree...), le pilote le relance. Des captures
-regulieres du terminal sont archivees.
+que l'agent ecrive <run_dir>/DONE (ou <run_dir>/FAILED).
+
+Quand l'agent s'arrete sans DONE (fin de tour, session Freebuff terminee ou expiree), le
+pilote quitte le CLI puis le relance avec `freebuff --continue` : la conversation
+precedente est restauree, l'agent repart du travail deja fait sur disque au lieu de tout
+relancer. Si `--continue` echoue, il relance une session neuve.
+
+Boites d'admission : quand la session precedente n'est plus active, le CLI affiche une
+boite (message + `Enter: confirm and send` / `Enter: retry` / `Enter: choose another
+model` / `Enter: take over`). Le texte de la boite est ecrit dans le journal, puis :
+  - `confirm and send` : Entree (demarrage normal) ;
+  - `retry` : Entree, puis attentes croissantes (4 s -> 30 s max) entre les tentatives ;
+    abandon explicite (erreur, pas d'attente jusqu'au timeout) apres FREEBUFF_ADMISSION_GIVEUP_SEC ;
+  - `choose another model` (limite de sessions) : on NE change PAS de modele ; Echap,
+    pause (FREEBUFF_RATE_WAIT_SECS, defaut 180,420,900 s) puis nouvel envoi de la consigne ;
+  - `take over` : attente FREEBUFF_TAKEOVER_WAIT (defaut 45 s) que l'autre session se
+    libere, puis prise en main (Entree) — c'est en general la session du run lui-meme.
+
+Journal : chaque message du pilote, chaque boite d'admission (texte complet), une ligne
+`activite : ...` toutes les FREEBUFF_ACTIVITY_SEC (ce que fait l'agent a l'ecran) et une
+capture du terminal toutes les FREEBUFF_SNAPSHOT_SEC sont ecrits dans
+<run_dir>/logs/freebuff-transcript.log (stdout du workflow + artefact).
+
+Budget : AGENT_TIMEOUT_SEC=7200 (2 h) par defaut ; le job GitHub Actions peut durer 4 h.
 
 Usage :
   python3 scripts/freebuff_ci.py --repo . --run-dir work/<run_id> --task work/<run_id>/TASK.md
 
 Variables utiles :
-  FREEBUFF_BIN (defaut: freebuff)      FREEBUFF_EXTRA_ARGS (defaut: vide)
-  AGENT_TIMEOUT_SEC (defaut: 6600)     FREEBUFF_REQUIRE_EFFORT (defaut: 0)
-  FREEBUFF_EFFORT (defaut: Max)        FREEBUFF_MODEL_PREFER (defaut: vide)
+  FREEBUFF_BIN (defaut: freebuff)        FREEBUFF_EXTRA_ARGS (defaut: vide)
+  AGENT_TIMEOUT_SEC (defaut: 7200)       FREEBUFF_REQUIRE_EFFORT (defaut: 0)
+  FREEBUFF_EFFORT (defaut: Max)          FREEBUFF_MODEL_PREFER (defaut: vide)
   FREEBUFF_SESSION (defaut: fb-<run_id>)
+  FREEBUFF_CONTINUE (defaut: 1)          1 = reprendre la conversation avec --continue
+  FREEBUFF_MAX_RESUMES (defaut: 8)       nombre max de reprises (--continue) par run
+  FREEBUFF_TAKEOVER_WAIT (defaut: 45)    secondes d'attente avant de prendre la main
+  FREEBUFF_RATE_WAIT_SECS (defaut: 180,420,900)  pauses apres une limite de sessions
+  FREEBUFF_ADMISSION_GIVEUP_SEC (defaut: 900)    abandon si l'admission echoue encore
+  FREEBUFF_ADMISSION_START_SEC (defaut: 150)     demarrage de session bloque
+  FREEBUFF_SNAPSHOT_SEC (defaut: 30)     FREEBUFF_ACTIVITY_SEC (defaut: 60)
 
 Codes de sortie : 0 = DONE, 1 = echec / timeout / FAILED.
 """
@@ -108,6 +136,11 @@ class Log:
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%H:%M:%S")
         if self.verbose:
             print(f"[freebuff {stamp}] {msg}", flush=True)
+        try:
+            self.fh.write(f"[{stamp}] {msg}\n")
+            self.fh.flush()
+        except Exception:
+            pass
 
     def snapshot(self, title: str, pane: str) -> None:
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -336,12 +369,90 @@ def pane_asks_user(pane: str) -> bool:
     return ASK_USER_MARK in pane
 
 
+ADMISSION_LABELS = ("Enter: confirm and send", "Enter: retry", "Enter: take over",
+                    "Enter: choose another model", "Enter: change model")
+BOX_TOP = ("╭", "┌", "╔", "┏")
+BOX_FRAME = set("─╭╮╰╯┌┐└┘╔╗╚╝║┃│ ")
+
+
 def pane_admission(pane: str) -> str:
-    for label in ("Enter: confirm and send", "Enter: retry", "Enter: take over",
-                  "Enter: choose another model", "Enter: change model"):
+    for label in ADMISSION_LABELS:
         if label in pane:
             return label
     return ""
+
+
+def _clean_box_line(line: str) -> str:
+    return " ".join(line.strip().strip("│║┃").split())
+
+
+def admission_box(pane: str) -> dict:
+    """Boite d'admission affichee dans le terminal : {label, text, starting}.
+
+    label = action affichee ("Enter: ...") ou "" ; text = message de la boite (journalise) ;
+    starting = True quand la boite affiche seulement "Starting your model session...".
+    """
+    lines = pane.splitlines()
+    label, idx = "", -1
+    for i, line in enumerate(lines):
+        lab = pane_admission(line)
+        if lab:
+            label, idx = lab, i
+            break
+    if idx < 0:
+        for line in reversed(lines):
+            if "Starting your model session" in line or "Your message is saved" in line:
+                return {"label": "", "text": _clean_box_line(line), "starting": True}
+        return {"label": "", "text": "", "starting": False}
+    top = max(0, idx - 14)
+    for j in range(idx - 1, max(-1, idx - 15), -1):
+        if lines[j].strip().startswith(BOX_TOP):
+            top = j + 1
+            break
+    parts: list[str] = []
+    for line in lines[top:idx]:
+        s = _clean_box_line(line)
+        if not s or set(s) <= BOX_FRAME:
+            continue
+        if s.startswith(("←", "▍", "›", ">")) or "for history" in s or "/model to change" in s:
+            continue
+        parts.append(s)
+    text = " ".join(parts).strip()
+    if len(text) > 600:
+        text = text[:597] + "..."
+    return {"label": label, "text": text, "starting": False}
+
+
+def pane_activity(pane: str) -> str:
+    """Derniere action lisible de l'agent (titre d'outil + debut de phrase) pour le journal."""
+    lines = [l.rstrip() for l in pane.splitlines()]
+    junk_keys = ("← for history", "/model to change", "for help", "Add to the current task",
+                 "Enter a coding task", "working...", "Ctrl-C to cancel", "Esc to interrupt",
+                 "thinking ...", "Starting your model session", "Esc: back to draft", "Enter: ")
+
+    def junk(s: str) -> bool:
+        t = s.strip()
+        if not t or t[0] in "╭╰│╮╯─┌└┐┘▍✓✗✕═":
+            return True
+        if set(t) <= set("─═ "):
+            return True
+        return any(k in t for k in junk_keys)
+
+    header = ""
+    for l in reversed(lines):
+        t = l.strip()
+        if t.startswith("• "):
+            header = t
+            break
+    content = ""
+    for l in reversed(lines):
+        t = l.strip()
+        if junk(t) or t.startswith("• "):
+            continue
+        content = t
+        break
+    msg = " ".join(" | ".join(x for x in (header, content) if x).split())
+    return msg[:240]
 
 
 def pane_turn_ended(pane: str) -> bool:
@@ -376,6 +487,18 @@ def build_nudge(run_dir: Path, task: Path, repo: Path) -> str:
         f"La mission n'est pas terminee : le fichier {rel_run}/DONE n'existe pas encore et tu ne dois pas t'arreter. "
         f"Reprends le travail deja fait dans {rel_run}/ et poursuis la mission de {rel_task} jusqu'au bout. "
         f"Verifie que les livrables sont dans {rel_run}/deliverable/ et que scripts/validate_deliverable.py affiche PASS, "
+        f"puis cree {rel_run}/DONE (ou {rel_run}/FAILED avec la raison si c'est impossible). Ne pose aucune question."
+    )
+
+
+def build_resume(run_dir: Path, task: Path, repo: Path, n: int) -> str:
+    rel_run, rel_task = _rel(run_dir, repo), _rel(task, repo)
+    return (
+        f"Reprise de session ({n}) : tu continues la mission du run {run_dir.name} deja commencee (conversation restauree). "
+        f"Ne recommence pas de zero : appuie-toi sur ce qui existe deja dans {rel_run}/ (JOURNAL.md, deliverable/film/, "
+        f"images cles, sorties deja rendues) et poursuis {rel_task} jusqu'au bout, en suivant la boucle de revue visuelle "
+        f"(images cles regardees, REVIEW.md, 2 passes) et le budget de rendu. "
+        f"Verifie que {rel_run}/deliverable/ est complet et que scripts/validate_deliverable.py affiche PASS, "
         f"puis cree {rel_run}/DONE (ou {rel_run}/FAILED avec la raison si c'est impossible). Ne pose aucune question."
     )
 
@@ -437,7 +560,7 @@ def main() -> int:
     ap.add_argument("--run-dir", required=True)
     ap.add_argument("--task", required=True)
     ap.add_argument("--session", default="")
-    ap.add_argument("--timeout", type=int, default=int(os.environ.get("AGENT_TIMEOUT_SEC", "6600")))
+    ap.add_argument("--timeout", type=int, default=int(os.environ.get("AGENT_TIMEOUT_SEC", "7200")))
     ap.add_argument("--full-prompt", action="store_true",
                     help="coller tout le contenu de TASK.md au lieu de la consigne courte (deconseille)")
     args = ap.parse_args()
@@ -460,85 +583,286 @@ def main() -> int:
     if shutil.which("tmux") is None:
         sys.exit("freebuff_ci: tmux est requis (apt-get install -y tmux).")
 
+    def env_float(name: str, default: float) -> float:
+        try:
+            return float(os.environ.get(name, "") or default)
+        except ValueError:
+            return default
+
+    def env_int(name: str, default: int) -> int:
+        try:
+            return int(os.environ.get(name, "") or default)
+        except ValueError:
+            return default
+
     session = args.session or os.environ.get("FREEBUFF_SESSION") or f"fb-{run_dir.name}"
     log = Log(run_dir / "logs" / "freebuff-transcript.log")
     tui = TUI(session)
     started = time.time()
+    deadline = started + args.timeout
 
-    # nettoyage d'une eventuelle session homonyme
-    if tui.alive():
-        tui._tmux("kill-session", "-t", session, check=False)
+    extra_args = shlex.split(os.environ.get("FREEBUFF_EXTRA_ARGS", ""))
+    require_effort = os.environ.get(
+        "FREEBUFF_REQUIRE_EFFORT", os.environ.get("FREEBUFF_REQUIRE_HIGH", "0")) == "1"
+    effort = os.environ.get("FREEBUFF_EFFORT", DEFAULT_EFFORT).strip() or DEFAULT_EFFORT
+    prefer_model = os.environ.get("FREEBUFF_MODEL_PREFER", "").strip()
+    use_continue = os.environ.get("FREEBUFF_CONTINUE", "1") != "0"
+    max_resumes = env_int("FREEBUFF_MAX_RESUMES", 8)
+    takeover_wait = env_float("FREEBUFF_TAKEOVER_WAIT", 45.0)
+    admit_giveup = env_float("FREEBUFF_ADMISSION_GIVEUP_SEC", 900.0)
+    admit_start_timeout = env_float("FREEBUFF_ADMISSION_START_SEC", 150.0)
+    snap_sec = env_float("FREEBUFF_SNAPSHOT_SEC", 30.0)
+    act_sec = env_float("FREEBUFF_ACTIVITY_SEC", 60.0)
+    idle_grace = env_float("FREEBUFF_IDLE_GRACE_SEC", 12.0)
+    unknown_esc_sec = env_float("FREEBUFF_UNKNOWN_ESC_SEC", 75.0)
+    unknown_resume_sec = env_float("FREEBUFF_UNKNOWN_RESUME_SEC", 120.0)
+    try:
+        rate_waits = [float(x) for x in os.environ.get("FREEBUFF_RATE_WAIT_SECS", "180,420,900").split(",") if x.strip()]
+    except ValueError:
+        rate_waits = [180.0, 420.0, 900.0]
+    if not rate_waits:
+        rate_waits = [180.0, 420.0, 900.0]
+    effort_rx = re.compile(r"•\s*" + re.escape(effort) + r"\b", re.IGNORECASE)
 
-    extra = shlex.split(os.environ.get("FREEBUFF_EXTRA_ARGS", ""))
-    inner = " ".join([shlex.quote(freebuff_bin), "--cwd", shlex.quote(str(repo)), "--trust-agents", *map(shlex.quote, extra)])
-    cmd = f"cd {shlex.quote(str(repo))} && exec {inner}"
-    log(f"demarrage tmux (session {session}) : {inner}")
-    subprocess.run(["tmux", "new-session", "-d", "-s", session, "-x", "220", "-y", "50", cmd], check=True)
+    def launch_and_boot(do_continue: bool) -> str:
+        if tui.alive():
+            tui._tmux("kill-session", "-t", session, check=False)
+        parts = [shlex.quote(freebuff_bin), "--cwd", shlex.quote(str(repo)), "--trust-agents",
+                 *map(shlex.quote, extra_args)]
+        if do_continue:
+            parts.append("--continue")
+        inner = " ".join(parts)
+        cmd = f"cd {shlex.quote(str(repo))} && exec {inner}"
+        log(f"demarrage tmux (session {session}) : {inner}")
+        subprocess.run(["tmux", "new-session", "-d", "-s", session, "-x", "220", "-y", "50", cmd], check=True)
+        wait_boot(tui, log)
+        log("CLI Freebuff pret.")
+        return inner
+
+    def graceful_exit(end_session: bool) -> None:
+        try:
+            if end_session:
+                tui.send_line("/end-session")
+                time.sleep(4.0)
+            tui.keys("C-u")
+            time.sleep(0.2)
+            tui.paste("/exit")
+            time.sleep(0.3)
+            tui.keys("Enter")
+            time.sleep(3.0)
+        except Exception:
+            pass
+
+    full = args.full_prompt or os.environ.get("FREEBUFF_FULL_PROMPT", "0") == "1"
+    kickoff = task.read_text(encoding="utf-8") if full else build_kickoff(run_dir, task, repo)
 
     ok = False
     try:
-        wait_boot(tui, log)
-        log("CLI Freebuff pret.")
-        require_effort = os.environ.get(
-            "FREEBUFF_REQUIRE_EFFORT", os.environ.get("FREEBUFF_REQUIRE_HIGH", "0")) == "1"
-        effort = os.environ.get("FREEBUFF_EFFORT", DEFAULT_EFFORT).strip() or DEFAULT_EFFORT
-        force_effort(tui, log, require=require_effort,
-                     prefer_model=os.environ.get("FREEBUFF_MODEL_PREFER", "").strip(), target=effort)
-
-        full = args.full_prompt or os.environ.get("FREEBUFF_FULL_PROMPT", "0") == "1"
-        message = task.read_text(encoding="utf-8") if full else build_kickoff(run_dir, task, repo)
-        log(f"envoi de la consigne ({len(message)} caracteres, "
+        launch_and_boot(False)
+        force_effort(tui, log, require=require_effort, prefer_model=prefer_model, target=effort)
+        log(f"envoi de la consigne ({len(kickoff)} caracteres, "
             f"{'brief complet' if full else 'consigne courte vers TASK.md'}) ...")
-        submit_prompt(tui, log, message)
+        submit_prompt(tui, log, kickoff)
+        last_sent_text = kickoff
 
-        deadline = started + args.timeout
-        last_snap = 0.0
-        retries = 0
-        nudges = 0
-        max_nudges = int(os.environ.get("FREEBUFF_MAX_NUDGES", "4"))
-        idle_since: float | None = None
         done_path = run_dir / "DONE"
         failed_path = run_dir / "FAILED"
+        last_snap = time.time()
+        last_act = time.time()
+        idle_since: float | None = None
+        unknown_since: float | None = None
+        unknown_esc_done = False
+        adm_active = False
+        adm_label = ""
+        adm_text = ""
+        adm_since = 0.0
+        adm_next = 0.0
+        adm_tries = 0
+        adm_giveup_at = 0.0
+        adm_rate_cycle = 0
+        adm_starting_since = 0.0
+        pending_resend_at = 0.0
+        pending_text = ""
+        resumes = 0
+
+        def reset_ui_state() -> None:
+            nonlocal last_snap, last_act, idle_since, unknown_since, unknown_esc_done, adm_active
+            nonlocal adm_label, adm_text, adm_since, adm_next, adm_tries, adm_giveup_at
+            last_snap = time.time()
+            last_act = time.time()
+            idle_since = None
+            unknown_since = None
+            unknown_esc_done = False
+            adm_active = False
+            adm_label = ""
+            adm_text = ""
+            adm_since = 0.0
+            adm_next = 0.0
+            adm_tries = 0
+            adm_giveup_at = 0.0
+
+        def resume_session(why: str) -> None:
+            """Quitte le CLI et le relance avec --continue pour repartir du travail deja fait."""
+            nonlocal resumes, adm_starting_since, pending_resend_at, pending_text, last_sent_text
+            resumes += 1
+            if resumes > max_resumes:
+                raise RuntimeError(f"{why} : plus de reprises disponibles ({max_resumes})")
+            log(f"{why} : reprise {resumes}/{max_resumes} de la session avec --continue ...")
+            try:
+                log.snapshot("reprise de la session", tui.capture() if tui.alive() else "")
+            except Exception:
+                pass
+            graceful_exit(end_session=False)
+            if tui.alive():
+                tui._tmux("kill-session", "-t", session, check=False)
+                time.sleep(1.5)
+            do_continue = use_continue
+            try:
+                launch_and_boot(do_continue)
+            except Exception as exc:  # noqa: BLE001
+                if not do_continue:
+                    raise
+                log(f"reprise avec --continue impossible ({exc}) — relance d'une session neuve")
+                do_continue = False
+                launch_and_boot(False)
+            if do_continue:
+                log("conversation precedente restauree (freebuff --continue)")
+            footer = footer_line(tui.capture())
+            if footer and effort_rx.search(footer):
+                log(f"pied de page : {footer}")
+                log(f"raisonnement {effort} conserve a la reprise")
+            else:
+                force_effort(tui, log, require=require_effort, prefer_model=prefer_model, target=effort)
+            msg = build_resume(run_dir, task, repo, resumes)
+            log(f"envoi de la consigne de reprise ({len(msg)} caracteres) ...")
+            submit_prompt(tui, log, msg)
+            last_sent_text = msg
+            adm_starting_since = 0.0
+            pending_resend_at = 0.0
+            pending_text = ""
+            reset_ui_state()
+
         while time.time() < deadline:
             if done_path.exists():
                 ok = True
                 break
             if failed_path.exists():
                 reason = failed_path.read_text(encoding="utf-8", errors="replace")[:600]
-                log.snapshot("FAILED ecrit par l'agent", tui.capture())
+                if tui.alive():
+                    log.snapshot("FAILED ecrit par l'agent", tui.capture())
                 raise RuntimeError(f"l'agent a ecrit FAILED : {reason}")
             if not tui.alive():
-                log.snapshot("session terminee avant DONE", tui.capture())
-                raise RuntimeError("la session Freebuff s'est terminee avant DONE")
+                log("la session tmux s'est terminee avant DONE")
+                resume_session("session Freebuff terminee")
+                continue
+
             pane = tui.capture()
             now = time.time()
-            if now - last_snap >= 30:
-                log.snapshot(f"suivi (+{int(now - started)}s)", pane)
-                extra = f", relances {nudges}/{max_nudges}" if nudges else ""
-                log(f"suivi : +{int(now - started)}s, {int(deadline - now)}s restantes{extra}")
-                last_snap = now
 
-            admission = pane_admission(pane)
-            if admission in ("Enter: confirm and send", "Enter: retry"):
-                if admission == "Enter: retry":
-                    retries += 1
-                    if retries > 6:
-                        raise RuntimeError("admission de session refusee apres 6 tentatives")
-                    time.sleep(2.0 * min(retries, 3))
-                    tui.keys("Enter")
-                    log(f"boite d'admission : nouvelle tentative {retries}/6")
-                else:
-                    tui.keys("Enter")
-                    log("boite d'admission : confirmation (Entree)")
+            if now - last_snap >= snap_sec:
+                log.snapshot(f"suivi (+{int(now - started)}s)", pane)
+                extra_txt = f", reprises {resumes}/{max_resumes}" if resumes else ""
+                log(f"suivi : +{int(now - started)}s, {int(deadline - now)}s restantes{extra_txt}")
+                last_snap = now
+            if now - last_act >= act_sec:
+                act = pane_activity(pane)
+                if act:
+                    log(f"activite : {act}")
+                last_act = now
+
+            # ---- boite d'admission (message + action) ------------------------------
+            box = admission_box(pane)
+            label, text = box["label"], box["text"]
+            if label:
                 idle_since = None
-                time.sleep(1.5)
+                unknown_since = None
+                unknown_esc_done = False
+                adm_starting_since = 0.0
+                if not adm_active or label != adm_label:
+                    adm_active = True
+                    adm_label = label
+                    adm_text = text
+                    adm_since = now
+                    adm_next = now
+                    adm_tries = 0
+                    adm_giveup_at = now + admit_giveup
+                    log(f"boite d'admission [{label}] : {text or '(texte non detecte)'}")
+                    log.snapshot(f"boite d'admission ({label})", pane)
+                elif text != adm_text:
+                    adm_text = text
+                    log(f"boite d'admission [{label}] (nouveau texte) : {text or '(texte non detecte)'}")
+                    log.snapshot(f"boite d'admission ({label})", pane)
+                if label == "Enter: take over":
+                    if now - adm_since >= takeover_wait and now >= adm_next:
+                        tui.keys("Enter")
+                        log(f"admission : autre session active depuis {int(now - adm_since)}s — prise en main (Entree)")
+                        adm_next = now + 8.0
+                elif now >= adm_next:
+                    if label == "Enter: confirm and send":
+                        tui.keys("Enter")
+                        log("admission : confirmation (Entree), demarrage de la session")
+                        adm_next = now + 8.0
+                    elif label == "Enter: retry":
+                        adm_tries += 1
+                        tui.keys("Enter")
+                        delay = min(4.0 + 4.0 * adm_tries, 30.0)
+                        adm_next = now + delay
+                        log(f"admission : tentative {adm_tries} (Entree), prochain essai dans {int(delay)}s si la boite reste")
+                    elif label == "Enter: choose another model":
+                        wait = rate_waits[min(adm_rate_cycle, len(rate_waits) - 1)]
+                        adm_rate_cycle += 1
+                        tui.keys("Escape")
+                        log(f"admission : limite atteinte, le modele reste inchange — Echap ; pause {int(wait)}s "
+                            f"puis nouvel envoi (pause {adm_rate_cycle}) : {text[:200]}")
+                        if now + wait >= deadline - 90:
+                            raise RuntimeError(f"limite de sessions Freebuff ({text[:160]}) : pas assez de temps pour attendre la reprise")
+                        pending_resend_at = now + wait
+                        pending_text = last_sent_text or build_nudge(run_dir, task, repo)
+                        adm_active = False
+                        adm_label = ""
+                    else:
+                        log("admission : changement de modele demande — Echap (le modele ne change pas)")
+                        tui.keys("Escape")
+                        adm_next = now + 20.0
+                if adm_active and label in ("Enter: retry", "Enter: change model") and now >= adm_giveup_at:
+                    log.snapshot("admission impossible", pane)
+                    raise RuntimeError(f"admission de session impossible apres {int(admit_giveup)}s : {text[:240]}")
+                time.sleep(2.0)
                 continue
-            if admission:
-                log.snapshot("admission bloquante", pane)
-                if admission == "Enter: take over":
-                    raise RuntimeError("session deja active sur le compte (boite 'take over') — relance le workflow")
-                raise RuntimeError("le modele choisi n'est pas disponible pour ce compte (voir /model)")
+            adm_active = False
+            adm_label = ""
+
+            # ---- pause apres une limite de sessions, puis nouvel envoi -------------
+            if pending_resend_at:
+                if now >= pending_resend_at:
+                    pending_resend_at = 0.0
+                    log("admission : fin de la pause — nouvel envoi de la consigne")
+                    submit_prompt(tui, log, pending_text or build_nudge(run_dir, task, repo))
+                    last_sent_text = pending_text or last_sent_text
+                    reset_ui_state()
+                    continue
+                time.sleep(min(5.0, max(0.5, pending_resend_at - now)))
+                continue
+
+            # ---- demarrage de session en cours (boite sans bouton) -----------------
+            if box["starting"]:
+                idle_since = None
+                if not adm_starting_since:
+                    adm_starting_since = now
+                    log(f"admission : demarrage de session en cours ({text[:120]})")
+                elif now - adm_starting_since > admit_start_timeout:
+                    log(f"admission : demarrage bloque depuis {int(now - adm_starting_since)}s — Echap puis nouvel envoi")
+                    tui.keys("Escape")
+                    time.sleep(1.5)
+                    adm_starting_since = 0.0
+                    submit_prompt(tui, log, last_sent_text or build_nudge(run_dir, task, repo))
+                    reset_ui_state()
+                time.sleep(2.0)
+                continue
+            adm_starting_since = 0.0
+
             if any(s in pane for s in ("Press ENTER to login", "Please open the URL", "Open this URL to log in")):
+                log.snapshot("login demande", pane)
                 raise RuntimeError("session Freebuff expiree (login demande)")
 
             if pane_asks_user(pane):
@@ -551,25 +875,34 @@ def main() -> int:
 
             if pane_is_busy(pane):
                 idle_since = None
+                unknown_since = None
+                unknown_esc_done = False
             elif pane_turn_ended(pane):
+                unknown_since = None
+                unknown_esc_done = False
                 if idle_since is None:
                     idle_since = now
                     log("l'agent semble a l'arret (fin de tour ou session expiree) : verification ...")
-                elif now - idle_since >= 8.0:
+                elif now - idle_since >= idle_grace:
                     idle_since = None
-                    if nudges >= max_nudges:
-                        log.snapshot("agent a l'arret sans DONE", pane)
-                        raise RuntimeError(f"l'agent s'est arrete sans creer DONE (apres {nudges} relances)")
-                    nudges += 1
-                    log(f"aucun DONE et l'agent est a l'arret : relance {nudges}/{max_nudges}")
-                    log.snapshot("relance de l'agent", pane)
-                    submit_prompt(tui, log, build_nudge(run_dir, task, repo))
-                    last_snap = time.time()
+                    resume_session("agent a l'arret sans DONE")
+                    continue
             else:
                 idle_since = None
-            time.sleep(4.0)
+                if unknown_since is None:
+                    unknown_since = now
+                elif not unknown_esc_done and now - unknown_since >= unknown_esc_sec:
+                    unknown_esc_done = True
+                    log(f"ecran non reconnu depuis {int(now - unknown_since)}s (ni occupe, ni a l'arret, ni admission) : Echap")
+                    log.snapshot("ecran non reconnu", pane)
+                    tui.keys("Escape")
+                elif unknown_esc_done and now - unknown_since >= unknown_resume_sec:
+                    unknown_since = None
+                    resume_session("ecran bloque (non reconnu)")
+                    continue
+            time.sleep(3.0)
         else:
-            log.snapshot("timeout", tui.capture())
+            log.snapshot("timeout", tui.capture() if tui.alive() else "")
             raise TimeoutError(f"aucun fichier DONE apres {args.timeout}s")
 
         log("DONE detecte. Attente de la fin du tour ...")
@@ -582,20 +915,13 @@ def main() -> int:
                 break
             time.sleep(4.0)
         log.snapshot("DONE", tui.capture())
-
-        # fin propre : libere la session backend puis quitte le CLI
-        tui.send_line("/end-session")
-        time.sleep(4.0)
-        tui.keys("C-u")
-        tui.paste("/exit")
-        time.sleep(0.3)
-        tui.keys("Enter")
-        time.sleep(3.0)
+        graceful_exit(end_session=True)
         log.snapshot("sortie", tui.capture())
     except Exception as exc:  # noqa: BLE001
         log(f"ECHEC : {exc}")
         try:
-            log.snapshot("dernier ecran (echec)", tui.capture())
+            if tui.alive():
+                log.snapshot("dernier ecran (echec)", tui.capture())
         except Exception:
             pass
         print(f"FREEBUFF_CI: FAIL — {exc}", file=sys.stderr)

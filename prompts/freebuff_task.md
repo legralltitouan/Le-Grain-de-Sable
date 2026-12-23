@@ -32,6 +32,15 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
   ton dossier de film les briques techniques utiles (moteur, sous-titres, transitions, partition,
   foley, mix) et adapte-les a ton sujet. Ne reinvente pas un moteur simplifie ni une musique pauvre
   quand le demo fournit mieux : c'est le meme niveau de qualite qui est attendu.
+- **Journal de run obligatoire** : tiens `{{RUN_DIR}}/JOURNAL.md` a jour (une ligne par etape, heure UTC) :
+  `- 09:12 — look : 3 images de style regardees, palette et matiere OK, main du heros corrigee`.
+  Note chaque defaut vu sur une image cle et sa correction. Ce journal est lu apres le run (avec
+  `logs/freebuff-transcript.log`, qui montre ton activite) pour comprendre ce que tu as fait.
+- **Boucle de revue visuelle obligatoire (exactement comme en local, 4.3a et 4.3b)** : tu rends des
+  images avec le vrai code de dessin, tu les OUVRES et les REGARDES (outil de lecture d'images), tu
+  ecris ce que tu vois dans `deliverable/film/out/REVIEW.md`, tu corriges, tu re-rends et tu relis
+  (passe 2) AVANT le rendu complet. Un still avec un defaut = pas de DONE. Le validateur exige
+  `out/REVIEW.md` (2 passes + `VERDICT: OK`), `out/keys/passe1/` (>= 8 jpg) et `out/keys/passe2/` (>= 3 jpg).
 - **Interdit : le diaporama (non negociable)** : le mp4 final doit etre le rendu **image par image** du film
   HTML par `core/render/video.mjs` (chaque image vient de `window.render(t)`, a 24 ou 30 i/s). Interdit d'assembler
   le film avec des images cles fixes, `-loop 1`, des zooms/pans ffmpeg, un diaporama ou des sous-titres figes par
@@ -210,6 +219,13 @@ Style Lemo-Opuscar : **`{{STYLE}}`**
 
 Utilise `$LIB={{LIB}}`. Python pipeline : `{{PY}}`. Les outils Lemo tournent depuis `$LIB` avec le chemin absolu du film.
 
+**Plan de temps (budget agent : 2 h ; le job GitHub Actions peut durer 4 h)** :
+T+0–10 min traitement + look (3 images de style et model sheet regardes) ; T+10–25 min voix Qwen + ASR + partition/musique ;
+T+25–55 min animation + `out/keys/passe1` (8 a 12 images regardees) + corrections + `out/keys/passe2` (relue) ;
+T+55–70 min rendu complet lance en arriere-plan (`render_budget.py` OK) ; T+70–95 min mix, mux, miniature, meta, srt ;
+T+95–110 min validation + relecture + `DONE`. Si tu prends du retard, coupe dans les fioritures, jamais dans la revue
+visuelle ni dans le rendu image par image. Mets `{{RUN_DIR}}/JOURNAL.md` a jour a chaque etape.
+
 ### 4.1 Traitement (avant tout code)
 Ecris `{{RUN_DIR}}/deliverable/film/TREATMENT.md` : 3 structures candidates puis ton choix,
 logline, arc (accroche dans les **1,5 premiere seconde** → mise en place → retournement → fin qui fait echo),
@@ -243,6 +259,38 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
 4. **Construis la timeline a partir des durees reelles** (`dur.json` + `narration.json`) : la voix dicte le rythme des plans. Les blancs de `pause_before` / `pause_after` sont des respirations : l'image continue de bouger. Aucun temps mort : les plans se coupent sur les accents de la voix, pas apres.
 
 ### 4.3 Image (100 % code)
+
+#### 4.3a Prouver le look (avant d'animer tout le film, comme en local)
+- Avec personnages : dessine une **planche de modele** (vue de face, 3 a 4 expressions, 2 a 3 poses cles, palette) avec
+  le vrai moteur de personnage, plus 2 images de style du film (dont le plan signature).
+- Sans personnages : **3 images de style** du film, dont le plan signature.
+- Rends-les dans `{{RUN_DIR}}/deliverable/film/out/look/` (`still.mjs` aux instants choisis), **ouvre-les une par une
+  avec l'outil de lecture d'images** et compare-les a `{{LIB}}/styles/{{STYLE}}/poster.jpg` et a `STYLE.md` (palette,
+  matiere, typo, cadrage). Note dans `JOURNAL.md` ce que tu vois et ce que tu corriges. Ecart avec le style = on
+  corrige le moteur avant d'animer la suite.
+
+#### 4.3b Boucle de revue visuelle (obligatoire, avant le rendu complet)
+Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
+1. **Passe 1** : rends 8 a 12 images cles couvrant chaque plan et chaque action (chute, geste, transition, ouverture,
+   fin) dans `{{RUN_DIR}}/deliverable/film/out/keys/passe1/` (noms `t_12.4.jpg`), une planche contact
+   (`core/render/sheet.py`) et une bande de 5 images a 0,2 s d'ecart pour chaque action cle (`strip_*.jpg`).
+2. **Regarde-les** : ouvre chaque JPEG avec l'outil de lecture d'images (pas seulement `ls` ni les dimensions) et
+   ecris `{{RUN_DIR}}/deliverable/film/out/REVIEW.md` :
+   ```
+   # Revue visuelle — passe 1
+   | image | regardee | verdict | defaut vu | correction |
+   |---|---|---|---|---|
+   | t_12.4.jpg | oui | defaut | figure blanche 0,4 s | lavis des le premier plan |
+   ```
+3. **Corrige** tous les defauts trouves (une seule passe de corrections groupee), relance le rendu des images.
+4. **Passe 2** : re-rends au moins les images corrigees + 3 autres dans `out/keys/passe2/`, rouvre-les et ajoute
+   `# Revue visuelle — passe 2` a `REVIEW.md` (memes colonnes ; chaque defaut de la passe 1 doit etre `OK` ou
+   re-corrige), puis une derniere ligne `VERDICT: OK`. 3 passes maximum.
+5. Le rendu complet (`video.mjs`) ne demarre qu'avec `render_budget.py` OK et la passe 2 relue (ou en arriere-plan
+   des que 3 a 4 images sont bonnes et le budget OK, cf. ci-dessous). Controles visuels obligatoires dans la revue :
+   sous-titres = rendu du demo, lave du mot actif verifie sur 3 stills a 0,4 s d'ecart (il avance), transitions qui
+   atterrissent sur la premiere image du plan suivant, aucun personnage ni objet cle coupe au bord, aucun HUD fixe.
+
 - `{{RUN_DIR}}/deliverable/film/index.html` expose `window.DUR`, `window.render(t)`, `window.READY`, `window.EV`, `window.TEXTS(t)`.
   Determine, sans etat cache, sans `Date.now()` ni `Math.random()` non seede.
 - Outils de rendu (depuis `$LIB`) :
@@ -253,12 +301,12 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
   node core/render/readcheck.mjs "{{RUN_DIR_ABS}}/deliverable/film" --size 1080x1920
   node core/render/video.mjs "{{RUN_DIR_ABS}}/deliverable/film" --fps {{FPS}} --workers {{WORKERS}} --size 1080x1920 --out "{{RUN_DIR_ABS}}/deliverable/film/out/video.mp4"
   ```
-  Sur la CI (2 vCPU), passer `--workers 2` a `video.mjs` (le budget de `render_budget.py` est calcule pour 2 workers) :
-  4 navigateurs sur 2 cœurs se disputent le CPU et ralentissent le rendu.
-- **Budget de rendu CI (obligatoire AVANT de lancer video.mjs)** : la CI = 2 vCPU, pas de GPU
-  (`LEMO_ANGLE=swiftshader`). Mesures reelles en CI a 1080x1920 : moteur impasto du demo ss=2 = ~19 s/image
+  La CI publique a 4 vCPU (16 Go RAM) : `--workers {{WORKERS}}` (= 4) pour `video.mjs` (le budget de `render_budget.py`
+  est calcule pour 4 workers).
+- **Budget de rendu CI (obligatoire AVANT de lancer video.mjs)** : la CI publique = 4 vCPU, pas de GPU
+  (`LEMO_ANGLE=swiftshader`). Mesures reelles en CI (sur l'ancien runner 2 vCPU, donc pessimistes) a 1080x1920 : moteur impasto du demo ss=2 = ~19 s/image
   (impossible : 1300 images = plusieurs heures) ; ss=1 = 6–8 s/image (trop lent aussi) ; kit impasto a planches
-  bakees = ~1,5–2 s/image ; canvas 2D leger = 0,1–0,5 s/image ; canvas 2D avec `ctx.filter`/`shadowBlur` plein
+  bakees = ~1,5–2 s/image (~2x moins sur 4 vCPU) ; canvas 2D leger = 0,1–0,5 s/image ; canvas 2D avec `ctx.filter`/`shadowBlur` plein
   ecran par image = plusieurs secondes/image.
   ```sh
   {{PY}} scripts/render_budget.py --film {{RUN_DIR_ABS}}/deliverable/film
@@ -275,7 +323,7 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
     surfaces dans la boucle de rendu (fleches une fois au chargement).
   - Garder 1080x1920 et **24 ou 30 i/s** (jamais 8/10/12 i/s dupliques, jamais d'images fixes).
 - **Lancer le rendu complet tot, en arriere-plan** : des que le film passe `readcheck` et que 3–4 stills sont
-  bons (au plus tard a T+50 min), lancer `video.mjs` en tache de fond (log dans `{{RUN_DIR}}/logs/video.log`) et,
+  bons (au plus tard a T+70 min), lancer `video.mjs` en tache de fond (log dans `{{RUN_DIR}}/logs/video.log`) et,
   pendant qu'il tourne, finir musique, miniature, meta, srt. Verifier la vitesse sur les 2 premieres lignes de
   progression (`w0 60/656 120s` = 60 images/worker en 120 s) : si le rythme reel depasse de 1,5x l'estimation,
   arreter, alleger (bakeSS:1, moins de planches, pre-rendu 2D) et relancer — ne jamais laisser tourner quelque
@@ -301,17 +349,19 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
 - **Transitions sans saut** : une transition (wipe, page tournee, glissement) doit se terminer sur
   exactement la premiere image du plan suivant (meme zoom, meme cadrage). Verifie la still a la fin
   du wipe et au debut du plan.
-- **Passe de correction visuelle obligatoire** : apres le premier rendu, lis **8 a 10 stills en
-  pleine resolution** (un par plan, + chaque action : chute, geste, transition, ouverture, fin).
-  Liste par ecrit chaque defaut vu (figure blanche, membre casse, tete flottante, figurant-baton,
-  objet coupe au bord, texte hors bande, saut de cadrage) puis corrige-les tous, et relis 3 stills
-  apres correction. Un still avec un defaut d'animation = pas de DONE.
+- **Passe de correction visuelle obligatoire (4.3b)** : rends `out/keys/passe1/` (8 a 12 stills : un par plan
+  + chaque action : chute, geste, transition, ouverture, fin), ouvre-les et regarde-les, liste dans
+  `out/REVIEW.md` chaque defaut vu (figure blanche, membre casse, tete flottante, figurant-baton, objet coupe
+  au bord, texte hors bande, saut de cadrage, lave decale), corrige-les tous, puis re-rends `out/keys/passe2/`
+  (au moins les images corrigees + 3 autres), relis-les et termine par `VERDICT: OK`. Un still avec un defaut
+  d'animation = pas de DONE.
 - **`window.EV` doit contenir les lignes de voix** : pour chaque ligne, un evenement
   `{"t": <debut>, "type": "line", "id": "l01", "start": <debut>, "end": <fin>}` (memes temps que
   les sous-titres, en secondes film), plus les evenements de foley / actions. `events.json` (ecrit
   par `events.mjs`) est un livrable.
-- Regarde les stills (lis les images) et fais **au moins 2 planches contact** (`core/render/sheet.py`) avant de valider.
-  Corrige ce qui est trop petit, trop sombre, illisible ou hors cadre. Puis fais une seule passe de corrections groupee.
+- Regarde les stills (lis les images) et fais **au moins 2 planches contact** (`core/render/sheet.py`) avant de valider,
+  dont une apres la passe 2. Corrige ce qui est trop petit, trop sombre, illisible ou hors cadre. Puis fais une seule
+  passe de corrections groupee. Mets la planche finale a cote du poster du demo pour comparer.
 
 ### 4.4 Musique, foley, mix, mux
 - `mix.py` dans le dossier du film : narration (fichiers `<id>.wav` / piste concatenee) + partition
@@ -408,6 +458,9 @@ Verifie aussi toi-meme : lis la planche contact finale et compare-la au poster d
 stills (voir 4.3 : figure blanche, membre casse, figurant-baton, saut de transition), verifie la voix (ASR),
 les sous-titres (lis 3 stills a des moments differents pour voir la bande de papier et le mot surligne),
 l'absence de HUD fixe, et `readcheck`. Range tes scripts intermediaires dans `{{RUN_DIR}}/` (pas dans `deliverable/`).
+Le validateur exige aussi la boucle de revue visuelle (`film/out/REVIEW.md` avec `# Revue visuelle — passe 1`,
+`# Revue visuelle — passe 2` et `VERDICT: OK` ; `film/out/keys/passe1/` >= 8 jpg ; `film/out/keys/passe2/` >= 3 jpg)
+et le journal `{{RUN_DIR}}/JOURNAL.md` (>= 6 lignes).
 Quand PASS et que tu as relu une derniere fois les livrables : `touch {{RUN_DIR}}/DONE`.
 
 ## 5. Configuration du canal
@@ -457,5 +510,5 @@ Quand PASS et que tu as relu une derniere fois les livrables : `touch {{RUN_DIR}
 - **Zero diaporama** : chaque image du mp4 sort de `window.render(t)` ; sous-titres mot-a-mot vivants (le lavis
   avance), transitions animees, camera et elements en mouvement permanent.
 - Rien de tout cela n'est optionnel : c'est ce qui separe un film d'un diaporama.
-- Environnement CI : Linux, {{WORKERS}} cœurs utiles, 16 Go RAM, pas de GPU. Evite les rendus WebGL lourds ;
+- Environnement CI : Linux, 4 vCPU, 16 Go RAM, pas de GPU ; budget agent 2 h (job 4 h max). Evite les rendus WebGL lourds ;
   si le style en utilise, mets `LEMO_ANGLE=swiftshader` et teste tot. Surveille ton temps : garde ~15 min pour les controles.

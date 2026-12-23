@@ -22,15 +22,29 @@ terminal virtuel. Le pipeline utilise donc **tmux** :
    du CLI. Il verifie que le texte apparait bien dans la saisie (sinon il le retape touche par
    touche) avant d'appuyer sur Entree, puis attend un signe de demarrage (barre de statut
    occupee, boite d'admission).
-5. Le pilote repond aux boites d'admission (`Enter: confirm and send`, `Enter: retry`), archive
-   des captures du terminal toutes les 30 s, et attend le fichier `work/<run>/DONE`
-   (ou `FAILED`). Si le CLI affiche un panneau de questions, il repond vide (Echap = Skip).
-   Si l'agent s'arrete sans `DONE` (fin de tour, session d'une heure expiree), il le relance
-   jusqu'a 4 fois (`FREEBUFF_MAX_NUDGES`). A la fin il envoie `/end-session` puis `/exit`.
+5. Le pilote repond aux **boites d'admission** et journalise leur texte complet :
+   - `Enter: confirm and send` : Entree (demarrage normal) ;
+   - `Enter: retry` : Entree, puis attentes croissantes (4 s -> 30 s max) entre les tentatives ;
+     si la boite reste impossible apres `FREEBUFF_ADMISSION_GIVEUP_SEC` (900 s), le run s'arrete
+     avec une erreur explicite (pas d'attente jusqu'au timeout) ;
+   - `Enter: choose another model` (limite de sessions / freebucks) : le modele ne change PAS ;
+     Echap, pause (`FREEBUFF_RATE_WAIT_SECS`, defaut 180,420,900 s) puis nouvel envoi de la consigne ;
+   - `Enter: take over` (session deja active sur le compte) : attente `FREEBUFF_TAKEOVER_WAIT`
+     (45 s) que l'autre session se libere, puis prise en main (Entree).
+   Si le CLI affiche un panneau de questions, il repond vide (Echap = Skip).
+6. **Reprise avec `--continue`** : si l'agent s'arrete sans `DONE` (fin de tour, session Freebuff
+   terminee ou expiree, session tmux morte), le pilote quitte le CLI puis le relance avec
+   `freebuff --continue --cwd <repo> --trust-agents` : la conversation precedente est restauree et
+   l'agent repart du travail deja fait sur disque. Jusqu'a `FREEBUFF_MAX_RESUMES` (8) reprises.
+   Un ecran non reconnu (ni occupe, ni a l'arret, ni admission) est relance de la meme facon apres 2 min.
+7. **Journal** : chaque message du pilote, chaque boite d'admission (texte), une ligne
+   `activite : ...` toutes les 60 s (ce que fait l'agent a l'ecran) et une capture du terminal
+   toutes les 30 s sont ecrites dans `logs/freebuff-transcript.log` (stdout du workflow + artefact).
+   A la fin, le pilote envoie `/end-session` puis `/exit`.
 
 Limite : si le CLI change de libelles d'interface, ajuste les chaines dans `scripts/freebuff_ci.py`
-(`wait_boot`, `reasoning_rows`, `force_effort`). Le transcript complet du dernier run est dans
-l'artefact GitHub (`work/<run_id>/logs/freebuff-transcript.log`).
+(`wait_boot`, `reasoning_rows`, `force_effort`, `admission_box`). Le transcript complet du dernier run
+est dans l'artefact GitHub (`work/<run_id>/logs/freebuff-transcript.log`).
 
 ## Recuperer le jeton Freebuff
 
@@ -58,14 +72,19 @@ Copie **tout le contenu** du fichier dans le secret GitHub `FREEBUFF_CREDENTIALS
 
 - **Pays** : Freebuff fonctionne partout ; hors pays « full access » le mode est limite. Les
   runners GitHub sont aux Etats-Unis, generalement en acces complet.
-- **Premier envoi** : une boite peut demander `Enter: confirm and send` (admission de session) :
-  le pilote appuie sur Entree.
-- **Un run = une session** : a la fin, `/end-session` libere la session backend.
+- **Boites d'admission** : elles apparaissent quand la session precedente n'est plus active
+  (session d'environ une heure terminee, limite de sessions atteinte, ou erreur de demarrage
+  cote Freebuff). Le message exact est dans le journal (`boite d'admission [...] : ...`).
+- **Un run = une session (ou plusieurs)** : a la fin, `/end-session` libere la session backend.
 - **Session d'une heure** : d'apres le CLI, une session Freebuff se termine seule au bout d'une
-  heure. Sur un run plus long, l'agent s'arrete ; le pilote envoie une relance qui demarre une
-  nouvelle session et le travail continue (les fichiers produits restent sur disque).
-- **Fiabilite** : le workflow a `concurrency: shorts-publish` (pas deux runs en parallele) et
-  un timeout agent de 110 min (job 150 min).
+  heure. Sur un run plus long (2 h de budget), l'agent s'arrete ; le pilote le reprend avec
+  `freebuff --continue` (conversation restauree, travail repris sur disque).
+- **Compte partage CLI / Desktop** : le secret `FREEBUFF_CREDENTIALS_JSON` est le jeton de ton
+  compte. Si tu utilises Freebuff Desktop en meme temps que le run, la boite `take over` peut
+  apparaitre : le pilote attend 45 s puis prend la main (cela coupe l'autre session).
+- **Fiabilite** : le workflow a `concurrency: shorts-publish` (pas deux runs en parallele), un
+  budget agent de 2 h (job 4 h max) et le depot est public (4 vCPU, 16 Go RAM, minutes Actions
+  illimitees ; aucun secret dans le code, seulement dans Secrets).
 - **Autres fournisseurs** : `scripts/agent_run.sh` accepte `AGENT_PROVIDER=opencode`
   (`opencode run --standalone --model ...`) ou `kilo` (`kilo run --auto --model kilo-auto/free`),
   et `auto` essaie Freebuff puis ces deux-là. Les deux ecrivent le meme contrat `DONE` /

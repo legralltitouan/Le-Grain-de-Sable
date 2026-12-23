@@ -34,7 +34,7 @@ GitHub Actions (cron 17:00 UTC / workflow_dispatch)
 | `AGENTS.md`, `.agents/skills/lemo-opuscar/` | regles lues par l'agent (Freebuff, OpenCode, Kilo) + styles de la rotation |
 | `scripts/pipeline.py` | orchestrateur : `prepare`, `publish` (validation + YouTube + registre), `status` |
 | `scripts/agent_run.sh` | lance l'agent : Freebuff (tmux) par defaut, OpenCode / Kilo en option |
-| `scripts/freebuff_ci.py` | pilote tmux du CLI Freebuff : boot, `/reasoning` Max (ou le plus haut niveau du modele), consigne courte vers `TASK.md`, relances, suivi, DONE |
+| `scripts/freebuff_ci.py` | pilote tmux du CLI Freebuff : boot, `/reasoning` Max (ou le plus haut niveau du modele), consigne courte vers `TASK.md`, boites d'admission (texte journalise, attente + nouvel essai), reprise `--continue`, journal + captures, DONE |
 | `scripts/seed_freebuff_ci.py` | installe les identifiants Freebuff depuis les secrets GitHub |
 | `scripts/qwen_tts.py` | voix hors-ligne Qwen3-TTS (`aiden`, `ryan`, `vivian`, ...) : `delivery`, `speed`, blancs ; WAV par ligne + `dur.json` + `narration.wav` + `narration.json` |
 | `scripts/voice_check.py` | controle de la voix avec Qwen3-ASR (similarite texte/transcription) |
@@ -42,7 +42,7 @@ GitHub Actions (cron 17:00 UTC / workflow_dispatch)
 | `scripts/validate_deliverable.py` | controle final bloquant avant publication (format, duree, son, meta, doublons, conformite du rendu) |
 | `scripts/audio_qc.py` | controle du son : coupures totales, fin trop longue sans voix, niveau des pauses, debit de la voix |
 | `scripts/video_qc.py` | controle anti-diaporama : compare 5 images du mp4 au rendu HTML (`window.render(t)`) aux memes instants |
-| `scripts/render_budget.py` | estime le temps de rendu en mode CI (2 vCPU, SwiftShader) avant de lancer `video.mjs` |
+| `scripts/render_budget.py` | estime le temps de rendu en mode CI (4 vCPU, SwiftShader) avant de lancer `video.mjs` |
 | `assets/kits/impasto/` | kit impasto CI : moteur du demo + planches en cache (~8x plus rapide, meme rendu) — voir `KIT.md` |
 | `scripts/upload_youtube.py` | upload resumable + miniature + metadonnees (+ `--dry-run`) |
 | `scripts/youtube_oauth.py` | assistant local pour obtenir le refresh token YouTube |
@@ -183,15 +183,25 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
 - **Animation sans bug** : personnages complets et colores des le premier plan, poses credibles
   (chute = pose au sol dediee), figurants dessines proprement (jamais de batons/blobs), transitions
   qui atterrissent sur la premiere image du plan suivant ; 8 a 10 stills relus avant DONE.
+- **Meme process qu'en local (revue visuelle)** : `TREATMENT.md` d'abord, puis look (3 images de style
+  ou planche de modele regardees), puis images cles `film/out/keys/passe1/` (>= 8 jpg) regardees avec
+  l'outil de lecture d'images, defauts notes dans `film/out/REVIEW.md`, corriges, `film/out/keys/passe2/`
+  (>= 3 jpg) relues, `VERDICT: OK`, et seulement ensuite le rendu complet. Journal `work/<run>/JOURNAL.md`.
+  Le validateur exige `REVIEW.md` (2 passes + `VERDICT: OK`), les deux dossiers d'images cles et le journal.
 - **Anti-diaporama** : le mp4 doit etre le rendu image par image du film HTML par `video.mjs` (24/30 i/s).
   Le validateur re-rend 5 images du film HTML au hasard et les compare aux images du mp4 (ecart normalise
   median <= 0,20, max <= 0,35) : un diaporama d'images cles fixes + zoom/pan ffmpeg, des sous-titres figes
   ou une video etrangere sont refuses. Le brief interdit explicitement ce contournement.
-- **Budget de rendu CI** : la CI = 2 vCPU sans GPU. Mesures : moteur impasto du demo ss=2 ~19 s/image
-  (impossible), ss=1 ~6-8 s/image, kit impasto a planches bakees ~1,5-2 s/image, canvas 2D leger
-  0,1-0,5 s/image. L'agent lance `scripts/render_budget.py --film <film>` avant `video.mjs` (doit
-  afficher BUDGET RENDU : OK, <= 25 min) et demarre le rendu complet en arriere-plan des que le film
-  est stable (au plus tard T+50 min).
+- **Pilote Freebuff (CI)** : depot public = 4 vCPU, 16 Go RAM, budget agent 2 h (job 4 h max,
+  `AGENT_TIMEOUT_SEC=7200`). Boites d'admission journalisees (texte) et gerees : `retry` = Entree +
+  attentes croissantes, `choose another model` (limite de sessions) = Echap + pause puis nouvel envoi
+  (modele inchange : DeepSeek V4.1 Flash, raisonnement Max), `take over` = attente puis prise en main.
+  Arret sans DONE ou session terminee = reprise avec `freebuff --continue` (conversation restauree).
+- **Budget de rendu CI** : 4 vCPU sans GPU. Mesures sur runner 2 vCPU (pessimistes) : moteur impasto du
+  demo ss=2 ~19 s/image (impossible), ss=1 ~6-8 s/image, kit impasto a planches bakees ~1,5-2 s/image,
+  canvas 2D leger 0,1-0,5 s/image. L'agent lance `scripts/render_budget.py --film <film>` avant
+  `video.mjs` (doit afficher BUDGET RENDU : OK, <= 25 min, 4 workers) et demarre le rendu complet en
+  arriere-plan des que le film est stable (au plus tard T+70 min).
 - **Kit impasto** : pour le style `impasto` (WebGL lourd), le brief impose `assets/kits/impasto/`
   (moteur du demo + `bake()` / `drawBaked()` : planches fixes peintes une fois en 2x, cachees, puis
   rejouees chaque image avec la camera ; coups animes via `drawNow`). Meme rendu que le demo/pilote,

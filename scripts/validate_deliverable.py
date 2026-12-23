@@ -274,6 +274,42 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
             except Exception as exc:  # noqa: BLE001
                 warn(f"conformite du rendu non verifiee : {exc}")
 
+    # --- 2f. boucle de revue visuelle et journal (comme en local) -----------------
+    # Meme process que les demos : images cles rendues, REGARDEES, defauts corriges, deuxieme
+    # passe re-rendue et relue AVANT le rendu complet (4.3a / 4.3b du brief).
+    if film.is_dir():
+        out = film / "out"
+        dir1, dir2 = out / "keys" / "passe1", out / "keys" / "passe2"
+        keys1 = sorted(dir1.glob("*.jpg")) if dir1.is_dir() else []
+        keys2 = sorted(dir2.glob("*.jpg")) if dir2.is_dir() else []
+        review = out / "REVIEW.md"
+        info["visual_review"] = {"passe1": len(keys1), "passe2": len(keys2), "review": review.is_file()}
+        if not review.is_file():
+            err("revue visuelle manquante : deliverable/film/out/REVIEW.md (2 passes d'images cles regardees, voir 4.3b)")
+        else:
+            rev = review.read_text(encoding="utf-8", errors="replace")
+            has_p1 = re.search(r"(?im)^#+.*\bpasse\s*1\b", rev) is not None
+            has_p2 = re.search(r"(?im)^#+.*\bpasse\s*2\b", rev) is not None
+            if not (has_p1 and has_p2):
+                err("REVIEW.md doit contenir deux passes distinctes ('# Passe 1' et '# Passe 2') "
+                    "avec les defauts vus et les corrections faites")
+            if re.search(r"(?im)^\W*VERDICT\s*:\s*OK\b", rev) is None:
+                err("REVIEW.md doit finir par 'VERDICT: OK' apres la passe 2 (aucun defaut restant)")
+        if len(keys1) < 8:
+            err(f"revue visuelle : {len(keys1)} image(s) cle(s) en passe 1 (minimum 8) dans deliverable/film/out/keys/passe1/")
+        if len(keys2) < 3:
+            err(f"revue visuelle : {len(keys2)} image(s) cle(s) en passe 2 (minimum 3) dans deliverable/film/out/keys/passe2/ "
+                "(images re-rendues apres correction)")
+        journal = run_dir / "JOURNAL.md"
+        if not journal.is_file():
+            err("journal manquant : work/<run>/JOURNAL.md (une ligne par etape du run, voir 0 du brief)")
+        else:
+            jl = [l for l in journal.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
+            info["journal_lines"] = len(jl)
+            if len(jl) < 6:
+                err(f"JOURNAL.md trop court ({len(jl)} lignes) : trace au moins traitement, look, voix, image, "
+                    "revue visuelle, rendu, mix, validation")
+
     # --- 3. miniature ---------------------------------------------------------
     if thumb.is_file():
         try:
