@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -18,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audio_qc  # noqa: E402
 import registry  # noqa: E402
+import video_qc  # noqa: E402
 
 URL_RE = re.compile(r"https?://[^\s)\]>\"']+")
 HASHTAG_RE = re.compile(r"#[A-Za-z0-9_\u00C0-\u024F]+")
@@ -81,7 +83,8 @@ def find_black_segments(path: Path, min_dur: float = 1.0) -> list[tuple[float, f
     return out
 
 
-def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool = True) -> dict:
+def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool = True,
+             skip_conformance_flag: bool = False) -> dict:
     root = Path(root) if root else ROOT
     run_dir = Path(run_dir)
     if not run_dir.is_absolute():
@@ -253,6 +256,24 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
         except Exception as exc:  # noqa: BLE001
             err(f"mix_report.json illisible : {exc}")
 
+    # --- 2e. conformite du rendu (anti-diaporama) --------------------------------
+    # Compare des images du mp4 a window.render(t) du film HTML : un diaporama (images fixes + zoom/pan),
+    # des sous-titres figes ou une video etrangere ne collent pas et sont refuses.
+    if short.is_file() and film.is_dir() and duration:
+        if skip_conformance_flag:
+            warn("conformite du rendu non verifiee (--skip-conformance)")
+        else:
+            try:
+                vq = video_qc.check_conformance(run_dir, duration, lib=os.environ.get("LEMO_LIB"))
+                if vq.get("available"):
+                    info["render_conformance"] = vq.get("summary", {})
+                    for msg in vq.get("errors", []):
+                        err(msg)
+                else:
+                    warn("conformite du rendu non verifiee : " + str(vq.get("reason", "Lemo-Opuscar introuvable")))
+            except Exception as exc:  # noqa: BLE001
+                warn(f"conformite du rendu non verifiee : {exc}")
+
     # --- 3. miniature ---------------------------------------------------------
     if thumb.is_file():
         try:
@@ -348,8 +369,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--run-dir", required=True)
     ap.add_argument("--no-registry", action="store_true")
+    ap.add_argument("--skip-conformance", action="store_true", help="ne pas comparer le mp4 au rendu HTML (tests hors CI)")
     args = ap.parse_args()
-    res = validate(Path(args.run_dir), check_registry_flag=not args.no_registry)
+    res = validate(Path(args.run_dir), check_registry_flag=not args.no_registry,
+                   skip_conformance_flag=args.skip_conformance)
     print(json.dumps(res, ensure_ascii=False, indent=2))
     if res["ok"]:
         print("VALIDATION: PASS")

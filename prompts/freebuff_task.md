@@ -32,6 +32,12 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
   ton dossier de film les briques techniques utiles (moteur, sous-titres, transitions, partition,
   foley, mix) et adapte-les a ton sujet. Ne reinvente pas un moteur simplifie ni une musique pauvre
   quand le demo fournit mieux : c'est le meme niveau de qualite qui est attendu.
+- **Interdit : le diaporama (non negociable)** : le mp4 final doit etre le rendu **image par image** du film
+  HTML par `core/render/video.mjs` (chaque image vient de `window.render(t)`, a 24 ou 30 i/s). Interdit d'assembler
+  le film avec des images cles fixes, `-loop 1`, des zooms/pans ffmpeg, un diaporama ou des sous-titres figes par
+  plan. Le validateur re-rend 5 images du film HTML a des instants pris au hasard et les compare au mp4 :
+  tout ecart (diaporama, video etrangere, sous-titres figes) = echec de validation. Si le rendu est trop lent,
+  on allege le moteur (voir 4.3, budget de rendu) — on ne remplace JAMAIS l'animation par des images fixes.
 - **Interdits son (non negociables)** : aucun bruit continu ou repete (grattement de plume en
   boucle), aucun son plus fort que la musique ou la voix, aucune coupure totale du son (voix +
   musique + bruitages a zero), aucune longue fin sans voix, musique jamais au niveau de la voix
@@ -111,6 +117,11 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
 - **Meme fabrication que le demo du style** : reprends le rendu des sous-titres du demo (ou, a
   defaut, la « bande de papier » decrite ici). **Jamais de boite rectangulaire plate** ni de bandeau
   generique : le design des sous-titres fait partie du style.
+- **Copie le rendu du demo tel quel** (police, taille, contour/ombre, position, fond eventuel) : pas de bandeau
+  encadre ni de liseré dore si le demo n'en a pas (ex. impasto : serif creme a contour sombre, texte pose
+  directement sur l'image). Le lavis du mot actif est **aligne sur le mot** (meme centre, largeur voisine,
+  derriere le texte, discret) et avance mot par mot. Verifie-le sur 3 stills a 0,4 s d'ecart dans une meme
+  replique : le lavis doit avoir change de mot. Un lavis decale, trop gros ou fige = bug.
 - **Bande de papier manuscrite** : bande de papier creme aux **bords irreguliers** (dechiree /
   effrangee, legerement inclinee), fine ombre portee, contour fin a l'encre + halo clair autour des
   lettres pour la lisibilite, texte **ecrit a la main** dans la police du style (Caveat / Reenie
@@ -242,6 +253,31 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
   node core/render/readcheck.mjs "{{RUN_DIR_ABS}}/deliverable/film" --size 1080x1920
   node core/render/video.mjs "{{RUN_DIR_ABS}}/deliverable/film" --fps {{FPS}} --workers {{WORKERS}} --size 1080x1920 --out "{{RUN_DIR_ABS}}/deliverable/film/out/video.mp4"
   ```
+- **Budget de rendu CI (obligatoire AVANT de lancer video.mjs)** : la CI = 2 vCPU, pas de GPU
+  (`LEMO_ANGLE=swiftshader`). Mesures reelles en CI a 1080x1920 : moteur impasto du demo ss=2 = ~19 s/image
+  (impossible : 1300 images = plusieurs heures) ; ss=1 = 6–8 s/image (trop lent aussi) ; kit impasto a planches
+  bakees = ~1,5–2 s/image ; canvas 2D leger = 0,1–0,5 s/image ; canvas 2D avec `ctx.filter`/`shadowBlur` plein
+  ecran par image = plusieurs secondes/image.
+  ```sh
+  {{PY}} scripts/render_budget.py --film {{RUN_DIR_ABS}}/deliverable/film
+  ```
+  Le script rend 3 images en mode CI et donne le temps estime (chargement + rendu, 2 workers). Il doit afficher
+  **BUDGET RENDU : OK** (<= 25 min) avant de lancer le rendu complet. Sinon, optimiser :
+  - **style `impasto`** : copie le kit `assets/kits/impasto/` dans `film/engine/` (moteur du demo + planches
+    en cache : `new Impasto(canvas, {W:1080, H:1920, ss:1, bakeSS:2})`, `E.bake(...)` au chargement pour chaque
+    planche, `E.drawBaked(...)` par image, `E.drawNow(...)` pour les coups animes). Mode d'emploi :
+    `assets/kits/impasto/KIT.md`. C'est le meme rendu que le demo, ~8x plus rapide. N'utilise PAS le moteur brut
+    du demo (ss=2) : il ne finira pas dans le temps de la CI.
+  - **canvas 2D** : pre-peindre chaque decor une fois dans un canvas hors ecran, puis `drawImage` par image ;
+    par image ne redessiner que ce qui bouge ; pas de `ctx.filter='blur(...)'` ni de `shadowBlur` sur de grandes
+    surfaces dans la boucle de rendu (fleches une fois au chargement).
+  - Garder 1080x1920 et **24 ou 30 i/s** (jamais 8/10/12 i/s dupliques, jamais d'images fixes).
+- **Lancer le rendu complet tot, en arriere-plan** : des que le film passe `readcheck` et que 3–4 stills sont
+  bons (au plus tard a T+50 min), lancer `video.mjs` en tache de fond (log dans `{{RUN_DIR}}/logs/video.log`) et,
+  pendant qu'il tourne, finir musique, miniature, meta, srt. Verifier la vitesse sur les 2 premieres lignes de
+  progression (`w0 60/656 120s` = 60 images/worker en 120 s) : si le rythme reel depasse de 1,5x l'estimation,
+  arreter, alleger (bakeSS:1, moins de planches, pre-rendu 2D) et relancer — ne jamais laisser tourner quelque
+  chose qui finira apres la limite.
 - **Qualite d'animation = niveau demo** : lis le code du demo (`demo/engine.js`, `demo/film.js`,
   `demo/world.js`...) et reprends ses briques (trait avec derive/depassement, lavis decale, arrivee
   de la couleur, panneaux pre-rendus encre + couleur separes, transitions par glissement de page /
@@ -413,6 +449,11 @@ Quand PASS et que tu as relu une derniere fois les livrables : `touch {{RUN_DIR}
 - **Sous-titres mot-a-mot dynamiques** : bande de papier du style, lisibles, contraste fort, mot actif
   surligne par un lavis (voir 2.2), position adaptee au plan, jamais sur le sujet important, dans la zone sure.
 - Le sujet occupe au moins un tiers de la hauteur aux moments cles. Lisibilite d'abord (contraste, taille).
+- **Planches impasto** : format du demo/pilote (`Ref(1280, 2200, 1)`), `paintRef(R, { R: [48, 24, 12, 6], T: 16 })`,
+  puis details explicites (ecume, reflets, etoiles) ; interdit : grands a-plats lisses/vectoriels comme decor
+  principal. Compare ta planche contact au poster du demo avant de valider.
+- **Zero diaporama** : chaque image du mp4 sort de `window.render(t)` ; sous-titres mot-a-mot vivants (le lavis
+  avance), transitions animees, camera et elements en mouvement permanent.
 - Rien de tout cela n'est optionnel : c'est ce qui separe un film d'un diaporama.
 - Environnement CI : Linux, {{WORKERS}} cœurs utiles, 16 Go RAM, pas de GPU. Evite les rendus WebGL lourds ;
   si le style en utilise, mets `LEMO_ANGLE=swiftshader` et teste tot. Surveille ton temps : garde ~15 min pour les controles.

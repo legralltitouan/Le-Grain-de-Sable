@@ -42,6 +42,14 @@ suit les regles ci-dessous.
 - **Animation** : personnages complets et colores des le premier plan (pas de figure blanche),
   poses credibles (chute = pose au sol dediee), figurants dessines proprement (jamais de
   bonshommes-batons), transitions qui atterrissent sur la premiere image du plan suivant.
+- **Jamais de diaporama** : le mp4 est le rendu image par image de `window.render(t)` par `video.mjs`
+  (24/30 i/s). Interdit : images cles fixes, `-loop 1`, zoom/pan ffmpeg, sous-titres figes par plan.
+  Le validateur compare 5 images du mp4 au rendu HTML aux memes instants et rejette tout ecart.
+- **Sous-titres = rendu du demo** : police, taille, contour, position du demo (pas de bandeau encadre
+  si le demo n'en a pas) ; lavis du mot actif aligne sur le mot et qui avance mot par mot.
+- **Budget de rendu CI** : `python3 scripts/render_budget.py --film <film>` doit afficher
+  BUDGET RENDU : OK avant `video.mjs` ; rendre les planches fixes une fois (cache) ; style impasto :
+  `assets/kits/impasto/` (planches bakees). Lancer le rendu complet en arriere-plan des T+50 min.
 - **Miniature** : 1080x1920 (9:16), design dedie, texte dans la zone sure (bas 260 px reserve).
 - **Styles en rotation** : `urban-sketch`, `impasto`, `halftone-dossier`, `flat-space-explainer`,
   `crayon-book`, `paper-lantern`, `silkscreen-poster`, `vintage-collage`, `spy-titles`,
@@ -55,9 +63,14 @@ suit les regles ci-dessous.
   `speed`, `pause_before`, `pause_after`, `instruct`, `seed`.
 - `scripts/voice_check.py` : verification de la voix (Qwen3-ASR) et rapport de similarite.
 - `scripts/make_thumbnail.py` : miniature verticale 1080x1920 a partir d'une image du film + textes.
-- `scripts/validate_deliverable.py` : controle final (format, duree, son, meta, miniature, doublons).
+- `scripts/validate_deliverable.py` : controle final (format, duree, son, meta, miniature, doublons,
+  conformite du mp4 au film HTML via `scripts/video_qc.py`).
+- `scripts/render_budget.py` : estime le temps de rendu en mode CI (SwiftShader, 2 workers).
+- `assets/kits/impasto/` : moteur impasto du demo + planches en cache (`bake`/`drawBaked`) pour la CI.
 - `$LEMO_LIB/core/` : rendu headless (still/video/events/readcheck), mix/mux, sampler, sfx, srt.
   Toujours masteriser avec `LEMO_COLOR=bt709 sh core/render/mux.sh ...` (sortie yuv420p/bt709 exigee).
+  La CI n'a pas de GPU (`LEMO_ANGLE=swiftshader`) : mesurer avec `scripts/render_budget.py` avant un
+  rendu complet.
 
 ## Style de travail
 
