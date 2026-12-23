@@ -253,6 +253,8 @@ plan des voix (quelle voix, quel `delivery`, quelle vitesse, quels blancs par li
   node core/render/readcheck.mjs "{{RUN_DIR_ABS}}/deliverable/film" --size 1080x1920
   node core/render/video.mjs "{{RUN_DIR_ABS}}/deliverable/film" --fps {{FPS}} --workers {{WORKERS}} --size 1080x1920 --out "{{RUN_DIR_ABS}}/deliverable/film/out/video.mp4"
   ```
+  Sur la CI (2 vCPU), passer `--workers 2` a `video.mjs` (le budget de `render_budget.py` est calcule pour 2 workers) :
+  4 navigateurs sur 2 cœurs se disputent le CPU et ralentissent le rendu.
 - **Budget de rendu CI (obligatoire AVANT de lancer video.mjs)** : la CI = 2 vCPU, pas de GPU
   (`LEMO_ANGLE=swiftshader`). Mesures reelles en CI a 1080x1920 : moteur impasto du demo ss=2 = ~19 s/image
   (impossible : 1300 images = plusieurs heures) ; ss=1 = 6–8 s/image (trop lent aussi) ; kit impasto a planches
