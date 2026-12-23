@@ -1,5 +1,5 @@
 {
-  "cursor": 2,
+  "cursor": 3,
   "history": [
     {
       "run_id": "20261222-165319-460b",
@@ -21,7 +21,14 @@
       "mode": "ci",
       "result": "dry-run",
       "at": "2026-12-22T23:29:36Z"
+    },
+    {
+      "run_id": "20261223-115212-ea1d",
+      "style": "halftone-dossier",
+      "mode": "ci",
+      "result": "dry-run",
+      "at": "2026-12-23T13:09:16Z"
     }
   ],
-  "updated_at": "2026-12-22T23:29:36Z"
+  "updated_at": "2026-12-23T13:09:16Z"
 }
