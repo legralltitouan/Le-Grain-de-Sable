@@ -37,10 +37,9 @@
     "speed": 1.04,
     "rate": 4.8,
     "gap_s": 0.28,
-    "instruct": "Speak fluent standard French with a natural French accent, clear articulation, expressive film narration. Never speak English.",
+    "instruct": "Speak fluent standard French from France (fr-FR) with a natural French accent, clear articulation, brisk and steady film narration, one continuous sentence with no long pauses. Never speak English, never use a foreign accent.",
     "cast": {
       "narrateur": "ryan",
-      "temoin_homme": "aiden",
       "femme": "vivian"
     },
     "asr_model": "qwen3-asr-0.6b"

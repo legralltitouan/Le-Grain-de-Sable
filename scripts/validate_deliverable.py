@@ -257,6 +257,42 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
             except Exception as exc:  # noqa: BLE001
                 err(f"voice/asr_report.json illisible : {exc}")
 
+    # --- 2c-ter. trous de parole dans les lignes (voix sacadee, voir 4.2) ----------------
+    # qwen_tts.py mesure les silences internes de chaque ligne : un trou >= 0.42 s coupe la phrase
+    # en deux et donne une voix hachee (« mot par mot »). Rapport obligatoire.
+    pause_rep_path = film / "voice" / "pause_report.json"
+    if film.is_dir():
+        if not pause_rep_path.is_file():
+            err("controle des trous de parole manquant : film/voice/pause_report.json (ecrit par qwen_tts.py, voir 4.2)")
+        else:
+            try:
+                pr = json.loads(pause_rep_path.read_text(encoding="utf-8"))
+                plines = pr.get("lines") if isinstance(pr, dict) else None
+                if not isinstance(plines, list) or not plines:
+                    err("voice/pause_report.json : liste 'lines' manquante ou vide")
+                else:
+                    thr = float(pr.get("threshold_s") or 0.42)
+                    choppy = [r for r in plines
+                              if r.get("choppy") or float(r.get("max_pause_s") or 0.0) >= thr]
+                    info["voice_pauses"] = {"threshold_s": thr, "lines": len(plines),
+                                            "choppy_lines": [str(r.get("id")) for r in choppy]}
+                    if choppy:
+                        detail = ", ".join(f"{r.get('id')} ({r.get('max_pause_s')} s)" for r in choppy[:6])
+                        err(f"voix sacadee : trou de parole interne >= {thr} s sur {len(choppy)} ligne(s) : {detail} — "
+                            "coupe chaque ligne en deux phrases courtes (une phrase = une ligne, sans virgule), "
+                            "regenere avec --force puis relance voice_check.py")
+                    lines_json = film / "voice" / "lines.json"
+                    if lines_json.is_file():
+                        try:
+                            n_exp = len(json.loads(lines_json.read_text(encoding="utf-8")))
+                        except Exception:  # noqa: BLE001
+                            n_exp = 0
+                        if n_exp and len(plines) < n_exp:
+                            err(f"voice/pause_report.json : {len(plines)} ligne(s) sur {n_exp} — relance qwen_tts.py "
+                                "pour mettre le rapport a jour")
+            except Exception as exc:  # noqa: BLE001
+                err(f"voice/pause_report.json illisible : {exc}")
+
     # --- 2d. equilibre du mix (rapport ecrit par mix.py) ----------------------------
     mix_rep_path = film / "out" / "mix_report.json"
     if not mix_rep_path.is_file():
@@ -326,8 +362,13 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
         dir1, dir2 = out / "keys" / "passe1", out / "keys" / "passe2"
         keys1 = sorted(dir1.glob("*.jpg")) if dir1.is_dir() else []
         keys2 = sorted(dir2.glob("*.jpg")) if dir2.is_dir() else []
+        dir3 = out / "keys" / "passe3"
+        keys3 = sorted(dir3.glob("*.jpg")) if dir3.is_dir() else []
+        rev_dir = out / "revue_video"
+        sheets = sorted(rev_dir.glob("*.jpg")) if rev_dir.is_dir() else []
         review = out / "REVIEW.md"
-        info["visual_review"] = {"look": len(look_jpgs), "passe1": len(keys1), "passe2": len(keys2), "review": review.is_file()}
+        info["visual_review"] = {"look": len(look_jpgs), "passe1": len(keys1), "passe2": len(keys2),
+                                 "passe3": len(keys3), "revue_video": len(sheets), "review": review.is_file()}
         if len(look_jpgs) < 2:
             err(f"preuve du look : {len(look_jpgs)} image(s) dans deliverable/film/out/look/ (minimum 2, voir 4.3a)")
         if not review.is_file():
@@ -336,11 +377,17 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
             rev = review.read_text(encoding="utf-8", errors="replace")
             has_p1 = re.search(r"(?im)^#+.*\bpasse\s*1\b", rev) is not None
             has_p2 = re.search(r"(?im)^#+.*\bpasse\s*2\b", rev) is not None
+            m3 = re.search(r"(?im)^#+.*\bpasse\s*3\b", rev)
             if not (has_p1 and has_p2):
                 err("REVIEW.md doit contenir deux passes distinctes ('# Passe 1' et '# Passe 2') "
                     "avec les defauts vus et les corrections faites")
+            if not m3:
+                err("REVIEW.md doit contenir la revue de la video rendue ('# Revue visuelle — passe 3 (revue video)', "
+                    "images extraites du mp4 regardees : mouvement, transitions, cadrage — voir 4.3b)")
             if re.search(r"(?im)^\W*VERDICT\s*:\s*OK\b", rev) is None:
-                err("REVIEW.md doit finir par 'VERDICT: OK' apres la passe 2 (aucun defaut restant)")
+                err("REVIEW.md doit finir par 'VERDICT: OK' apres la derniere passe (aucun defaut restant)")
+            elif m3 and rev.rfind("VERDICT") < m3.start():
+                err("REVIEW.md : 'VERDICT: OK' doit venir apres la passe 3 (revue de la video)")
 
             def _pass_rows(text: str, n: int) -> int:
                 m = re.search(r"(?ims)^#+.*\bpasse\s*" + str(n) + r"\b(.*?)(?=^#+ |\Z)", text)
@@ -349,12 +396,17 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                 return len(re.findall(r"(?im)^\s*\|[^|\n]*\|\s*oui\s*\|", m.group(1)))  # 'oui' ou 'OUI'
 
             n1, n2 = _pass_rows(rev, 1), _pass_rows(rev, 2)
+            n3 = _pass_rows(rev, 3)
             info["visual_review"]["rows_passe1"] = n1
             info["visual_review"]["rows_passe2"] = n2
+            info["visual_review"]["rows_passe3"] = n3
             if n1 < 12:
                 err(f"REVIEW.md : {n1} ligne(s) 'oui' en passe 1 (minimum 12 : une image cles par plan, regardee)")
             if n2 < 4:
                 err(f"REVIEW.md : {n2} ligne(s) 'oui' en passe 2 (minimum 4 images re-regardees apres correction)")
+            if m3 and n3 < 12:
+                err(f"REVIEW.md : {n3} ligne(s) 'oui' en passe 3 (minimum 12 : une ligne par plan de la video, "
+                    "images extraites du mp4 regardees — voir 4.3b)")
             # Test du spectateur : l'inconnu comprend-il l'image (texte, schema, instrument, pertinence) ?
             ms = re.search(r"(?ims)^#+.*test du spectateur(.*?)(?=^#+ |\Z)", rev)
             if not ms:
@@ -374,6 +426,12 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
         if len(keys2) < 4:
             err(f"revue visuelle : {len(keys2)} image(s) cle(s) en passe 2 (minimum 4) dans deliverable/film/out/keys/passe2/ "
                 "(images re-rendues apres correction)")
+        if len(keys3) < 6:
+            err(f"revue video : {len(keys3)} image(s) extraite(s) de la video dans deliverable/film/out/keys/passe3/ "
+                "(minimum 6, voir 4.3b)")
+        if len(sheets) < 3:
+            err(f"revue video : {len(sheets)} planche(s) contact dans deliverable/film/out/revue_video/ "
+                "(minimum 3, generees par scripts/review_sheets.py, voir 4.3b)")
         journal = run_dir / "JOURNAL.md"
         if not journal.is_file():
             err("journal manquant : work/<run>/JOURNAL.md (une ligne par etape du run, voir 0 du brief)")

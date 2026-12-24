@@ -22,8 +22,13 @@ suit les regles ci-dessous.
    (`index.html`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `build.sh`, sous-titres).
    Puis `python3 scripts/validate_deliverable.py --run-dir work/<run_id>` doit afficher PASS.
    **Boucle de revue visuelle (comme en local)** : `film/out/REVIEW.md` (2 passes : `# Revue visuelle — passe 1`,
-   `# Revue visuelle — passe 2`, `VERDICT: OK`), images cles REGARDEES dans `film/out/keys/passe1/` (>= 8 jpg)
-   et `film/out/keys/passe2/` (>= 3 jpg re-rendues apres correction), + journal `work/<run_id>/JOURNAL.md`.
+   `# Revue visuelle — passe 2`, puis `# Revue visuelle — passe 3 (revue video)` + `## Test du spectateur` + `VERDICT: OK`),
+   images cles REGARDEES dans `film/out/keys/passe1/` (>= 8 jpg), `film/out/keys/passe2/` (>= 3 jpg re-rendues),
+   images de la video dans `film/out/keys/passe3/` (>= 6 jpg) et planches horodatees dans `film/out/revue_video/`
+   (>= 3 jpg, generees par `scripts/review_sheets.py`), + journal `work/<run_id>/JOURNAL.md`.
+   La passe 3 regarde le film RENDU (planches contact + arrets sur image) : mouvement, transitions, plans vides,
+   cadrage, objets qui sortent du cadre ; chaque defaut est corrige, re-rendu et re-regarde (passe 4, 5...) jusqu'a
+   une passe sans defaut. Ne jamais ecrire « corrige » sans avoir re-regarde l'image re-rendue.
 6. **Fin de mission** : ecris `work/<run_id>/DONE` (derniere action, via un outil de shell).
    En cas de blocage impossible a resoudre : `work/<run_id>/FAILED` avec la raison.
    Pendant le run, note chaque etape dans `work/<run_id>/JOURNAL.md` (heure UTC, etape, resultat) :
@@ -45,10 +50,13 @@ suit les regles ci-dessous.
   invente pas), mot actif par couleur ou fin trait (jamais de boite translucide), >= 44 px, position
   adaptee au plan, jamais sur un objet cle ni un visage, dans la zone sure (x 80–1000, y 1050–1620),
   chaque replique visible >= 1,8 s.
-- **Voix** : Qwen3-TTS (`ryan` narrateur, `aiden` homme, `vivian` femme), francais fluide et vif :
-  debit cale automatiquement sur ~4,8 syllabes/s (`--rate`, jamais ralenti), lignes de 1,5 a 4,5 s.
-  Chaque ligne porte un `delivery` (narration, murmure, cri, urgence, peur, suspense, grave, doux,
-  triste, colere, moqueur), un `speed` optionnel (1.0–1.25) et des `pause_before` / `pause_after`.
+- **Voix** : Qwen3-TTS (`ryan` narrateur ; `vivian` femme, 1 a 2 repliques courtes max ;
+  pas d'autre voix, `aiden` donne un accent et des pauses), francais fluide et vif : **une seule phrase
+  courte par ligne** (pas de point ni de virgule a l'interieur), debit cale automatiquement sur ~4,8 syllabes/s
+  (`--rate`, jamais ralenti), lignes de 1,5 a 4,5 s. Chaque ligne porte un `delivery` (narration, murmure,
+  cri, urgence, peur, suspense, grave, doux, triste, colere, moqueur), un `speed` optionnel (1.0–1.25) et
+  des `pause_before` / `pause_after`. `qwen_tts.py` genere 2 prises, garde la mieux notee par ASR et sans
+  trou de parole >= 0,42 s (`film/voice/pause_report.json` ; toute ligne `choppy` est coupee en deux).
 - **Son** : voix > musique > foley (musique >= 12 dB sous la voix pendant les lignes, <= voix - 9 dB
   dans les pauses, foley >= 5 dB sous la musique), jamais de coupure totale, fin 1,5–2,5 s apres la
   derniere ligne. `mix.py` ecrit `out/mix_report.json` (verifie par le validateur).
@@ -61,9 +69,10 @@ suit les regles ci-dessous.
 - **Sous-titres = rendu du demo** : police, taille, contour, position du demo (pas de bandeau encadre
   si le demo n'en a pas) ; mot actif par couleur ou fin trait, qui avance mot par mot ; jamais de
   boite/tache translucide derriere le mot.
-- **Revue visuelle exigeante** : 12–16 images cles (une par plan) + 2 passes + section
-  « Test du spectateur » dans `out/REVIEW.md` ; releve de l'instrument/HUD ; 12 jpg en passe 1,
-  4 en passe 2, 2 dans `out/look/` (bloquant dans le validateur).
+- **Revue visuelle exigeante** : 12–16 images cles (une par plan) + 2 passes + revue de la video rendue
+  (passe 3+) + section « Test du spectateur » dans `out/REVIEW.md` ; releve de l'instrument/HUD ; 12 jpg en
+  passe 1, 4 en passe 2, 6 en passe 3 (extraites du mp4), 3 planches `out/revue_video/`, 2 dans `out/look/`
+  (bloquant dans le validateur).
 - **Budget de rendu CI** : `python3 scripts/render_budget.py --film <film>` (mesure 1 image seule + un
   sondage parallele, recommande `--workers 1` si les workers n'accelerent pas, ex. styles WebGL sous
   SwiftShader) doit afficher BUDGET RENDU : OK (<= 45 min) avant `video.mjs` ; rendre les planches fixes
@@ -78,9 +87,14 @@ suit les regles ci-dessous.
 ## Outils fournis
 
 - `scripts/qwen_tts.py` : voix hors-ligne Qwen3-TTS via speech.cpp (`qwen3-tts-1.7b` ; voix
-  `aiden`, `ryan`, `vivian`, ...). Une WAV par ligne (silence coupe, vitesse appliquee) + `dur.json`
-  + piste concatenee `narration.wav` + `narration.json`. Surcharges par ligne : `voice`, `delivery`,
-  `speed`, `pause_before`, `pause_after`, `instruct`, `seed`.
+  `ryan`, `vivian`, `aiden`, ...). Une WAV par ligne (silence coupe, vitesse appliquee) + `dur.json`
+  + piste concatenee `narration.wav` + `narration.json` + `pause_report.json` (trous de parole internes).
+  Chaque ligne est generee en 2 prises (`--takes 2`) : le script garde la prise la mieux notee par
+  Qwen3-ASR (>= 0.93) et sans trou de parole >= 0,42 s (`--max-pause`). Surcharges par ligne : `voice`,
+  `delivery`, `speed`, `pause_before`, `pause_after`, `instruct`, `seed`.
+- `scripts/review_sheets.py` : revue de la video rendue — images toutes les 0,5 s en planches contact
+  horodatees (`--video`, `--out`, `--every`, `--stills`, `--stills-dir`), alertes images quasi vides et
+  plans fixes (`report.json`). Base de la passe 3 du `REVIEW.md`.
 - `scripts/voice_check.py` : verification de la voix (Qwen3-ASR) et rapport de similarite.
 - `scripts/make_thumbnail.py` : miniature verticale 1080x1920 a partir d'une image du film + textes.
 - `scripts/validate_deliverable.py` : controle final (format, duree, son, meta, miniature, doublons,

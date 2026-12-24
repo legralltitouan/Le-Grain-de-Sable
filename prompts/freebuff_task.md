@@ -68,9 +68,15 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
 - **Boucle de revue visuelle obligatoire (exactement comme en local, 4.3a et 4.3b)** : tu rends des
   images avec le vrai code de dessin, tu les OUVRES et les REGARDES (outil de lecture d'images), tu
   ecris ce que tu vois dans `deliverable/film/out/REVIEW.md`, tu corriges, tu re-rends et tu relis
-  (passe 2) AVANT le rendu complet. Un still avec un defaut = pas de DONE. Le validateur exige
-  `out/REVIEW.md` (2 passes + `## Test du spectateur` + `VERDICT: OK`), `out/keys/passe1/` (>= 12 jpg),
-  `out/keys/passe2/` (>= 4 jpg) et `out/look/` (>= 2 jpg).
+  (passe 2) AVANT le rendu complet. Puis tu rends la video, tu en extrais des images horodatees avec
+  `scripts/review_sheets.py`, tu REGARDES ces planches et des arrets sur image, et tu fais la revue de
+  la video rendue (passe 3 : mouvement, transitions, plans vides, cadrage, objets qui sortent du cadre,
+  personnages qui passent sous le sous-titre) : chaque defaut vu est corrige, re-rendu, re-extrait et
+  re-regarde (passe 4, 5...) jusqu'a une passe sans defaut. Un still ou une video avec un defaut = pas de DONE.
+  (Cette revue de la video est decrite en detail au 4.3b.)
+  Le validateur exige `out/REVIEW.md` (passes 1, 2 et 3 + `## Test du spectateur` + `VERDICT: OK`),
+  `out/keys/passe1/` (>= 12 jpg), `out/keys/passe2/` (>= 4 jpg), `out/keys/passe3/` (>= 6 jpg extraits
+  de la video), `out/revue_video/` (>= 3 planches) et `out/look/` (>= 2 jpg).
 - **Interdit : le diaporama (non negociable)** : le mp4 final doit etre le rendu **image par image** du film
   HTML par `core/render/video.mjs` (chaque image vient de `window.render(t)`, a 24 ou 30 i/s). Interdit d'assembler
   le film avec des images cles fixes, `-loop 1`, des zooms/pans ffmpeg, un diaporama ou des sous-titres figes par
@@ -119,10 +125,12 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
 - **Vertical 1080x1920, {{FPS}} fps** (si `STYLE.md` impose 30 fps, garde 24 ou 30 : les deux sont acceptes).
 - **Duree finale entre {{DURATION_MIN}} et {{DURATION_MAX}} s** (vise {{DURATION_TARGET}} s).
 
-### 2.1 Narration et voix (Qwen3-TTS : ryan, aiden, vivian)
+### 2.1 Narration et voix (Qwen3-TTS : ryan, vivian)
 - **Narration francaise, fluide et naturelle** avec Qwen3-TTS (`{{VOICE_MODEL}}`, langue `fr`,
-  instruction de base qui impose un francais standard sans accent anglais). **8 a 12 lignes**,
-  **90 a 110 mots au total** : phrases courtes, vives, une idee par ligne. Vise **40–48 s de parole**
+  instruction de base qui impose un francais standard sans accent etranger). **8 a 16 lignes**,
+  **90 a 110 mots au total** : phrases courtes, vives, **une seule phrase par ligne** (un seul point
+  a la fin, pas de point au milieu) ; **evite les virgules** : une virgule ou un point amene souvent une
+  pause de 0,4–0,7 s au milieu de la ligne (voix sacadee) — coupe plutot en deux lignes plus courtes. Vise **40–48 s de parole**
   (calibre sur `narration.json` / `dur.json` : la duree varie ; resserre les lignes ou ajuste `speed`).
   La derniere ligne se termine **1,5 a 2,5 s avant la fin du film** (3 s maximum) : pas de longue
   plage muette a la fin.
@@ -131,11 +139,11 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
   etirees (jamais de ralentissement). Resultat attendu : **entre 4,4 et 5,4 syllabes/s par ligne**,
   aucune ligne de plus de **5 s**. Une ligne qui depasse 4,5–5 s a l'ecrit est trop longue : coupe-la
   en deux lignes plus courtes. Garde `speed` entre **1.0 et 1.25** (jamais en dessous de 1.0).
-- **Trois voix pertinentes** (change de voix seulement quand le recit le justifie, 2 a 4 lignes max,
-  sinon on perd le fil) :
-  - `{{SPEAKER}}` (`ryan` par defaut : homme, voix dynamique au rythme soutenu) = narrateur ;
-  - `aiden` (homme clair et solaire) = replique d'un personnage masculin, temoin, confession, alerte ;
-  - `vivian` (femme jeune, lumineuse et mordante) = replique d'un personnage feminin, victime, lettre.
+- **Voix** (change de voix seulement quand le recit le justifie, 2 lignes max, sinon on perd le fil) :
+  - `{{SPEAKER}}` (`ryan` par defaut : homme, voix dynamique au rythme soutenu) = narrateur, pour
+    presque tout le film ;
+  - `vivian` (femme) = replique d'un personnage feminin uniquement, 1 a 2 lignes courtes maximum ;
+  - pas d'autre voix : `aiden` (voix anglaise) donne un accent et des pauses longues, ne l'utilise pas.
 - **Jouer chaque ligne** : le narrateur ne lit pas un texte, il raconte. Chaque ligne recoit un
   `delivery` (ton) pertinent :
   `narration` (defaut), `normal`, `murmure` (secret, confidence), `cri` (panique, ordre),
@@ -256,12 +264,16 @@ Style Lemo-Opuscar : **`{{STYLE}}`**
 Utilise `$LIB={{LIB}}`. Python pipeline : `{{PY}}`. Les outils Lemo tournent depuis `$LIB` avec le chemin absolu du film.
 
 **Plan de temps (budget agent : 5 h ; le job GitHub Actions peut durer 6 h)** :
-T+0–15 min traitement + look (3 images de style et planche de modele regardees) ; T+15–40 min voix Qwen + ASR + partition/musique ;
-T+40–85 min animation + `out/keys/passe1` (12 a 16 images regardees, une par plan) + corrections + `out/keys/passe2` (relue) ;
-T+85–115 min rendu complet lance en arriere-plan (`render_budget.py` OK ; compter jusqu'a 45 min de rendu) ; T+115–145 min mix, mux, miniature, meta, srt ;
-T+145–175 min validation + relecture + `DONE`. Tu as jusqu'a 5 h : utilise le temps pour la qualite (regarder plus
-d'images, corriger tous les defauts, refaire une passe), pas pour ajouter des plans. Si tu prends du retard, coupe dans
-les fioritures, jamais dans la revue visuelle ni dans le rendu image par image. Mets `{{RUN_DIR}}/JOURNAL.md` a jour a chaque etape.
+T+0–15 min traitement + look (3 images de style et planche de modele regardees) ; T+15–35 min voix Qwen + ASR + pause_report + partition/musique ;
+T+35–80 min animation + `out/keys/passe1` (12 a 16 images regardees, une par plan) + corrections + `out/keys/passe2` (relue) ;
+T+80–95 min premier rendu complet (brouillon, detache) + `scripts/review_sheets.py` + regarder les planches (passe 3) ;
+T+95–165 min revue de la video : corriger les defauts de mouvement, de cadrage et de transition vus sur les images du mp4,
+re-rendre, re-extraire, relire (passe 4, 5...) ; T+165–210 min mix, mux, miniature, meta, srt ;
+T+210–270 min validation + derniere relecture complete + `DONE`. Tu as jusqu'a 5 h : **ne termine pas tant que la derniere
+revue de la video trouve encore un defaut** (ou qu'il reste moins de 45 min avant la limite). Un rendu canvas 2D prend 2 a 5 min :
+re-rendre 3 ou 4 fois pour corriger est rentable et attendu. Si tu prends du retard, coupe dans les fioritures, jamais dans la
+revue visuelle ni dans le rendu image par image. Mets `{{RUN_DIR}}/JOURNAL.md` a jour a chaque etape. Si la session Freebuff est
+coupee (limite de session), le pilote relance la conversation avec `--continue` : relis `JOURNAL.md` et continue, ne recommence pas.
 
 ### 4.1 Traitement (avant tout code)
 Ecris `{{RUN_DIR}}/deliverable/film/TREATMENT.md` : 3 structures candidates puis ton choix,
@@ -280,7 +292,7 @@ visuelle liee a la phrase est un plan a revoir avant de coder.
    `{"id":"l01","text":"...","say":"...","voice":"ryan","delivery":"narration","speed":1.0,"pause_after":0.25}`.
    - `text` = sous-titre affiche (chiffres en chiffres). `say` = texte prononce (nombres ecrits en toutes lettres, noms propres simplifies pour une prononciation francaise propre).
    - `voice` : `{{SPEAKER}}` (narrateur), `aiden` (homme), `vivian` (femme). `delivery` : ton (tableau 2.1). `speed` : optionnel, entre 1.0 et 1.25 (jamais < 1.0). `pause_before` / `pause_after` : optionnels, en secondes. `instruct` : optionnel, precision de jeu en anglais. `seed` : optionnel, pour rejouer une prise identique.
-   - Une ligne = une phrase courte (1,5–4,5 s, jamais plus de 5 s). Ordonne les lignes dans l'ordre de narration.
+   - Une ligne = **une seule phrase courte** (1,5–4,5 s, jamais plus de 5 s), sans point ni virgule a l'interieur. Deux phrases dans la meme ligne = deux lignes separees (sinon le modele marque une pause de 0,5–0,7 s et la voix devient sacadee). Ordonne les lignes dans l'ordre de narration.
    - Le script cale chaque ligne sur **{{VOICE_RATE}} syllabes/s** (`--rate {{VOICE_RATE}}`) : il accelere seulement si le modele a etire la ligne. Verifie a la fin du log `[done] ... debit median` : il doit etre entre **4,4 et 5,4 syl/s**, sans ligne sous 3,8. Sinon, raccourcis les lignes trop longues et regenere avec `--force`.
    - Plan de voix : note dans `TREATMENT.md`, pour chaque ligne, la voix, le ton, la vitesse et les blancs choisis (et pourquoi).
 2. Genere la voix :
@@ -289,8 +301,11 @@ visuelle liee a la phrase est un plan a revoir avant de coder.
    ```
    Toutes les options : `--lines FILE --out DIR --concat out.wav --model {{VOICE_MODEL}} --voice {{SPEAKER}} --language fr --instruct "..." --speed 1.0 --rate {{VOICE_RATE}} --gap {{GAP_S}} --threads {{WORKERS}} [--force]`.
    Sortie : `<id>.wav` par ligne (silence coupe, vitesse appliquee), `dur.json` (duree de chaque ligne),
-   `narration.wav` (piste concatenee avec les blancs) et `narration.json` (debut/fin de chaque ligne
-   sur la piste concatenee : utilise-le pour caler la timeline et les sous-titres).
+   `narration.wav` (piste concatenee avec les blancs), `narration.json` (debut/fin de chaque ligne
+   sur la piste concatenee : utilise-le pour caler la timeline et les sous-titres) et `pause_report.json`
+   (trous de parole internes de chaque ligne, liste `choppy_lines`).
+   Chaque ligne est generee en **2 prises** (`--takes 2`, defaut) : le script garde la prise la mieux notee
+   par Qwen3-ASR (similarite >= 0,93) et sans trou de parole >= 0,42 s (`--max-pause`).
    Les presets `delivery` ajoutent leur direction de jeu a l'instruction de base ; `instruct` par ligne ajoute une precision.
 3. **Verifie la voix (obligatoire, bloquant, meme si le temps manque)** :
    ```sh
@@ -302,6 +317,10 @@ visuelle liee a la phrase est un plan a revoir avant de coder.
    `delivery`, raccourcis la phrase si besoin, puis relance qwen_tts avec `--force` et relance `voice_check.py`
    jusqu'a PASS. Le validateur **refuse** l'absence de `voice/asr_report.json`, un rapport `ok: false` ou une
    ligne KO : sans rapport ASR propre, pas de DONE. Ne saute jamais ce controle.
+   **Trous de parole (voix sacadee « mot par mot »)** : a la fin de qwen_tts.py, lis la ligne `[voix] trous de parole`
+   et `voice/pause_report.json`. Toute ligne `choppy` (trou >= 0,42 s entre deux mots) est coupee en deux lignes
+   plus courtes (une phrase = une ligne, sans virgule), puis regeneree avec `--force` (et `voice_check.py` relance).
+   Le validateur **refuse** `pause_report.json` absent ou une ligne `choppy`.
    Le script plafonne l'acceleration a x1.5 (`--max-speed 1.5`) : une ligne qui a besoin de plus est trop longue,
    reecris-la plus courte (une acceleration forte deforme la voix et donne un accent bizarre).
 4. **Construis la timeline a partir des durees reelles** (`dur.json` + `narration.json`) : la voix dicte le rythme des plans. Les blancs de `pause_before` / `pause_after` sont des respirations : l'image continue de bouger. Aucun temps mort : les plans se coupent sur les accents de la voix, pas apres.
@@ -337,7 +356,9 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
 4. **Passe 2** : re-rends au moins les images corrigees + 4 autres (dont les 2 pires) dans `out/keys/passe2/`,
    rouvre-les et ajoute `# Revue visuelle — passe 2` a `REVIEW.md` (memes colonnes ; chaque defaut de la passe 1
    doit etre `OK` ou re-corrige), puis ajoute la section `## Test du spectateur` (tableau ci-dessous) et une
-   derniere ligne `VERDICT: OK`. 4 passes maximum ; au-dela, simplifie le plan fautif.
+   derniere ligne `VERDICT: OK`. Ensuite, la revue de la video rendue (passe 3 et plus, voir le bullet « Revue de la video
+   rendue » ci-dessous et le plan de temps) : autant de passes que necessaire tant qu'il reste du temps ; si un plan
+   resiste a 4 corrections, simplifie-le.
 5. Le rendu complet (`video.mjs`) ne demarre qu'avec `render_budget.py` OK et la passe 2 relue (ou en arriere-plan
    des que 8 images sont bonnes et le budget OK, cf. ci-dessous). Controles visuels obligatoires dans la revue :
    sous-titres = rendu du demo, mot actif verifie sur 3 stills a 0,4 s d'ecart (il avance, pas de boite translucide),
@@ -406,7 +427,9 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
     surfaces dans la boucle de rendu (fleches une fois au chargement).
   - Garder 1080x1920 et **24 ou 30 i/s** (jamais 8/10/12 i/s dupliques, jamais d'images fixes).
 - **Lancer le rendu complet tot, en arriere-plan et DETACHE** : des que le film passe `readcheck` et que 8 stills sont
-  bons (au plus tard a T+100 min), lancer `video.mjs` en session detachee (`setsid nohup ... > {{RUN_DIR}}/logs/video.log 2>&1 < /dev/null &`)
+  bons (au plus tard a T+100 min), lancer `video.mjs` en session detachee (`setsid nohup ... > {{RUN_DIR}}/logs/video.log 2>&1 < /dev/null &`).
+  Ce premier rendu est le **brouillon** de la revue video (4.3b) : garde le meme chemin `out/video.mp4` et relance exactement
+  la meme commande apres chaque correction ; le rendu final est le dernier lancement.
   et, pendant qu'il tourne, finir musique, miniature, meta, srt. Important : si la session Freebuff expire, le
   pilote relance tmux avec `--continue` et tue les processus attaches a tmux ; un rendu lance avec `setsid` continue
   (un rendu attache a ete tue a 60 images au test 6). Si un rendu detache tourne deja (logs/video.log avance), ne le relance pas. Verifier la vitesse sur les 2 premieres lignes de
@@ -447,6 +470,48 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
   < 28 px, schema sans legende, instrument incomprehensible, plan hors sujet), corrige-les tous, puis
   re-rends `out/keys/passe2/` (au moins les images corrigees + 4 autres), relis-les, ajoute
   `## Test du spectateur` et termine par `VERDICT: OK`. Un still avec un defaut = pas de DONE.
+- **Revue de la video rendue (passe 3 et plus, obligatoire, voir 4.3b)** : des que le film est rendu (brouillon),
+  extrais les images avec `scripts/review_sheets.py`, regarde les planches contact horodatees et des arrets en pleine
+  resolution, liste les defauts de mouvement/transition/cadrage dans `REVIEW.md` (`# Revue visuelle — passe 3 (revue video)`,
+  une ligne par plan marquee `oui`), corrige, re-rends, re-extrais et relis (passe 4, 5...) jusqu'a une passe sans defaut.
+  Le validateur exige `out/revue_video/` (>= 3 planches), `out/keys/passe3/` (>= 6 images) et >= 12 lignes `oui` en passe 3.
+  **Methode detaillee** :
+  1. Apres la passe 2 (ou des que 8 stills sont bons et le budget OK), lance le rendu brouillon en detache (voir ci-dessus).
+  2. Quand `logs/video.log` affiche `done`, lance :
+     ```sh
+     {{PY}} scripts/review_sheets.py --video {{RUN_DIR_ABS}}/deliverable/film/out/video.mp4 --out {{RUN_DIR_ABS}}/deliverable/film/out/revue_video --every 0.5
+     ```
+     Il ecrit des planches `sheet_NN.jpg` (4x4, chaque image horodatee `t=12.5s`), un `report.json` et signale les images
+     quasi vides et les plans fixes. Ouvre **chaque planche** avec l'outil de lecture d'images (elles montrent tout le film
+     toutes les 0,5 s : mouvement, transitions, apparitions).
+  3. Extrais et ouvre en pleine resolution au moins 8 images : debut et fin de chaque transition, chaque action rapide,
+     chaque plan large, le dernier plan :
+     ```sh
+     {{PY}} scripts/review_sheets.py --video {{RUN_DIR_ABS}}/deliverable/film/out/video.mp4 --out {{RUN_DIR_ABS}}/deliverable/film/out/revue_video --every 0.5 --stills "t1,t2,t3,t4,t5,t6,t7,t8" --stills-dir {{RUN_DIR_ABS}}/deliverable/film/out/keys/passe3
+     ```
+     (remplace `t1,t2,...` par les instants choisis ; les images vont dans `out/keys/passe3/t_<t>.jpg`).
+  4. Cherche sur ces images : **objet qui traverse ou sort du cadre** ou qui flotte sans toucher le sol, **fleche ou etiquette
+     qui ne pointe pas l'objet**, **personnage en contour seul** ou non lave, **personnage ou objet cle sous le sous-titre ou
+     coupe par un bord**, **plan vide** (> 25–30 % de l'ecran sans rien d'utile, ecran presque uni, flash sombre entre deux plans),
+     **decor plat sans matiere** (gros bloc uni), **transition qui laisse une bande du plan precedent** ou saute de cadrage,
+     **saut d'animation** (forme qui change brutalement d'un 1/24 s a l'autre), **plan fixe** (> 2,5 s sans mouvement).
+  5. Ecris dans `REVIEW.md` :
+     ```
+     # Revue visuelle — passe 3 (revue video)
+     | plan | regardee | images (t) | mouvement vu | defaut vu | correction |
+     |---|---|---|---|---|---|
+     | S01 | oui | 0.5, 1.5, 2.5 | faisceaux qui tournent, 3 silhouettes | aucun | — |
+     ```
+     Une ligne par plan (>= 12 lignes dont la 2e colonne est exactement `oui`), plus une ligne pour chaque transition et pour le dernier plan.
+  6. Tout defaut = correction dans le code, puis **re-rendu** (`video.mjs`, meme commande), **re-extraction** (`review_sheets.py`
+     dans le meme dossier) et **passe 4** relue : ajoute `# Revue visuelle — passe 4 (revue video)` avec les images re-regardees
+     et le verdict de chaque defaut (`OK` ou re-corrige). Recommence (passe 5, 6...) jusqu'a une passe qui ne trouve **aucun**
+     defaut, ou jusqu'a 45 min avant la limite de temps. `VERDICT: OK` vient apres la derniere passe.
+  7. Deux regles d'honnetete : (a) n'ecris jamais « corrige » sans avoir re-rendu et re-regarde l'image (compare l'avant et
+     l'apres : les fichiers doivent differer et le defaut doit avoir disparu de l'image) ; (b) ne conclus pas « aucun defaut »
+     sans avoir ouvert les planches de tout le film, pas seulement quelques images.
+  8. Si le film est corrige apres la passe 3, le mix, le mux et la miniature sont refaits avec le dernier rendu (memes
+     commandes), puis `validate_deliverable.py` est relance.
 - **`window.EV` doit contenir les lignes de voix** : pour chaque ligne, un evenement
   `{"t": <debut>, "type": "line", "id": "l01", "start": <debut>, "end": <fin>}` (memes temps que
   les sous-titres, en secondes film), plus les evenements de foley / actions. `events.json` (ecrit
@@ -500,7 +565,7 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
 | `thumbnail.jpg` | miniature **verticale 9:16 — 1080x1920** JPEG < 2 Mo, design dedie (voir 4.6) |
 | `thumbnail.json` | la specification passee a `make_thumbnail.py` |
 | `meta.json` | metadonnees YouTube (voir 4.7) |
-| `film/` | projet source complet : `index.html`, `build.sh`, `events.json`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `subtitles_fr.srt`, `final.mp4`, `poster.jpg`, `out/` (video, mix, `mix_report.json`), `voice/` (lines.json, dur.json, wavs, narration.wav, narration.json) |
+| `film/` | projet source complet : `index.html`, `build.sh`, `events.json`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `subtitles_fr.srt`, `final.mp4`, `poster.jpg`, `out/` (video, mix, `mix_report.json`, `REVIEW.md`, `keys/`, `revue_video/`, `look/`), `voice/` (lines.json, dur.json, wavs, narration.wav, narration.json, `asr_report.json`, `pause_report.json`) |
 
 ### 4.6 Miniature verticale 9:16 (design dedie, pas une capture brute)
 1. Extrais 2–3 images fortes du film **sans texte incruste ni sous-titre** si possible (`ffmpeg -ss <t> -i short.mp4 -frames:v 1 -q:v 2 frame.jpg`).
@@ -552,8 +617,11 @@ les sous-titres (lis 3 stills a des moments differents : design du demo, mot act
 boite translucide), l'instrument de coin (titre clair, valeur juste, court — ou absent), la pertinence
 (l'image montre ce que la voix dit) et `readcheck`. Range tes scripts intermediaires dans `{{RUN_DIR}}/` (pas dans `deliverable/`).
 Le validateur exige aussi la boucle de revue visuelle (`film/out/REVIEW.md` avec `# Revue visuelle — passe 1`,
-`# Revue visuelle — passe 2`, la section `## Test du spectateur` et `VERDICT: OK` ; `film/out/keys/passe1/` >= 12 jpg ;
-`film/out/keys/passe2/` >= 4 jpg ; `film/out/look/` >= 2 jpg) et le journal `{{RUN_DIR}}/JOURNAL.md` (>= 6 lignes).
+`# Revue visuelle — passe 2`, `# Revue visuelle — passe 3 (revue video)` (>= 12 lignes `oui`), la section
+`## Test du spectateur` et `VERDICT: OK` apres la derniere passe ; `film/out/keys/passe1/` >= 12 jpg ;
+`film/out/keys/passe2/` >= 4 jpg ; `film/out/keys/passe3/` >= 6 jpg extraits de la video ; `film/out/revue_video/` >= 3 planches ;
+`film/out/look/` >= 2 jpg ; `film/voice/asr_report.json` et `film/voice/pause_report.json` propres) et le journal
+`{{RUN_DIR}}/JOURNAL.md` (>= 6 lignes).
 Quand PASS et que tu as relu une derniere fois les livrables : `touch {{RUN_DIR}}/DONE`.
 
 ## 5. Configuration du canal
@@ -659,3 +727,31 @@ Exemples reels de runs precedents, tous refuses maintenant :
   la position du sous-titre (`subY`) quand l'objet cle occupe la zone basse.
 - **Voix jamais verifiee par ASR** (run 6) : l'agent a saute `voice_check.py`, des lignes gardaient un accent
   etranger. Le controle ASR est maintenant obligatoire et bloquant (voir 4.2.3).
+- **Voix sacadee « mot par mot »** (run 7) : plusieurs lignes contenaient deux ou trois phrases (points et virgules
+  a l'interieur) ; le modele marquait 0,45–0,7 s de silence entre les groupes de mots (l07 : trois trous de 0,50/0,69/0,54 s ;
+  l10 : 0,72 s ; l06 : 0,52 et 0,47 s). Une ligne = une seule phrase courte, sans virgule ; le script garde desormais la
+  prise sans trou >= 0,42 s et `pause_report.json` liste les lignes `choppy` a couper.
+- **Accent sur une voix secondaire** (run 7) : la replique en `aiden` (voix anglaise) etait la plus hachee. Reste sur
+  `{{SPEAKER}}` (ryan) ; `vivian` seulement pour 1 a 2 repliques feminines courtes, jamais `aiden`.
+- **Fleche/etiquette a cote de l'objet** (paper-lantern, run 7) : l'etiquette « ≈ 1 tonne » pointait la mer vide, pas la
+  pierre. Chaque fleche doit toucher l'objet qu'elle designe : verifie son point d'arrivee sur l'image, pas seulement sa presence.
+- **Personnages en contour seul** (run 7) : les trois gardiens du dernier plan etaient remplis de noir avec un simple liseré
+  dore (figures « fantomes »), et passaient sous le sous-titre. Un personnage = une silhouette pleine et coloree (lavis du
+  style), jamais un contour ; remonte le sol pour que les pieds restent au-dessus de la zone sous-titres.
+- **Gros blocs plats et plans vides** (run 7) : la falaise de l'escalier etait un rectangle bleu nuit de 40 % de l'ecran sans
+  matiere ; la cuisine etait vide a 60 % avec un feu reduit a une tache sombre ; la lentille posait sur un poteau rectangulaire
+  coupe net. Donne une matiere et un contour au decor (roche, planches, reflets), remplis le cadre (objet >= un tiers de la
+  hauteur), habille les objets (support, cadre, lumiere).
+- **Vague en arc blanc epais et flash vide** (run 7) : la vague signature etait un seul arc blanc de 60 px avec des points
+  epars, lu comme un dessin d'enfant, et sa forme sautait d'une image a l'autre ; entre deux plans, 2 a 3 images montraient un
+  ecran presque vide (simple ligne d'horizon). Fais une vague en couches (3 vagues, ecume en meches, embruns groupes, reflets),
+  garde une forme continue d'une image a l'autre, et ne laisse jamais un ecran quasi uni entre deux plans (le plan suivant
+  arrive pendant que le mouvement continue).
+- **Sous-titre sur les personnages / pieds coupes** (run 7) : les gardiens du dernier plan passaient derriere le sous-titre.
+  Verifie chaque plan : le sous-titre ne touche ni un personnage ni un objet cle.
+- **Passe 2 qui recopie la passe 1** (run 7) : l'image `k2_54.5` de la passe 2 etait identique a celle de la passe 1 alors que
+  la revue annoncait « gardiens remontes, taches supprimees ». Une correction non verifiee sur l'image re-rendue = defaut non
+  corrige. Compare l'image avant/apres (contenu visiblement different) avant d'ecrire « OK ».
+- **Aucune revue de la video** (run 7) : le film a ete livre sans jamais regarder d'images extraites du mp4, apres 1 h 04 de
+  travail sur 5 h de budget ; les bugs de mouvement, de transition et de cadrage (objets qui volent, plan vide, bande du plan
+  precedent, flèche a cote de l'objet) ne se voient que la. La passe 3 (`scripts/review_sheets.py`) est obligatoire (voir 4.3b).

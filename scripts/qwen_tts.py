@@ -29,12 +29,18 @@ lines.json : [{"id": "l01", "text": "...", "say": "texte prononce (optionnel)",
 Sortie : <out>/<id>.wav (mono 16-bit, silences de debut/fin coupes, vitesse appliquee), <out>/dur.json
 (duree de chaque ligne), et avec --concat la piste <concat> + <concat>.json (debut/fin de chaque
 ligne, blancs compris) pour caler la timeline et les sous-titres.
+
+- `--takes N` (defaut 2) : chaque ligne est generee en N prises au plus ; le script garde la prise
+  la mieux notee par Qwen3-ASR (similarite >= `--min-asr`, defaut 0.93) et sans trou de parole
+  >= `--max-pause` (defaut 0.42 s). Ecrit aussi <out>/pause_report.json (trous internes par ligne,
+  liste `choppy` : lignes a couper en deux).
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,6 +49,7 @@ import time
 import unicodedata
 import wave
 from array import array
+from difflib import SequenceMatcher
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -54,8 +61,9 @@ DEFAULT_VOICE = "ryan"
 DEFAULT_LANG = "fr"
 SAMPLE_RATE = 24000
 DEFAULT_BASE_INSTRUCT = (
-    "Speak fluent standard French with a natural French accent, clear articulation, "
-    "expressive film narration. Never speak English."
+    "Speak fluent standard French from France (fr-FR) with a natural French accent, clear "
+    "articulation, brisk and steady film narration, one continuous sentence with no long pauses. "
+    "Never speak English, never use a foreign accent."
 )
 
 QWEN_VOICES = ("aiden", "dylan", "eric", "ono_anna", "ryan", "serena", "sohee", "uncle_fu", "vivian")
@@ -66,14 +74,14 @@ QWEN_VOICES = ("aiden", "dylan", "eric", "ono_anna", "ryan", "serena", "sohee", 
 DELIVERIES: dict[str, tuple[str, float]] = {
     "narration": ("Natural, engaging storytelling delivery, steady, vivid and clear.", 1.0),
     "normal": ("Natural conversational delivery, clear and relaxed.", 1.0),
-    "murmure": ("Whispered softly, breathy, secretive and intimate.", 1.0),
+    "murmure": ("Whispered softly, breathy, secretive and intimate, steady and continuous.", 1.0),
     "cri": ("Shout this line loud and alarmed, at full voice, with raw urgency.", 1.05),
     "urgence": ("Urgent and pressing, driving the words forward with tense energy.", 1.06),
     "peur": ("Frightened and breathless, the voice trembling with fear.", 1.04),
-    "suspense": ("Low, hushed and tense, dark and mysterious, dramatic weight.", 1.0),
-    "grave": ("Deep, grave and solemn, weighty, like delivering a verdict.", 1.0),
-    "doux": ("Soft, warm and gentle, tender and intimate.", 1.0),
-    "triste": ("Sad and heavy-hearted, subdued and mournful.", 1.0),
+    "suspense": ("Tense, secretive and dramatic, clear and steady, no long pauses.", 1.0),
+    "grave": ("Grave and solemn, like delivering a verdict, steady pace and weight.", 1.0),
+    "doux": ("Soft, warm and gentle, tender and intimate, steady and continuous.", 1.0),
+    "triste": ("Sad and heavy-hearted, mournful, steady and continuous.", 1.0),
     "colere": ("Angry and forceful, sharp and intense, barely contained fury.", 1.05),
     "moqueur": ("Smug and mocking, light and teasing, with a sly smile in the voice.", 1.02),
 }
@@ -217,6 +225,55 @@ def apply_speed(src: Path, dst: Path, speed: float) -> None:
         raise RuntimeError(f"ffmpeg atempo a echoue : {(p.stderr or p.stdout or '').strip()[-300:]}")
 
 
+def detect_internal_pauses(wav: Path, dur: float, noise_db: float = -38.0, min_dur: float = 0.15,
+                           edge_s: float = 0.12) -> list[list[float]]:
+    """Trous de parole internes d'une ligne : silences >= min_dur hors debut et fin de la ligne.
+
+    Retourne [[debut_s, duree_s], ...] ; un trou >= 0.42 s donne une voix sacadee (phrase coupee).
+    """
+    p = subprocess.run(
+        [find_ffmpeg(), "-hide_banner", "-nostats", "-i", str(wav), "-af",
+         f"silencedetect=noise={noise_db}dB:d={min_dur}", "-f", "null", "-"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    pauses: list[list[float]] = []
+    for m in re.finditer(r"silence_end:\s*(\d+(?:\.\d+)?)\s*\|\s*silence_duration:\s*(\d+(?:\.\d+)?)",
+                         p.stderr or ""):
+        end, d = float(m.group(1)), float(m.group(2))
+        start = end - d
+        if d >= min_dur and start > edge_s and end < dur - edge_s:
+            pauses.append([round(start, 2), round(d, 2)])
+    return pauses
+
+
+def asr_similarity(speech: str, model: str, wav: Path, expected: str, device: str | None = None) -> float | None:
+    """Similarite Qwen3-ASR entre le texte attendu et la prise ; None si l'ASR est indisponible."""
+    try:
+        from voice_check import normalize  # import tardif (voice_check importe ce module)
+    except Exception:  # noqa: BLE001
+        return None
+    cmd = [speech, "asr", model, "--format", "json"]
+    if device:
+        cmd += ["--device", device]
+    cmd.append(str(wav))
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+    except Exception:  # noqa: BLE001
+        return None
+    if p.returncode != 0:
+        return None
+    heard = ""
+    try:
+        obj = json.loads((p.stdout or "").strip().splitlines()[-1])
+        heard = str(obj.get("text") or "")
+    except Exception:  # noqa: BLE001
+        heard = (p.stdout or "").strip()
+    ne, nh = normalize(expected), normalize(heard)
+    if not ne or not nh:
+        return None
+    return SequenceMatcher(None, ne, nh).ratio()
+
+
 def synth_line(speech: str, model: str, voice: str, lang: str, instruct: str, seed: int,
                text: str, out_tmp: Path, device: str | None, threads: int | None, retries: int = 2) -> None:
     base = [speech, "tts", model, "--voice", voice, "--language", lang, "--seed", str(seed), "-o", str(out_tmp)]
@@ -269,6 +326,14 @@ def main() -> int:
     ap.add_argument("--device", default=os.environ.get("SPEECH_DEVICE", ""))
     ap.add_argument("--threads", type=int, default=int(os.environ.get("SPEECH_THREADS", "0")) or None)
     ap.add_argument("--force", action="store_true", help="regenere une ligne deja presente")
+    ap.add_argument("--takes", type=int, default=int(os.environ.get("TTS_TAKES", "2")),
+                    help="prises par ligne (defaut 2) : garde la mieux notee par ASR et sans trou de parole")
+    ap.add_argument("--min-asr", type=float, default=float(os.environ.get("TTS_MIN_ASR", "0.93")),
+                    help="similarite ASR minimale pour accepter une prise (defaut 0.93)")
+    ap.add_argument("--max-pause", type=float, default=float(os.environ.get("TTS_MAX_PAUSE", "0.42")),
+                    help="trou de parole interne tolere en secondes (defaut 0.42)")
+    ap.add_argument("--asr-model", default=os.environ.get("ASR_MODEL", "qwen3-asr-0.6b"),
+                    help="modele ASR pour choisir entre les prises (defaut qwen3-asr-0.6b)")
     args = ap.parse_args()
 
     voice_default = str(args.voice).strip().lower()
@@ -278,6 +343,10 @@ def main() -> int:
         sys.exit("qwen_tts: --speed doit etre entre 0.9 et 2.0")
     if args.max_speed < args.min_speed:
         sys.exit("qwen_tts: --max-speed doit etre >= --min-speed")
+    if args.takes < 1:
+        sys.exit("qwen_tts: --takes doit etre >= 1")
+    if not 0.0 < args.max_pause <= 2.0:
+        sys.exit("qwen_tts: --max-pause doit etre entre 0 et 2 s")
 
     lines_path = Path(args.lines)
     lines = json.loads(lines_path.read_text(encoding="utf-8"))
@@ -304,6 +373,8 @@ def main() -> int:
     used_voices: set[str] = set()
     used_speeds: dict[str, float] = {}
     syl_counts: dict[str, int] = {}
+    pause_info: dict[str, dict] = {}
+    asr_fail = 0
     with tempfile.TemporaryDirectory(prefix="qwen_tts_") as td:
         for i, ln in enumerate(lines):
             lid = str(ln["id"])
@@ -315,6 +386,12 @@ def main() -> int:
                 print(f"[skip] {lid} {durations[lid]:.2f}s (deja genere)")
                 total_audio += float(durations[lid])
                 used_speeds.setdefault(lid, round(float(ln.get("speed", DELIVERIES[normalize_delivery(ln.get("delivery"))][1] * args.speed)), 3))
+                d_skip = float(durations[lid])
+                ps = detect_internal_pauses(wav_path, d_skip)
+                mp = max((p[1] for p in ps), default=0.0)
+                pause_info[lid] = {"dur": round(d_skip, 3), "max_pause_s": mp, "pauses": ps,
+                                   "choppy": mp >= args.max_pause, "asr_similarity": None, "takes": 0,
+                                   "speed": used_speeds.get(lid)}
                 continue
             line_voice = str(ln.get("voice") or voice_default).strip().lower()
             if line_voice not in QWEN_VOICES:
@@ -327,31 +404,56 @@ def main() -> int:
             extra = str(ln.get("instruct") or "").strip()
             instruct = " ".join(x for x in (base_instruct, preset_instruct, extra) if x)
             seed = int(ln.get("seed", args.seed + i))
+            expected_asr = str(ln.get("asr") or ln.get("say") or ln.get("text") or "")
             tmp = Path(td) / f"{lid}.raw.wav"
             tmp_trim = Path(td) / f"{lid}.trim.wav"
             tmp_speed = Path(td) / f"{lid}.speed.wav"
+            cand = Path(td) / f"{lid}.cand.wav"
             t_line = time.time()
-            synth_line(speech, args.model, line_voice, str(ln.get("language") or args.language),
-                       instruct, seed, text, tmp, args.device or None, args.threads)
-            raw_samples, sr, _ = read_wav(tmp)
-            raw_samples = trim_silence(raw_samples, sr)
-            d_raw = len(raw_samples) / sr
-            # calage du debit : accelere la ligne si le modele l'a etiree (jamais de ralentissement)
-            total_speed = max(args.min_speed, speed_req)
-            if args.rate > 0 and syll > 0 and d_raw > 0:
-                target_d = syll / args.rate
-                rate_req = syll / (d_raw / max(speed_req, 1e-6))
-                need = d_raw / target_d
-                if rate_req < args.rate * (1.0 - args.rate_tol) and need > total_speed:
-                    total_speed = min(args.max_speed, need)
-            total_speed = round(min(args.max_speed, max(args.min_speed, total_speed)), 3)
-            src = tmp
-            if abs(total_speed - 1.0) >= 0.005:
-                write_wav(tmp_trim, raw_samples, sr)
-                apply_speed(tmp_trim, tmp_speed, total_speed)
-                src = tmp_speed
-            samples, sr, _ = read_wav(src)
-            samples = trim_silence(samples, sr)
+            n_takes = max(1, int(args.takes))
+            best: dict | None = None
+            for take in range(n_takes):
+                take_seed = seed + take * 7919
+                synth_line(speech, args.model, line_voice, str(ln.get("language") or args.language),
+                           instruct, take_seed, text, tmp, args.device or None, args.threads)
+                raw_samples, sr, _ = read_wav(tmp)
+                raw_samples = trim_silence(raw_samples, sr)
+                d_raw = len(raw_samples) / sr
+                # calage du debit : accelere la ligne si le modele l'a etiree (jamais de ralentissement)
+                total_speed = max(args.min_speed, speed_req)
+                if args.rate > 0 and syll > 0 and d_raw > 0:
+                    target_d = syll / args.rate
+                    rate_req = syll / (d_raw / max(speed_req, 1e-6))
+                    need = d_raw / target_d
+                    if rate_req < args.rate * (1.0 - args.rate_tol) and need > total_speed:
+                        total_speed = min(args.max_speed, need)
+                total_speed = round(min(args.max_speed, max(args.min_speed, total_speed)), 3)
+                src = tmp
+                if abs(total_speed - 1.0) >= 0.005:
+                    write_wav(tmp_trim, raw_samples, sr)
+                    apply_speed(tmp_trim, tmp_speed, total_speed)
+                    src = tmp_speed
+                samples, sr, _ = read_wav(src)
+                samples = trim_silence(samples, sr)
+                write_wav(cand, samples, sr)
+                d_c = len(samples) / sr
+                pauses = detect_internal_pauses(cand, d_c)
+                max_pause = max((p[1] for p in pauses), default=0.0)
+                pause_bad = max_pause >= args.max_pause
+                sim = None
+                if n_takes > 1 and asr_fail < 2:
+                    sim = asr_similarity(speech, args.asr_model, cand, expected_asr, args.device or None)
+                    asr_fail = asr_fail + 1 if sim is None else 0
+                asr_bad = sim is not None and sim < args.min_asr
+                score = (0 if pause_bad else 1, round(sim, 4) if sim is not None else -1.0, -max_pause)
+                if best is None or score > best["score"]:
+                    best = {"score": score, "samples": samples, "sr": sr, "total_speed": total_speed,
+                            "pauses": pauses, "max_pause": max_pause, "sim": sim, "take": take + 1}
+                if not pause_bad and not asr_bad:
+                    break
+            assert best is not None
+            samples, sr = best["samples"], best["sr"]
+            total_speed = best["total_speed"]
             write_wav(wav_path, samples, sr)
             d = round(len(samples) / sr, 3)
             rate_sps = round(syll / d, 2) if syll and d > 0 else 0.0
@@ -359,10 +461,41 @@ def main() -> int:
             used_speeds[lid] = total_speed
             total_audio += d
             used_voices.add(line_voice)
-            print(f"[ok] {lid} {d:.2f}s (voix {line_voice}, {delivery}, x{total_speed:.2f}, {syll} syl, {rate_sps:.2f} syl/s) "
+            pauses, max_pause = best["pauses"], best["max_pause"]
+            choppy = max_pause >= args.max_pause
+            sim = best["sim"]
+            pause_info[lid] = {"dur": d, "max_pause_s": max_pause, "pauses": pauses, "choppy": choppy,
+                               "asr_similarity": round(sim, 3) if sim is not None else None,
+                               "takes": best["take"], "speed": total_speed}
+            extra_txt = ""
+            if best["take"] > 1:
+                extra_txt += f", prises {best['take']}"
+            if sim is not None:
+                extra_txt += f", asr {sim:.2f}"
+            extra_txt += f", trou max {max_pause:.2f}s"
+            print(f"[ok] {lid} {d:.2f}s (voix {line_voice}, {delivery}, x{total_speed:.2f}, {syll} syl, {rate_sps:.2f} syl/s{extra_txt}) "
                   f"({time.time() - t_line:.1f}s) {str(ln.get('text', ''))[:70]}", flush=True)
+            if choppy:
+                print(f"[trou] {lid} : pause interne de {max_pause:.2f}s ({pauses}) — coupe la ligne en deux phrases courtes "
+                      f"(une phrase = une ligne, sans virgule) puis relance avec --force", flush=True)
             # sauvegarde incrementale
             dur_path.write_text(json.dumps(durations, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+    # rapport des trous de parole (voix sacadee) + selection ASR des prises
+    ordered_pause = [{"id": str(ln["id"]), **pause_info[str(ln["id"])]} for ln in lines if str(ln["id"]) in pause_info]
+    choppy_ids = [r["id"] for r in ordered_pause if r.get("choppy")]
+    pause_report = {
+        "threshold_s": args.max_pause,
+        "asr_selection_threshold": args.min_asr if args.takes > 1 else None,
+        "lines": ordered_pause,
+        "choppy_lines": choppy_ids,
+    }
+    (out / "pause_report.json").write_text(json.dumps(pause_report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    if choppy_ids:
+        print(f"[voix] trous de parole >= {args.max_pause:.2f}s sur : {', '.join(choppy_ids)} — coupe ces lignes en deux "
+              f"(une phrase = une ligne) et relance qwen_tts.py --force", flush=True)
+    else:
+        print(f"[voix] aucun trou de parole >= {args.max_pause:.2f}s ; rapport {out / 'pause_report.json'}", flush=True)
 
     # on garde l'ordre de lines.json dans dur.json
     ordered = {str(ln["id"]): durations[str(ln["id"])] for ln in lines if str(ln["id"]) in durations}

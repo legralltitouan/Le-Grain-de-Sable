@@ -36,8 +36,9 @@ GitHub Actions (cron 17:00 UTC / workflow_dispatch)
 | `scripts/agent_run.sh` | lance l'agent : Freebuff (tmux) par defaut, OpenCode / Kilo en option |
 | `scripts/freebuff_ci.py` | pilote tmux du CLI Freebuff : boot, `/reasoning` Max (ou le plus haut niveau du modele), consigne courte vers `TASK.md`, boites d'admission (texte journalise, attente + nouvel essai), reprise `--continue`, journal + captures, DONE |
 | `scripts/seed_freebuff_ci.py` | installe les identifiants Freebuff depuis les secrets GitHub |
-| `scripts/qwen_tts.py` | voix hors-ligne Qwen3-TTS (`aiden`, `ryan`, `vivian`, ...) : `delivery`, `speed`, blancs ; WAV par ligne + `dur.json` + `narration.wav` + `narration.json` |
+| `scripts/qwen_tts.py` | voix hors-ligne Qwen3-TTS (`ryan`, `vivian`, ...) : `delivery`, `speed`, blancs ; 2 prises par ligne (la mieux notee par ASR, sans trou de parole >= 0,42 s) ; WAV par ligne + `dur.json` + `narration.wav` + `narration.json` + `pause_report.json` |
 | `scripts/voice_check.py` | controle de la voix avec Qwen3-ASR (similarite texte/transcription) |
+| `scripts/review_sheets.py` | revue de la video rendue : planches contact horodatees (toutes les 0,5 s), arrets en pleine resolution, alertes images quasi vides et plans fixes (passe 3 du `REVIEW.md`) |
 | `scripts/make_thumbnail.py` | miniature verticale 1080x1920 (image du film + titre geant + accroche, polices OFL) |
 | `scripts/validate_deliverable.py` | controle final bloquant avant publication (format, duree, son, meta, doublons, conformite du rendu) |
 | `scripts/audio_qc.py` | controle du son : coupures totales, fin trop longue sans voix, niveau des pauses, debit de la voix |
@@ -180,16 +181,24 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   pendant les lignes et <= voix - 9 dB dans les pauses (verifie par `audio_qc.py` + `mix_report.json`).
 - **Voix vive** : `qwen_tts.py` cale chaque ligne sur ~4,8 syllabes/s (`--rate`, accelere seulement,
   jamais de ligne ralentie) ; le validateur refuse une voix trop lente (debit median < 4,2 syll/s,
-  ligne < 3,5 syll/s ou > 5,4 s).
+  ligne < 3,5 syll/s ou > 5,4 s). **Une seule phrase courte par ligne** (pas de point ni de virgule a
+  l'interieur) ; chaque ligne est generee en 2 prises et le script garde la prise la mieux notee par
+  Qwen3-ASR (>= 0,93) et sans trou de parole >= 0,42 s (`film/voice/pause_report.json`, bloquant :
+  toute ligne `choppy` est coupee en deux). Voix : `ryan` narrateur, `vivian` pour 1 a 2 repliques
+  feminines courtes (`aiden` ecarte : accent et pauses).
 - **Animation sans bug** : personnages complets et colores des le premier plan, poses credibles
   (chute = pose au sol dediee), figurants dessines proprement (jamais de batons/blobs), transitions
   qui atterrissent sur la premiere image du plan suivant ; 8 a 10 stills relus avant DONE.
 - **Meme process qu'en local (revue visuelle)** : `TREATMENT.md` d'abord, puis look (3 images de style
   ou planche de modele regardees), puis images cles `film/out/keys/passe1/` (>= 8 jpg) regardees avec
   l'outil de lecture d'images, defauts notes dans `film/out/REVIEW.md`, corriges, `film/out/keys/passe2/`
-  (>= 3 jpg) relues, `VERDICT: OK`, et seulement ensuite le rendu complet. Journal `work/<run>/JOURNAL.md`.
-  Le validateur exige `REVIEW.md` (2 passes, section `Test du spectateur`, releve de l'instrument/HUD, `VERDICT: OK`),
-  `out/look/` (>= 2 jpg), `keys/passe1/` (>= 12 jpg), `keys/passe2/` (>= 4 jpg) et le journal.
+  (>= 3 jpg) relues, `VERDICT: OK`, et seulement ensuite le rendu complet. Puis **revue de la video rendue**
+  (passe 3) : `review_sheets.py` extrait des images toutes les 0,5 s (planches `film/out/revue_video/`)
+  et des arrets (`keys/passe3/`), l'agent les regarde, corrige, re-rend, re-extrait (passe 4, 5...) jusqu'a
+  une passe sans defaut. Journal `work/<run>/JOURNAL.md`.
+  Le validateur exige `REVIEW.md` (passes 1, 2 et 3, section `Test du spectateur`, releve de l'instrument/HUD,
+  `VERDICT: OK` apres la passe 3), `out/look/` (>= 2 jpg), `keys/passe1/` (>= 12 jpg), `keys/passe2/` (>= 4 jpg),
+  `keys/passe3/` (>= 6 jpg), `revue_video/` (>= 3 planches) et le journal.
 - **Anti-diaporama** : le mp4 doit etre le rendu image par image du film HTML par `video.mjs` (24/30 i/s).
   Le validateur re-rend 5 images du film HTML au hasard et les compare aux images du mp4 (ecart normalise
   median <= 0,20, max <= 0,35) : un diaporama d'images cles fixes + zoom/pan ffmpeg, des sous-titres figes
