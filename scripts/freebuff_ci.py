@@ -24,6 +24,10 @@ model` / `Enter: take over`). Le texte de la boite est ecrit dans le journal, pu
   - `take over` : attente FREEBUFF_TAKEOVER_WAIT (defaut 45 s) que l'autre session se
     libere, puis prise en main (Entree) — c'est en general la session du run lui-meme.
 
+Quota : si le panneau d'accueil affiche 0:00 d'heures restantes (quota journalier Freebuff
+epuise, 4 h/jour sur les IP VPN/proxy des runners), le pilote s'arrete tout de suite avec un
+message explicite (QUOTA_MSG) au lieu de tenter 4 soumissions vouees a l'echec.
+
 Journal : chaque message du pilote, chaque boite d'admission (texte complet), une ligne
 `activite : ...` toutes les FREEBUFF_ACTIVITY_SEC (ce que fait l'agent a l'ecran) et une
 capture du terminal toutes les FREEBUFF_SNAPSHOT_SEC sont ecrits dans
@@ -70,6 +74,13 @@ DEFAULT_EFFORT = "Max"
 ROW_RE = re.compile(r"^[›>]?\s*(" + "|".join(re.escape(x) for x in EFFORT_LABELS) + r")\b")
 EFFORT_FOOTER_RES = {e: re.compile(r"•\s*" + re.escape(e) + r"\b", re.IGNORECASE) for e in EFFORT_LABELS}
 FLASH_RE = re.compile(r"DeepSeek V4\.1 Flash(?!\s*(?:Fast|Slow|Efficient))")
+# Quota Freebuff epuise : le panneau d'accueil affiche "0:00/4:00 hours remaining" (4 h/jour sur
+# les IP VPN/proxy des runners), le modele retombe sur "Efficient" et la saisie n'accepte plus rien.
+QUOTA_RE = re.compile(r"\b0:0\d\s*/\s*\d+:\d+\s+hours remaining")
+QUOTA_MSG = (
+    "quota Freebuff epuise (0:00 d'heures restantes pour cette IP ; 4 h/jour sur les runners VPN) : "
+    "relance le workflow quand le quota est revenu (reset quotidien)"
+)
 
 # Libelles d'interface du CLI Freebuff (verifies dans le bundle 0.2.39) : barre de statut,
 # zone de saisie et panneau de questions.
@@ -155,6 +166,11 @@ class Log:
             pass
 
 
+def quota_exhausted(pane: str) -> bool:
+    """Vrai quand le panneau Freebuff affiche 0:00 d'heures restantes (quota du jour epuise)."""
+    return bool(QUOTA_RE.search(pane))
+
+
 def wait_boot(tui: TUI, log: Log, timeout: int = 240) -> str:
     login_signals = ["Press ENTER to login", "Open this URL", "Please open the URL"]
     ready_signals = ["for history", "/model to change", "Enter a coding task"]
@@ -170,6 +186,9 @@ def wait_boot(tui: TUI, log: Log, timeout: int = 240) -> str:
             raise RuntimeError("Freebuff n'est pas connecte (ecran de login). Verifie le secret FREEBUFF_CREDENTIALS_JSON.")
         if any(s in pane for s in ready_signals):
             log.snapshot("boot ok", pane)
+            if quota_exhausted(pane):
+                log(f"ECHEC : {QUOTA_MSG}")
+                raise RuntimeError(QUOTA_MSG)
             return pane
         time.sleep(1.5)
     log.snapshot("boot timeout", last)
@@ -531,6 +550,10 @@ def submit_prompt(tui: TUI, log: Log, prompt: str) -> None:
     """
     marker = prompt_marker(prompt)
     for attempt in range(1, 5):
+        pane_now = tui.capture()
+        if quota_exhausted(pane_now):
+            log.snapshot("quota epuise", pane_now)
+            raise RuntimeError(QUOTA_MSG)
         tui.keys("C-u")
         time.sleep(0.3)
         if attempt % 2 == 1:
@@ -542,6 +565,10 @@ def submit_prompt(tui: TUI, log: Log, prompt: str) -> None:
         in_input = lambda p: pane_contains(p, marker) and not pane_input_empty(p)
         if not _wait_for(tui, in_input, timeout=8.0):
             log(f"soumission essai {attempt} ({mode}) : le texte n'apparait pas dans la saisie")
+            pane_now = tui.capture()
+            if quota_exhausted(pane_now):
+                log.snapshot("quota epuise", pane_now)
+                raise RuntimeError(QUOTA_MSG)
             continue
         log(f"soumission essai {attempt} ({mode}) : texte visible dans la saisie, appui sur Entree")
         tui.keys("Enter")

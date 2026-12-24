@@ -65,7 +65,8 @@ suit les regles ci-dessous.
   par `audio_qc.py` et le validateur). `mix.py` ecrit `out/mix_report.json` (verifie par le validateur).
 - **Animation** : personnages complets et colores des le premier plan (pas de figure blanche),
   poses credibles (chute = pose au sol dediee), figurants dessines proprement (jamais de
-  bonshommes-batons), transitions qui atterrissent sur la premiere image du plan suivant.
+  bonshommes-batons), transitions qui atterrissent sur la premiere image du plan suivant. Chaque plan est
+  lisible des sa premiere image (pas de papier nu au debut : l'element principal est en place a t0).
 - **Jamais de diaporama** : le mp4 est le rendu image par image de `window.render(t)` par `video.mjs`
   (24/30 i/s). Interdit : images cles fixes, `-loop 1`, zoom/pan ffmpeg, sous-titres figes par plan.
   Le validateur compare 5 images du mp4 au rendu HTML aux memes instants et rejette tout ecart.

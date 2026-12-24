@@ -34,7 +34,7 @@ GitHub Actions (cron 17:00 UTC / workflow_dispatch)
 | `AGENTS.md`, `.agents/skills/lemo-opuscar/` | regles lues par l'agent (Freebuff, OpenCode, Kilo) + styles de la rotation |
 | `scripts/pipeline.py` | orchestrateur : `prepare`, `publish` (validation + YouTube + registre), `status` |
 | `scripts/agent_run.sh` | lance l'agent : Freebuff (tmux) par defaut, OpenCode / Kilo en option |
-| `scripts/freebuff_ci.py` | pilote tmux du CLI Freebuff : boot, `/reasoning` Max (ou le plus haut niveau du modele), consigne courte vers `TASK.md`, boites d'admission (texte journalise, attente + nouvel essai), reprise `--continue`, journal + captures, DONE |
+| `scripts/freebuff_ci.py` | pilote tmux du CLI Freebuff : boot, `/reasoning` Max (ou le plus haut niveau du modele), consigne courte vers `TASK.md`, boites d'admission (texte journalise, attente + nouvel essai), reprise `--continue`, arret net si quota Freebuff epuise (0:00 heures restantes), journal + captures, DONE |
 | `scripts/seed_freebuff_ci.py` | installe les identifiants Freebuff depuis les secrets GitHub |
 | `scripts/qwen_tts.py` | voix hors-ligne Qwen3-TTS (`ryan`, `vivian`, ...) : `delivery`, `speed`, blancs ; 2 prises par ligne (la mieux notee par ASR, sans trou de parole >= 0,42 s) ; WAV par ligne + `dur.json` + `narration.wav` + `narration.json` + `pause_report.json` |
 | `scripts/voice_check.py` | controle de la voix avec Qwen3-ASR (similarite texte/transcription) |
@@ -179,8 +179,9 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   Son : musique dans la palette du style, ambiance du lieu, foley varie et discret, aucun bruit continu
   (plume en boucle), aucune coupure totale, pas de longue fin sans voix, musique >= 12 dB sous la voix
   pendant les lignes et <= voix - 9 dB dans les pauses (verifie par `audio_qc.py` + `mix_report.json`).
-  **Bruitages de transition : rares et varies** (defaut run 8 : la meme raclette + whoosh sur les 14
-  transitions du film, RMS au niveau de la voix) : au plus 1 transition sur 3 avec un bruit, jamais deux
+  **Bruitages de transition : rares et varies** (defauts runs 8 et 9 : meme raclette + whoosh sur les 14
+  transitions du film au run 8 ; 18 whoosh, un par transition, au run 9, RMS −20,7 dBFS moyen et pics au
+  niveau de la voix) : au plus 1 transition sur 3 avec un bruit, jamais deux
   fois le meme de suite, matiere/duree/hauteur variees, RMS <= musique des pauses + 3 dB, pic <= pic de
   la voix - 6 dB (`shot` dans `events.json`, `voice_peak_db` + `foley_events` dans `mix_report.json`,
   verifies par `audio_qc.py` et le validateur).
@@ -200,7 +201,8 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   (>= 3 jpg) relues, `VERDICT: OK`, et seulement ensuite le rendu complet. Puis **revue de la video rendue**
   (passe 3) : `review_sheets.py` extrait des images toutes les 0,5 s (planches `film/out/revue_video/`)
   et des arrets (`keys/passe3/`), l'agent les regarde, corrige, re-rend, re-extrait (passe 4, 5...) jusqu'a
-  une passe sans defaut. Journal `work/<run>/JOURNAL.md`.
+  une passe sans defaut ; chaque plan doit etre lisible des sa premiere image (pas de papier nu au debut,
+  defaut run 9 S06/S12). Journal `work/<run>/JOURNAL.md`.
   Le validateur exige `REVIEW.md` (passes 1, 2 et 3, section `Test du spectateur`, releve de l'instrument/HUD,
   `VERDICT: OK` apres la passe 3), `out/look/` (>= 2 jpg), `keys/passe1/` (>= 12 jpg), `keys/passe2/` (>= 4 jpg),
   `keys/passe3/` (>= 6 jpg), `revue_video/` (>= 3 planches) et le journal.

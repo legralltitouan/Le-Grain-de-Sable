@@ -225,8 +225,10 @@ l'image : c'est ce qui se remarque en premier quand il est mauvais.
     et **pic <= pic de la voix − 6 dB**. Il ne passe jamais devant la voix ni devant la musique.
   - Run 8 (a ne pas refaire) : la meme raclette + whoosh sur les 14 transitions du film, RMS −22 dBFS
     (= niveau de la voix −20,8 dBFS), +8 dB au-dessus de la musique des pauses (−32 dBFS), pics a
-    −6 dBFS : le spectateur entend le meme bruit 14 fois, et trop fort. Les bruitages d'action (tampon,
-    papier, pas, objet pose) restent lies aux actions visibles, pas aux coupes. Si tu hesites : pas de son.
+    −6 dBFS : le spectateur entend le meme bruit 14 fois, et trop fort. Run 9 (vintage-collage) : 18 `whoosh`
+    (un a chaque transition, deux sur S16->S17), RMS −20,7 dBFS moyen (max −16,3), +12,7 dB au-dessus des
+    pauses, pics jusqu'a −2,9 dBFS = niveau de la voix (−3,3 dBFS). Les bruitages d'action (tampon, papier,
+    pas, objet pose) restent lies aux actions visibles, pas aux coupes. Si tu hesites : pas de son.
   - **Mesure** : le validateur compte comme bruit de transition tout foley a ±0,15 s du debut d'un plan
     (`shot`). Place donc les bruitages d'action **>= 0,2 s apres le debut du plan** (apres la transition),
     jamais sur la coupe, et mets a jour `foley_events` dans `mix_report.json` (voir 4.4).
@@ -500,7 +502,8 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
      Il ecrit des planches `sheet_NN.jpg` (4x4, chaque image horodatee `t=12.5s`), un `report.json` et signale les images
      quasi vides et les plans fixes. Ouvre **chaque planche** avec l'outil de lecture d'images (elles montrent tout le film
      toutes les 0,5 s : mouvement, transitions, apparitions).
-  3. Extrais et ouvre en pleine resolution au moins 8 images : debut et fin de chaque transition, chaque action rapide,
+  3. Extrais et ouvre en pleine resolution au moins 8 images : debut et fin de chaque transition, debut de chaque
+     plan (t0 et t0+0,1 s : l'element principal est deja la, pas de papier nu), chaque action rapide,
      chaque plan large, le dernier plan :
      ```sh
      {{PY}} scripts/review_sheets.py --video {{RUN_DIR_ABS}}/deliverable/film/out/video.mp4 --out {{RUN_DIR_ABS}}/deliverable/film/out/revue_video --every 0.5 --stills "t1,t2,t3,t4,t5,t6,t7,t8" --stills-dir {{RUN_DIR_ABS}}/deliverable/film/out/keys/passe3
@@ -510,7 +513,9 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
      qui ne pointe pas l'objet**, **personnage en contour seul** ou non lave, **personnage ou objet cle sous le sous-titre ou
      coupe par un bord**, **plan vide** (> 25–30 % de l'ecran sans rien d'utile, ecran presque uni, flash sombre entre deux plans),
      **decor plat sans matiere** (gros bloc uni), **transition qui laisse une bande du plan precedent** ou saute de cadrage,
-     **saut d'animation** (forme qui change brutalement d'un 1/24 s a l'autre), **plan fixe** (> 2,5 s sans mouvement).
+     **saut d'animation** (forme qui change brutalement d'un 1/24 s a l'autre), **plan fixe** (> 2,5 s sans mouvement),
+     **debut de plan sur du papier nu** (plus de ~0,1 s sans objet ni texte utile apres la coupe, avant l'arrivee
+     des lettres/objets).
   5. Ecris dans `REVIEW.md` :
      ```
      # Revue visuelle — passe 3 (revue video)
@@ -804,3 +809,11 @@ Exemples reels de runs precedents, tous refuses maintenant :
 - **Reste de carton qui s'attarde** (run 8, S01) : a la sortie du carton date (« STRASBOURG · JUILLET 1518 »), la raclette
   ne laissait qu'une barre noire/jaune en l'air dans le ciel pendant ~0,25 s. Une sortie de carton part d'un bloc (glisse,
   se reduit en largeur ou s'efface d'un coup), jamais en laissant un morceau isole qui ressemble a un objet qui flotte.
+- **Bruit de transition sur chaque coupe** (run 9, vintage-collage) : 18 `whoosh` (un par transition, deux sur S16->S17),
+  RMS −20,7 dBFS moyen (max −16,3), +12,7 dB au-dessus des pauses, pics jusqu'a −2,9 dBFS = niveau de la voix (−3,3 dBFS).
+  Meme regle que le run 8 : pas de bruit par defaut sur une coupe, au plus 1 transition sur 3, types varies, discret.
+- **Debut de plan sur du papier nu** (run 9, S06 et S12) : S06 s'ouvre sur deux petits journaux et ~0,4 s sans titre
+  (13,5–13,9 s) ; S12 montre ~0,3 s de papier nu avant la premiere lettre (32,1–32,4 s) ; la revue a ecrit
+  « 0,10–0,15 s » et l'a assume. Un plan doit etre lisible des sa premiere image : l'element principal (titre,
+  lettres, personnage, objet) est deja en place a t0, ou entre depuis le bord dans les 2 premieres images.
+  Verifie 3 images du mp4 au debut de chaque plan (t0, t0+0,1, t0+0,2 s) avec `review_sheets.py --stills`.
