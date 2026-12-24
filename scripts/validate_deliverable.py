@@ -331,6 +331,11 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                 deltas = [round(float(r["voice_db"]) - float(r["music_db"]), 1) for r in rows if "voice_db" in r and "music_db" in r]
                 if deltas:
                     info["mix_min_delta_vm_db"] = min(deltas)
+            # --- 2d-bis. bruitages de transition : rares, varies, discrets (brief 2.3 / 4.4) ---
+            ts_err, ts_info = audio_qc.transition_sfx_check(film / "events.json", rep)
+            info["transition_sfx"] = ts_info
+            for msg in ts_err:
+                err(msg)
         except Exception as exc:  # noqa: BLE001
             err(f"mix_report.json illisible : {exc}")
 

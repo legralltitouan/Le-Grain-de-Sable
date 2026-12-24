@@ -59,7 +59,10 @@ suit les regles ci-dessous.
   trou de parole >= 0,42 s (`film/voice/pause_report.json` ; toute ligne `choppy` est coupee en deux).
 - **Son** : voix > musique > foley (musique >= 12 dB sous la voix pendant les lignes, <= voix - 9 dB
   dans les pauses, foley >= 5 dB sous la musique), jamais de coupure totale, fin 1,5–2,5 s apres la
-  derniere ligne. `mix.py` ecrit `out/mix_report.json` (verifie par le validateur).
+  derniere ligne. **Bruitages de transition : rares et varies** (au plus 1 transition sur 3 avec un
+  bruit, jamais le meme son deux fois de suite, RMS <= musique des pauses + 3 dB, pic <= pic de la voix
+  - 6 dB ; `shot` dans `events.json`, `voice_peak_db` + `foley_events` dans `mix_report.json`, verifies
+  par `audio_qc.py` et le validateur). `mix.py` ecrit `out/mix_report.json` (verifie par le validateur).
 - **Animation** : personnages complets et colores des le premier plan (pas de figure blanche),
   poses credibles (chute = pose au sol dediee), figurants dessines proprement (jamais de
   bonshommes-batons), transitions qui atterrissent sur la premiere image du plan suivant.

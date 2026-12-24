@@ -84,9 +84,9 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
   tout ecart (diaporama, video etrangere, sous-titres figes) = echec de validation. Si le rendu est trop lent,
   on allege le moteur (voir 4.3, budget de rendu) — on ne remplace JAMAIS l'animation par des images fixes.
 - **Interdits son (non negociables)** : aucun bruit continu ou repete (grattement de plume en
-  boucle), aucun son plus fort que la musique ou la voix, aucune coupure totale du son (voix +
-  musique + bruitages a zero), aucune longue fin sans voix, musique jamais au niveau de la voix
-  dans les pauses. Voir 2.3.
+  boucle, **meme bruit de transition a chaque coupe**), aucun son plus fort que la musique ou la voix,
+  aucune coupure totale du son (voix + musique + bruitages a zero), aucune longue fin sans voix,
+  musique jamais au niveau de la voix dans les pauses. Voir 2.3.
 - **Animation : zero bug visible (non negociable)** :
   - **Personnages** : un seul moteur de personnage coherent (celui du demo du style). Les figurants
     sont dessines comme les heros (tete posee sur un cou, mains, proportions, meme echelle) ;
@@ -214,6 +214,22 @@ l'image : c'est ce qui se remarque en premier quand il est mauvais.
 - **Foley** : un son par action visible, dans la **matiere juste** (papier, bois, metal, eau, verre),
   varie d'un plan a l'autre. **Interdit : un bruit de plume / grattement continu ou repete sous tous
   les plans.** Un bruit de trait seulement pendant qu'un trait se dessine reellement, discret.
+- **Bruitages de transition : rares et varies (regle anti-repetition, non negociable)** : un changement
+  de plan n'a **pas** de bruit par defaut ; la musique et l'ambiance portent la coupe. Le demo colle
+  souvent un `whoosh` / `sweep` a chaque coupe (`SHOTS.forEach(...)`) : **ne recopie pas ce piege**.
+  - Au plus **1 transition sur 3** porte un bruit dans tout le film (ex. 14 transitions -> 4 bruits max).
+  - Jamais deux transitions de suite avec le meme bruit, jamais tous les bruits de transition identiques :
+    varie la matiere (papier, bois, souffle court, cliquetis, tissu...), la duree (0,15–0,35 s), la hauteur,
+    le panoramique et le niveau.
+  - Un bruit de transition reste discret : **RMS <= musique des pauses + 3 dB** (environ voix − 9 dB)
+    et **pic <= pic de la voix − 6 dB**. Il ne passe jamais devant la voix ni devant la musique.
+  - Run 8 (a ne pas refaire) : la meme raclette + whoosh sur les 14 transitions du film, RMS −22 dBFS
+    (= niveau de la voix −20,8 dBFS), +8 dB au-dessus de la musique des pauses (−32 dBFS), pics a
+    −6 dBFS : le spectateur entend le meme bruit 14 fois, et trop fort. Les bruitages d'action (tampon,
+    papier, pas, objet pose) restent lies aux actions visibles, pas aux coupes. Si tu hesites : pas de son.
+  - **Mesure** : le validateur compte comme bruit de transition tout foley a ±0,15 s du debut d'un plan
+    (`shot`). Place donc les bruitages d'action **>= 0,2 s apres le debut du plan** (apres la transition),
+    jamais sur la coupe, et mets a jour `foley_events` dans `mix_report.json` (voir 4.4).
 - **Equilibre (regle des 3 niveaux, verifiee par le validateur)** :
   - **Pendant la voix** : la voix domine, **musique >= 12 dB sous la voix** (viser 13–15 dB :
     Δ(v−m) mesure entre 12 et 15 dB sur chaque ligne) ; **foley >= 5 dB sous la musique**.
@@ -514,8 +530,10 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
      commandes), puis `validate_deliverable.py` est relance.
 - **`window.EV` doit contenir les lignes de voix** : pour chaque ligne, un evenement
   `{"t": <debut>, "type": "line", "id": "l01", "start": <debut>, "end": <fin>}` (memes temps que
-  les sous-titres, en secondes film), plus les evenements de foley / actions. `events.json` (ecrit
-  par `events.mjs`) est un livrable.
+  les sous-titres, en secondes film), plus les evenements de foley / actions, **et les plans** : pour
+  chaque plan, `{"t": <debut>, "type": "shot", "n": <1..N>, "t1": <fin>}` (`n` = 1 pour le premier plan).
+  Le validateur s'en sert pour controler les transitions et leurs bruitages (un foley a ±0,15 s du debut
+  d'un plan = bruit de transition). `events.json` (ecrit par `events.mjs`) est un livrable.
 - Regarde les stills (lis les images) et fais **au moins 2 planches contact** (`core/render/sheet.py`) avant de valider,
   dont une apres la passe 2. Corrige ce qui est trop petit, trop sombre, illisible ou hors cadre. Puis fais une seule
   passe de corrections groupee. Mets la planche finale a cote du poster du demo pour comparer.
@@ -544,11 +562,29 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
   gap = np.concatenate(segs) if segs else np.zeros(SR, dtype=np.float32)
   rep["gaps"] = {"music_db": round(db(gap), 1), "voice_db": rep["voice_db"],
                  "delta_vm_db": round(db(gap) - rep["voice_db"], 1)}
+  # bruitages de transition : un objet par evenement de foley (t = temps film, duree jouee en s),
+  # niveaux mesures sur la piste foley finale `foley` (avant somme dans le mix)
+  rep["voice_peak_db"] = round(20 * np.log10(np.abs(V[vact]).max() + 1e-12), 1)
+  rep["foley_events"] = []
+  for e in FOL:  # FOL = ta liste d'evenements de foley {t, type, dur}
+      i0, i1 = int(e["t"] * SR), int((e["t"] + e.get("dur", 0.3)) * SR)
+      seg = foley[i0:i1]
+      if len(seg) == 0:
+          continue
+      rep["foley_events"].append({"t": round(e["t"], 3), "type": e["type"], "dur": round(e.get("dur", 0.3), 3),
+                                  "rms_db": round(db(seg), 1),
+                                  "peak_db": round(20 * np.log10(np.abs(seg).max() + 1e-12), 1)})
   json.dump(rep, open(os.path.join(OUT, "mix_report.json"), "w"), ensure_ascii=False, indent=1)
   ```
-  (adapte les noms de variables aux tiens ; `db(x) = 20*log10(rms(x))`). Affiche aussi le tableau
-  par ligne. Puis lance `{{PY}} scripts/audio_qc.py --run-dir {{RUN_DIR}}` : il doit afficher PASS
-  (pas de coupure, fin courte, pauses au moins 5,5 dB sous la voix).
+  (adapte les noms de variables aux tiens ; `db(x) = 20*log10(rms(x))`).
+  **Bruitages de transition (verifie par `audio_qc.py` et le validateur)** : un evenement de `foley_events`
+  situe a ±0,15 s du debut d'un plan (`shot` de n >= 2) est un bruit de transition : place les bruitages
+  d'action a >= 0,2 s du debut du plan, jamais sur la coupe. Regles (voir 2.3) :
+  au plus **1 transition sur 3** avec un bruit ; jamais le meme `type` sur deux transitions voisines ni sur
+  toutes ; `rms_db` <= `gaps.music_db` + 3 dB ; `peak_db` <= `voice_peak_db` − 6 dB. Si le controle refuse,
+  baisse les bruitages de transition dans `mix.py` (volume, matiere, duree), relance `mix.py` et re-muxe.
+  Affiche aussi le tableau par ligne. Puis lance `{{PY}} scripts/audio_qc.py --run-dir {{RUN_DIR}}` : il doit afficher PASS
+  (pas de coupure, fin courte, pauses au moins 5,5 dB sous la voix, bruitages de transition rares, varies et discrets).
 - Masterisation :
   ```sh
   cd "$LIB"
@@ -621,7 +657,9 @@ Le validateur exige aussi la boucle de revue visuelle (`film/out/REVIEW.md` avec
 `## Test du spectateur` et `VERDICT: OK` apres la derniere passe ; `film/out/keys/passe1/` >= 12 jpg ;
 `film/out/keys/passe2/` >= 4 jpg ; `film/out/keys/passe3/` >= 6 jpg extraits de la video ; `film/out/revue_video/` >= 3 planches ;
 `film/out/look/` >= 2 jpg ; `film/voice/asr_report.json` et `film/voice/pause_report.json` propres) et le journal
-`{{RUN_DIR}}/JOURNAL.md` (>= 6 lignes).
+`{{RUN_DIR}}/JOURNAL.md` (>= 6 lignes). Il exige aussi les evenements `shot` dans `events.json` et, dans
+`mix_report.json`, `voice_peak_db` et `foley_events` : bruitages de transition <= 1 sur 3, types varies,
+RMS <= musique des pauses + 3 dB, pic <= pic de la voix − 6 dB (voir 2.3 et 4.4).
 Quand PASS et que tu as relu une derniere fois les livrables : `touch {{RUN_DIR}}/DONE`.
 
 ## 5. Configuration du canal
@@ -755,3 +793,14 @@ Exemples reels de runs precedents, tous refuses maintenant :
 - **Aucune revue de la video** (run 7) : le film a ete livre sans jamais regarder d'images extraites du mp4, apres 1 h 04 de
   travail sur 5 h de budget ; les bugs de mouvement, de transition et de cadrage (objets qui volent, plan vide, bande du plan
   precedent, flèche a cote de l'objet) ne se voient que la. La passe 3 (`scripts/review_sheets.py`) est obligatoire (voir 4.3b).
+- **Meme bruit sur chaque transition** (run 8, silkscreen-poster) : la meme raclette + whoosh sur les 14 transitions du film
+  (14 plans sur 14), RMS −22 dBFS = niveau de la voix (−20,8 dBFS), +8 a +10 dB au-dessus de la musique des pauses (−32 dBFS),
+  pics a −6 dBFS. Le spectateur entend le meme bruit 14 fois, et trop fort. Un changement de plan n'a pas de son par defaut :
+  au plus 1 transition sur 3 porte un bruit, jamais deux fois le meme de suite, matiere/duree/hauteur variees, RMS <= musique
+  des pauses + 3 dB, pic <= pic de la voix − 6 dB (`foley_events` dans `mix_report.json`, controle par `audio_qc.py`).
+- **Plan presque vide** (run 8, S11) : la chute de la danseuse etait perdue au bas d'un cadre beige vide a ~40 % (deux
+  petites maisons sur les bords, personnages minuscules). Remplis le haut du cadre (toits, fenetres, foule, lumiere,
+  mouvement) ou rapproche la camera : pas plus de 25–30 % de surface sans rien d'utile.
+- **Reste de carton qui s'attarde** (run 8, S01) : a la sortie du carton date (« STRASBOURG · JUILLET 1518 »), la raclette
+  ne laissait qu'une barre noire/jaune en l'air dans le ciel pendant ~0,25 s. Une sortie de carton part d'un bloc (glisse,
+  se reduit en largeur ou s'efface d'un coup), jamais en laissant un morceau isole qui ressemble a un objet qui flotte.

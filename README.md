@@ -41,7 +41,7 @@ GitHub Actions (cron 17:00 UTC / workflow_dispatch)
 | `scripts/review_sheets.py` | revue de la video rendue : planches contact horodatees (toutes les 0,5 s), arrets en pleine resolution, alertes images quasi vides et plans fixes (passe 3 du `REVIEW.md`) |
 | `scripts/make_thumbnail.py` | miniature verticale 1080x1920 (image du film + titre geant + accroche, polices OFL) |
 | `scripts/validate_deliverable.py` | controle final bloquant avant publication (format, duree, son, meta, doublons, conformite du rendu) |
-| `scripts/audio_qc.py` | controle du son : coupures totales, fin trop longue sans voix, niveau des pauses, debit de la voix |
+| `scripts/audio_qc.py` | controle du son : coupures totales, fin trop longue sans voix, niveau des pauses, debit de la voix, bruitages de transition (repetes, identiques ou trop forts) |
 | `scripts/video_qc.py` | controle anti-diaporama : compare 5 images du mp4 au rendu HTML (`window.render(t)`) aux memes instants |
 | `scripts/render_budget.py` | estime le temps de rendu en mode CI (4 vCPU, SwiftShader) avant de lancer `video.mjs` |
 | `assets/kits/impasto/` | kit impasto CI : moteur du demo + planches en cache (~8x plus rapide, meme rendu) — voir `KIT.md` |
@@ -179,6 +179,11 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   Son : musique dans la palette du style, ambiance du lieu, foley varie et discret, aucun bruit continu
   (plume en boucle), aucune coupure totale, pas de longue fin sans voix, musique >= 12 dB sous la voix
   pendant les lignes et <= voix - 9 dB dans les pauses (verifie par `audio_qc.py` + `mix_report.json`).
+  **Bruitages de transition : rares et varies** (defaut run 8 : la meme raclette + whoosh sur les 14
+  transitions du film, RMS au niveau de la voix) : au plus 1 transition sur 3 avec un bruit, jamais deux
+  fois le meme de suite, matiere/duree/hauteur variees, RMS <= musique des pauses + 3 dB, pic <= pic de
+  la voix - 6 dB (`shot` dans `events.json`, `voice_peak_db` + `foley_events` dans `mix_report.json`,
+  verifies par `audio_qc.py` et le validateur).
 - **Voix vive** : `qwen_tts.py` cale chaque ligne sur ~4,8 syllabes/s (`--rate`, accelere seulement,
   jamais de ligne ralentie) ; le validateur refuse une voix trop lente (debit median < 4,2 syll/s,
   ligne < 3,5 syll/s ou > 5,4 s). **Une seule phrase courte par ligne** (pas de point ni de virgule a
