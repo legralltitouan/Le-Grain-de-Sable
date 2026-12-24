@@ -497,7 +497,8 @@ def build_resume(run_dir: Path, task: Path, repo: Path, n: int) -> str:
     return (
         f"Reprise de session ({n}) : tu continues la mission du run {run_dir.name} deja commencee (conversation restauree). "
         f"Ne recommence pas de zero : appuie-toi sur ce qui existe deja dans {rel_run}/ (JOURNAL.md, deliverable/film/, "
-        f"images cles, sorties deja rendues) et poursuis {rel_task} jusqu'au bout, en suivant la boucle de revue visuelle "
+        f"images cles, sorties deja rendues) et poursuis {rel_task} jusqu'au bout. Si un rendu video.mjs detache "
+        f"tourne encore (logs/video.log avance), ne le relance pas : attends-le. En suivant la boucle de revue visuelle "
         f"(images cles regardees, REVIEW.md, 2 passes) et le budget de rendu. "
         f"Verifie que {rel_run}/deliverable/ est complet et que scripts/validate_deliverable.py affiche PASS, "
         f"puis cree {rel_run}/DONE (ou {rel_run}/FAILED avec la raison si c'est impossible). Ne pose aucune question."

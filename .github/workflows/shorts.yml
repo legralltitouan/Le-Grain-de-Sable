@@ -74,10 +74,31 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends tmux unzip xz-utils libnss3 libnspr4 libgbm1 libasound2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libpango-1.0-0 libcairo2 fonts-liberation || \
           sudo apt-get install -y -qq --no-install-recommends tmux unzip xz-utils libnss3 libnspr4 libgbm1 libasound2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libatk1.0-0 libatk-bridge2.0-0 libcups2 libpango-1.0-0 libcairo2 fonts-liberation
-          curl -fsSL --retry 3 -o /tmp/ffmpeg.tar.xz https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz
-          mkdir -p /tmp/ffmpeg-static
+          # ffmpeg statique : johnvansickle peut renvoyer une page d'erreur (HTTP 200) ou une archive
+          # tronquee (deja vu : « xz: File format not recognized »). On verifie l'archive avec xz -t,
+          # on reessaie, puis on bascule sur le miroir GitHub BtbN si besoin.
+          fetch_ok=0
+          for url in \
+            "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz" \
+            "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz"; do
+            for try in 1 2 3; do
+              rm -f /tmp/ffmpeg.tar.xz
+              if curl -fsSL --connect-timeout 20 --max-time 240 -o /tmp/ffmpeg.tar.xz "$url" && xz -t /tmp/ffmpeg.tar.xz; then
+                echo "ffmpeg telecharge : $url (essai $try)"
+                fetch_ok=1
+                break 2
+              fi
+              echo "::warning::telechargement ffmpeg invalide ($url, essai $try), nouvel essai"
+              sleep 5
+            done
+          done
+          if [ "$fetch_ok" != "1" ]; then echo "::error::impossible de telecharger une archive ffmpeg valide"; exit 1; fi
+          rm -rf /tmp/ffmpeg-static && mkdir -p /tmp/ffmpeg-static
           tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ffmpeg-static --strip-components=1
-          sudo cp /tmp/ffmpeg-static/ffmpeg /tmp/ffmpeg-static/ffprobe /usr/local/bin/
+          FFMPEG_BIN="$(find /tmp/ffmpeg-static -type f -name ffmpeg | head -1)"
+          FFPROBE_BIN="$(find /tmp/ffmpeg-static -type f -name ffprobe | head -1)"
+          sudo install -m 755 "$FFMPEG_BIN" /usr/local/bin/ffmpeg
+          sudo install -m 755 "$FFPROBE_BIN" /usr/local/bin/ffprobe
           ffmpeg -version | head -1
           tmux -V
 

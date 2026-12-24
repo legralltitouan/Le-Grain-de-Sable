@@ -259,7 +259,7 @@ def main() -> int:
                     help="debit vise en syllabes/s (defaut 4.8 ; 0 = pas de calage)")
     ap.add_argument("--rate-tol", type=float, default=0.10,
                     help="tolerance autour du debit vise avant d'accelerer une ligne (defaut 0.10)")
-    ap.add_argument("--max-speed", type=float, default=1.6, help="vitesse totale maximale (defaut 1.6)")
+    ap.add_argument("--max-speed", type=float, default=1.5, help="vitesse totale maximale (defaut 1.5 ; au-dela, reecrire la ligne plus courte)")
     ap.add_argument("--min-speed", type=float, default=1.0,
                     help="vitesse totale minimale (defaut 1.0 : on ne ralentit jamais une ligne)")
     ap.add_argument("--gap", type=float, default=0.28, help="silence de base entre deux lignes pour --concat (s)")

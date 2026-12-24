@@ -292,11 +292,18 @@ visuelle liee a la phrase est un plan a revoir avant de coder.
    `narration.wav` (piste concatenee avec les blancs) et `narration.json` (debut/fin de chaque ligne
    sur la piste concatenee : utilise-le pour caler la timeline et les sous-titres).
    Les presets `delivery` ajoutent leur direction de jeu a l'instruction de base ; `instruct` par ligne ajoute une precision.
-3. Verifie la voix :
+3. **Verifie la voix (obligatoire, bloquant, meme si le temps manque)** :
    ```sh
    {{PY}} scripts/voice_check.py --lines {{RUN_DIR}}/voice/lines.json --voice-dir {{RUN_DIR}}/voice --report {{RUN_DIR}}/voice/asr_report.json --language fr
    ```
-   Corrige les lignes mal prononcees : reecris `say` (ex. « Mary Celeste » -> « Mari Celeste »), change `seed` ou `delivery`, puis regenere avec `--force` jusqu'a un rapport propre. Verifie aussi qu'aucune ligne ne sonne anglaise.
+   Le rapport `voice/asr_report.json` doit afficher `VOICE CHECK: PASS` (`ok: true`, chaque ligne `ok: true`).
+   **Toute ligne KO** (similarite < 0,86, mot avale, syllabe etrangere, consonance anglaise) est regeneree :
+   reecris `say` (ex. « Mary Celeste » -> « Mari Celeste » ; noms propres simplifies), change `seed` ou
+   `delivery`, raccourcis la phrase si besoin, puis relance qwen_tts avec `--force` et relance `voice_check.py`
+   jusqu'a PASS. Le validateur **refuse** l'absence de `voice/asr_report.json`, un rapport `ok: false` ou une
+   ligne KO : sans rapport ASR propre, pas de DONE. Ne saute jamais ce controle.
+   Le script plafonne l'acceleration a x1.5 (`--max-speed 1.5`) : une ligne qui a besoin de plus est trop longue,
+   reecris-la plus courte (une acceleration forte deforme la voix et donne un accent bizarre).
 4. **Construis la timeline a partir des durees reelles** (`dur.json` + `narration.json`) : la voix dicte le rythme des plans. Les blancs de `pause_before` / `pause_after` sont des respirations : l'image continue de bouger. Aucun temps mort : les plans se coupent sur les accents de la voix, pas apres.
 
 ### 4.3 Image (100 % code)
@@ -342,6 +349,11 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
    **instrument de coin** (si present : releve pour chaque plan ou il apparait son titre, sa valeur, sa comparaison
    et sa duree — s'il reste plus de 4 s, si un mot est du jargon, si une valeur est absurde, fausse ou hors sujet =
    defaut a corriger ou instrument a retirer), **dernier plan** (pas de grande zone vide > ~25 % de l'ecran),
+   **propres a chaque plan** : aucun reste d'un autre plan visible (fleche de mesure, callout, cerne, etiquette
+   qui resurgit quand la camera bouge : efface chaque annotation a la fin de son plan), aucun trait/cerne/annotation
+   par-dessus un personnage, aucune main ni animal laisse blanc/contour vide (mains pleines et colorees, animal
+   lave comme un personnage), aucun plan large avec plus de ~25–30 % de papier vide, aucun objet ni decor coupe
+   par le bord (maisons, piste d'empreintes), sous-titre jamais pose sur un objet cle (ex. piste d'empreintes),
    et **pertinence** (ce que la voix dit = ce que l'image montre).
 
    **Test du spectateur (obligatoire, a la fin de `REVIEW.md`)** : un tableau ou tu te mets a la place de
@@ -393,9 +405,11 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
     par image ne redessiner que ce qui bouge ; pas de `ctx.filter='blur(...)'` ni de `shadowBlur` sur de grandes
     surfaces dans la boucle de rendu (fleches une fois au chargement).
   - Garder 1080x1920 et **24 ou 30 i/s** (jamais 8/10/12 i/s dupliques, jamais d'images fixes).
-- **Lancer le rendu complet tot, en arriere-plan** : des que le film passe `readcheck` et que 8 stills sont
-  bons (au plus tard a T+100 min), lancer `video.mjs` en tache de fond (log dans `{{RUN_DIR}}/logs/video.log`) et,
-  pendant qu'il tourne, finir musique, miniature, meta, srt. Verifier la vitesse sur les 2 premieres lignes de
+- **Lancer le rendu complet tot, en arriere-plan et DETACHE** : des que le film passe `readcheck` et que 8 stills sont
+  bons (au plus tard a T+100 min), lancer `video.mjs` en session detachee (`setsid nohup ... > {{RUN_DIR}}/logs/video.log 2>&1 < /dev/null &`)
+  et, pendant qu'il tourne, finir musique, miniature, meta, srt. Important : si la session Freebuff expire, le
+  pilote relance tmux avec `--continue` et tue les processus attaches a tmux ; un rendu lance avec `setsid` continue
+  (un rendu attache a ete tue a 60 images au test 6). Si un rendu detache tourne deja (logs/video.log avance), ne le relance pas. Verifier la vitesse sur les 2 premieres lignes de
   progression (`w0 60/656 120s` = 60 images/worker en 120 s) : si le rythme reel depasse de 1,5x l'estimation,
   arreter, alleger (bakeSS:1, moins de planches, pre-rendu 2D) et relancer — ne jamais laisser tourner quelque
   chose qui finira apres la limite.
@@ -629,3 +643,19 @@ Exemples reels de runs precedents, tous refuses maintenant :
 - **Miniature** : fond avec « CARL WEBB » a moitie cache par le titre et bande de sol verte en haut du cadre.
   Choisis un fond sans texte du film, ou recadre/zoome sur la zone utile (focus + zoom) et verifie la miniature
   entiere avant de valider.
+- **Annotations qui restent sur la page** (crayon-book, run 6) : la fleche rouge « 10 cm » du plan 3, dessinee
+  une fois pour toutes, resurgissait en haut du cadre des plans 4 a 7 quand la camera montait. Efface chaque
+  annotation (fleche de mesure, callout, cerne, etiquette) a la fin de son plan ; aucun reste d'un plan ne doit
+  apparaitre dans un autre plan.
+- **Annotation par-dessus un personnage** (run 6) : les cernes rouges autour des empreintes passaient devant le
+  corps du temoin. Aucun trait, cerne ou etiquette ne traverse un personnage.
+- **Main en anneau vide, animal non lave** (run 6) : la main de Richard Owen etait un grand cercle jaune au fond
+  papier, le corps du blaireau restait blanc. Une main est une forme pleine et coloree, a la bonne taille ;
+  un animal est lave comme un personnage (pas de figure blanche).
+- **Plans larges vides ou coupes** (run 6) : village tasse en bas avec ~60 % de papier vide et piste d'empreintes
+  coupee par le bord bas ; « feuillage » = rectangle vert plat avec la moitie du cadre vide. Remplis le cadre
+  (objet >= un tiers de la hauteur), pas plus de ~25–30 % de papier vide, rien d'important coupe par un bord.
+- **Sous-titre sur la piste d'empreintes** (run 6) : le sous-titre passait sur les empreintes (objet cle). Change
+  la position du sous-titre (`subY`) quand l'objet cle occupe la zone basse.
+- **Voix jamais verifiee par ASR** (run 6) : l'agent a saute `voice_check.py`, des lignes gardaient un accent
+  etranger. Le controle ASR est maintenant obligatoire et bloquant (voir 4.2.3).

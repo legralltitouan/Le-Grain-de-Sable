@@ -215,6 +215,48 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
     else:
         warn("film/voice/lines.json ou durees introuvables : debit de la voix non verifie")
 
+    # --- 2c-bis. controle ASR de la voix (voice_check.py, voir 4.2.3) --------------------
+    # Chaque ligne est transcrite par Qwen3-ASR et comparee au texte attendu : les lignes mal
+    # prononcees (mot avale, accent etranger) sont regenerees avant DONE. Rapport obligatoire.
+    asr_path = film / "voice" / "asr_report.json"
+    if film.is_dir():
+        if not asr_path.is_file():
+            err("controle ASR de la voix manquant : film/voice/asr_report.json (lance scripts/voice_check.py, voir 4.2.3)")
+        else:
+            try:
+                asr = json.loads(asr_path.read_text(encoding="utf-8"))
+                alines = asr.get("lines") if isinstance(asr, dict) else None
+                if not isinstance(alines, list) or not alines:
+                    err("voice/asr_report.json : liste 'lines' manquante ou vide")
+                else:
+                    bad_asr = [r for r in alines if not r.get("ok")]
+                    sims = []
+                    for r in alines:
+                        try:
+                            sims.append(float(r.get("similarity") or 0.0))
+                        except (TypeError, ValueError):
+                            pass
+                    info["voice_asr"] = {"ok": bool(asr.get("ok")), "lines": len(alines),
+                                         "min_similarity": min(sims) if sims else 0.0,
+                                         "threshold": asr.get("threshold")}
+                    if (not asr.get("ok")) or bad_asr:
+                        detail = ", ".join(
+                            f"{r.get('id', '?')} (sim {r.get('similarity', '?')}, entendu: {str(r.get('heard', ''))[:40]!r})"
+                            for r in bad_asr[:6])
+                        err(f"voix : controle ASR en echec sur {len(bad_asr)} ligne(s) : {detail or 'ok=false'} — regenere "
+                            "ces lignes (seed / say / delivery) avec --force puis relance scripts/voice_check.py")
+                    lines_json = film / "voice" / "lines.json"
+                    if lines_json.is_file():
+                        try:
+                            n_exp = len(json.loads(lines_json.read_text(encoding="utf-8")))
+                        except Exception:  # noqa: BLE001
+                            n_exp = 0
+                        if n_exp and len(alines) < n_exp:
+                            err(f"voice/asr_report.json : {len(alines)} ligne(s) verifiee(s) sur {n_exp} — relance "
+                                "voice_check.py apres toute regeneration de ligne")
+            except Exception as exc:  # noqa: BLE001
+                err(f"voice/asr_report.json illisible : {exc}")
+
     # --- 2d. equilibre du mix (rapport ecrit par mix.py) ----------------------------
     mix_rep_path = film / "out" / "mix_report.json"
     if not mix_rep_path.is_file():

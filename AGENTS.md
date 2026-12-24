@@ -100,7 +100,8 @@ suit les regles ci-dessous.
 - Images du film : 100 % code (HTML/CSS/Canvas/SVG/three.js), deterministe, 1080x1920.
 - Voix : Qwen3-TTS (francais d'abord ; jamais de voix anglaise). Musique et foley : synthese ou
   echantillons libres listes dans `CREDITS`.
-- Controle : stills de style, 2 planches contact, controle de lecture, ASR, loudness -14 LUFS,
+- Controle : stills de style, 2 planches contact, controle de lecture, ASR obligatoire
+  (`film/voice/asr_report.json` propre, bloquant pour le validateur), loudness -14 LUFS,
   aucune image noire.
 - Faits verifies et sources citees dans `FACTS.md` et `meta.json`. Pas de logos, photos ou musiques protegees.
 - Aucune mention LemoLab / Lemo-Opuscar a l'ecran.
