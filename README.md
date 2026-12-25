@@ -7,20 +7,21 @@ sans jamais refaire deux fois le meme sujet.
 Depot : <https://github.com/legralltitouan/Le-Grain-de-Sable>
 
 ```
-GitHub Actions (cron 17:00 UTC / workflow_dispatch)
+GitHub Actions (cron 07:00 / 11:00 / 14:00 UTC ~ 8h/12h/15h Paris + workflow_dispatch)
 │
+├─ 0. guard        scripts/schedule_helper.py → ignore les filets si déjà publié aujourd'hui + calcule J+1 16:00 Paris
 ├─ 1. Setup        Node 22, Python 3.12, ffmpeg 7+, tmux, Lemo-Opuscar (+ Chromium), speech.cpp (Qwen3-TTS + ASR), Freebuff CLI
-├─ 2. prepare      scripts/pipeline.py prepare → style suivant de la rotation → work/<run>/TASK.md
+├─ 2. prepare      scripts/pipeline.py prepare → style suivant de la rotation (11 styles) → work/<run>/TASK.md
 ├─ 3. Production   scripts/agent_run.sh → Freebuff CLI pilote dans tmux (raisonnement Max)
 │                    └─ l'agent realise le film avec Lemo-Opuscar :
 │                       sujet neuf → recherche → TREATMENT.md → animation code 1080x1920
-│                       → voix Qwen3-TTS (ryan / aiden / vivian ; ton, vitesse, blancs par ligne)
-│                       → musique/foley → rendu headless → mix/mux -14 LUFS
-│                       → miniature verticale 1080x1920 → meta.json (titre, description, tags, #) → DONE
-├─ 4. publish      scripts/validate_deliverable.py (format, duree, son, meta, doublons)
-│                    → scripts/upload_youtube.py (YouTube Data API v3, upload + miniature)
+│                       → voix Qwen3-TTS (ryan / vivian ; ton varie, max x1.28, sans trous >= 0,38 s)
+│                       → musique/foley → rendu headless → mix/mux -14 LUFS (grain adapte)
+│                       → miniature verticale 1080x1920 (5 layouts, hors transition) → meta.json → DONE
+├─ 4. publish      scripts/validate_deliverable.py (format, duree, son, voix, miniature, meta, doublons)
+│                    → scripts/upload_youtube.py (YouTube Data API v3, upload programme J+1 16h + miniature)
 │                    → scripts/registry.py : state/published.json + state/published.txt
-└─ 5. State        commit de state/published.* sur main (le registre est lu au run suivant)
+└─ 5. State        commit de state/rotation.json et state/published.* sur la branche active
 ```
 
 ## Arborescence
@@ -36,10 +37,11 @@ GitHub Actions (cron 17:00 UTC / workflow_dispatch)
 | `scripts/agent_run.sh` | lance l'agent : Freebuff (tmux) par defaut, OpenCode / Kilo en option |
 | `scripts/freebuff_ci.py` | pilote tmux du CLI Freebuff : boot, `/reasoning` Max (ou le plus haut niveau du modele), consigne courte vers `TASK.md`, boites d'admission (texte journalise, attente + nouvel essai), reprise `--continue`, arret net si quota Freebuff epuise (0:00 heures restantes), journal + captures, DONE |
 | `scripts/seed_freebuff_ci.py` | installe les identifiants Freebuff depuis les secrets GitHub |
-| `scripts/qwen_tts.py` | voix hors-ligne Qwen3-TTS (`ryan`, `vivian`, ...) : `delivery`, `speed`, blancs ; 2 prises par ligne (la mieux notee par ASR, sans trou de parole >= 0,42 s) ; WAV par ligne + `dur.json` + `narration.wav` + `narration.json` + `pause_report.json` |
+| `scripts/qwen_tts.py` | voix hors-ligne Qwen3-TTS (`ryan`, `vivian`) : prétraitement français parlé, `delivery` varié, 3 prises (ASR + naturelle proche de x1.0 + sans trou >= 0,38 s), `--max-speed 1.28` |
+| `scripts/schedule_helper.py` | calcul du créneau YouTube **demain 16:00 Europe/Paris** et vérification du filet quotidien (crons 8h / 12h / 15h) |
 | `scripts/voice_check.py` | controle de la voix avec Qwen3-ASR (similarite texte/transcription) |
 | `scripts/review_sheets.py` | revue de la video rendue : planches contact horodatees (toutes les 0,5 s), arrets en pleine resolution, alertes images quasi vides et plans fixes (passe 3 du `REVIEW.md`) |
-| `scripts/make_thumbnail.py` | miniature verticale 1080x1920 (image du film + titre geant + accroche, polices OFL) |
+| `scripts/make_thumbnail.py` | miniature verticale 1080x1920 : 5 mises en page (`cinema`, `dossier`, `poster`, `split`, `spotlight`), palettes par style, zone sure basse 260 px |
 | `scripts/validate_deliverable.py` | controle final bloquant avant publication (format, duree, son, meta, doublons, conformite du rendu) |
 | `scripts/audio_qc.py` | controle du son : coupures totales, fin trop longue sans voix, niveau des pauses, debit de la voix, bruitages de transition (repetes, identiques ou trop forts) |
 | `scripts/video_qc.py` | controle anti-diaporama : compare 5 images du mp4 au rendu HTML (`window.render(t)`) aux memes instants |
@@ -106,13 +108,13 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   --report work/<id>/voice/asr_report.json --language fr
 ```
 
-## Voix (Qwen3-TTS : ryan, aiden, vivian)
+## Voix (Qwen3-TTS : ryan, vivian)
 
 - **Moteur : [Qwen3-TTS](https://github.com/nyosegawa/speech.cpp)** (`qwen3-tts-1.7b`, hors-ligne,
-  GPU Vulkan si present, sinon CPU). Neuf voix disponibles ; le canal en utilise trois :
+  GPU Vulkan si present, sinon CPU). Neuf voix disponibles ; le canal en utilise deux :
   - `ryan` : narrateur par defaut (homme, voix dynamique au rythme soutenu) ;
-  - `aiden` : personnage masculin, temoin, confession, alerte ;
-  - `vivian` : personnage feminin, victime, lettre.
+  - `vivian` : personnage feminin, 1 a 2 repliques courtes.
+  - `aiden` est ecarte (accent anglais et pauses longues).
 - **Francais fluide** : chaque ligne est generee avec `--language fr` et une instruction de base
   (`voice.instruct` dans `config/channel.json`) qui impose un francais standard naturel.
 - **Jeu par ligne** dans `voice/lines.json` :
@@ -195,10 +197,11 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
 - **Voix vive** : `qwen_tts.py` cale chaque ligne sur ~4,8 syllabes/s (`--rate`, accelere seulement,
   jamais de ligne ralentie) ; le validateur refuse une voix trop lente (debit median < 4,2 syll/s,
   ligne < 3,5 syll/s ou > 5,4 s). **Une seule phrase courte par ligne** (pas de point ni de virgule a
-  l'interieur) ; chaque ligne est generee en 2 prises et le script garde la prise la mieux notee par
-  Qwen3-ASR (>= 0,93) et sans trou de parole >= 0,42 s (`film/voice/pause_report.json`, bloquant :
-  toute ligne `choppy` est coupee en deux). Voix : `ryan` narrateur, `vivian` pour 1 a 2 repliques
-  feminines courtes (`aiden` ecarte : accent et pauses).
+  l'interieur) ; chaque ligne est generee en 3 prises et le script garde la prise la plus naturelle
+  (vitesse proche de x1.0, acceleration > x1.25 penalisee), la mieux notee par Qwen3-ASR (>= 0,93) et
+  sans trou de parole >= 0,38 s (`film/voice/pause_report.json`, bloquant : toute ligne `choppy` est
+  coupee en deux ; acceleration plafonnee a x1.28, refus au-dela de x1.35). Voix : `ryan` narrateur,
+  `vivian` pour 1 a 2 repliques feminines courtes (`aiden` ecarte : accent et pauses).
 - **Animation sans bug** : personnages complets et colores des le premier plan, poses credibles
   (chute = pose au sol dediee), figurants dessines proprement (jamais de batons/blobs), transitions
   qui atterrissent sur la premiere image du plan suivant ; 8 a 10 stills relus avant DONE.

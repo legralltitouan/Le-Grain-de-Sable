@@ -18,16 +18,18 @@ installees par le workflow. Ne relance pas l'installation.
    sont deja installees dans `$HOME/lemo-opuscar`.
 3. Le brief complet, le contrat de sortie et le registre des sujets deja publies sont dans
    `work/<run_id>/TASK.md` (fichier `TASK.md` a la racine du run).
-4. Outils du depot : `scripts/qwen_tts.py` (voix Qwen3-TTS : `ryan`, `aiden`, `vivian`, avec
-   `delivery`, `speed`, `pause_before` / `pause_after`), `scripts/voice_check.py`,
-   `scripts/make_thumbnail.py`, `scripts/validate_deliverable.py`, `scripts/render_budget.py`.
+4. Outils du depot : `scripts/qwen_tts.py` (voix Qwen3-TTS : `ryan` narrateur, `vivian` femme 1–2 repliques ;
+   jamais `aiden` ; `--takes 3`, `--max-pause 0.38`, `--max-speed 1.28`), `scripts/voice_check.py`,
+   `scripts/make_thumbnail.py` (5 layouts : `cinema`, `dossier`, `poster`, `split`, `spotlight`,
+   image source extraite de `short.mp4` hors transition), `scripts/schedule_helper.py`,
+   `scripts/validate_deliverable.py`, `scripts/render_budget.py`.
 5. **Meme process qu'en local** : `TREATMENT.md` d'abord, puis look (3 images de style / planche de modele
-   regardees), puis images cles `film/out/keys/passe1/` > regardees > `film/out/REVIEW.md` > corrigees >
-   `film/out/keys/passe2/` > relues > `VERDICT: OK` > seulement ensuite le rendu complet. Note chaque etape
-   dans `work/<run_id>/JOURNAL.md`.
+   regardees), puis images cles `film/out/keys/passe1/` (>= 12) > regardees > `film/out/REVIEW.md` > corrigees >
+   `film/out/keys/passe2/` (>= 4, reellement re-rendues) > relues > rendu complet > passe 3 (`scripts/review_sheets.py`) >
+   `VERDICT: OK`. Note chaque etape dans `work/<run_id>/JOURNAL.md`.
 6. Livre `work/<run_id>/deliverable/` puis ecris `work/<run_id>/DONE` (derniere action).
 
-## Styles de la rotation
+## Styles de la rotation (11 styles 100 % code)
 
 Tous existent dans la bibliotheque (`$HOME/lemo-opuscar/styles/<slug>/STYLE.md`) et se produisent
 en code, sans generateur d'images externe :

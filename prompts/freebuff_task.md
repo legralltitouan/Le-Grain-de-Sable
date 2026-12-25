@@ -88,6 +88,16 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
   plan. Le validateur re-rend 5 images du film HTML a des instants pris au hasard et les compare au mp4 :
   tout ecart (diaporama, video etrangere, sous-titres figes) = echec de validation. Si le rendu est trop lent,
   on allege le moteur (voir 4.3, budget de rendu) — on ne remplace JAMAIS l'animation par des images fixes.
+- **Qualite de voix niveau studio (type ElevenLabs avec Qwen3-TTS)** :
+  - Utilise **`{{SPEAKER}}`** (`ryan`) en narrateur principal, et **`vivian`** uniquement pour 1–2 repliques feminines courtes si le recit le justifie. **N'utilise jamais `aiden`**.
+  - **Ne force JAMAIS `speed > 1.25` ni `--max-speed > 1.32`** (sinon `validate_deliverable.py` refuse : voix robotique acceleree !). Si une ligne s'etire trop, **raccourcis la phrase** ou change `seed` au lieu d'accelerer.
+  - **Noms propres et mots etrangers dans `say`** : ecris-les phonetiquement en francais si besoin (ex. « Mary Celeste » -> « Mari Celeste », mais verifie l'ASR ; « Dei Gratia » -> « Déi Gratsia » si Qwen lit les lettres « D I »). Relis toujours le champ `heard` de `asr_report.json` !
+  - **Varie vraiment le jeu (`delivery`)** : au moins 4 tons distincts par film (`narration`, `suspense`, `murmure` pour un secret, `grave` pour un verdict, `urgence` pour une acceleration, `cri` si alerte justifiee, `doux` / `triste`).
+  - **Chaine vocale dans `mix.py`** : applique un passe-haut ~80 Hz, une legere compression douce (ratio ~2.5:1) et un EQ de presence chaleureux (+2 dB vers 3 kHz) pour un rendu proche d'un micro studio podcast/ElevenLabs.
+- **Grain & poids du mp4** : pour les styles plats, vectoriels, halftone ou dossier, utilise un grain **faible (0–2)** dans `mux.sh` (un grain trop fort gonfle le short a > 200 Mo pour 55 s ! Vise **15–50 Mo** nets en `yuv420p` / `bt709`).
+- **Miniature (pas d'image de transition)** : extrais `frame.jpg` **directement depuis `short.mp4`** au
+  **milieu d'un plan stable** (pas dans `film/out/look/` : le validateur le signale ; jamais a moins de
+  0,35 s d'une coupe `shot` : `validate_deliverable.py` refuse une frame en pleine transition !).
 - **Interdits son (non negociables)** : aucun bruit continu ou repete (grattement de plume en
   boucle, **meme bruit de transition a chaque coupe**), aucun son plus fort que la musique ou la voix,
   aucune coupure totale du son (voix + musique + bruitages a zero), aucune longue fin sans voix,
@@ -332,7 +342,7 @@ visuelle liee a la phrase est un plan a revoir avant de coder.
 1. Ecris `{{RUN_DIR}}/voice/lines.json` : liste d'objets
    `{"id":"l01","text":"...","say":"...","voice":"ryan","delivery":"narration","speed":1.0,"pause_after":0.25}`.
    - `text` = sous-titre affiche (chiffres en chiffres). `say` = texte prononce (nombres ecrits en toutes lettres, noms propres simplifies pour une prononciation francaise propre).
-   - `voice` : `{{SPEAKER}}` (narrateur), `aiden` (homme), `vivian` (femme). `delivery` : ton (tableau 2.1). `speed` : optionnel, entre 1.0 et 1.25 (jamais < 1.0). `pause_before` / `pause_after` : optionnels, en secondes. `instruct` : optionnel, precision de jeu en anglais. `seed` : optionnel, pour rejouer une prise identique.
+   - `voice` : `{{SPEAKER}}` (narrateur), `vivian` (femme, 1–2 repliques courtes) ; jamais `aiden`. `delivery` : ton (tableau 2.1). `speed` : optionnel, entre 1.0 et 1.25 (jamais < 1.0). `pause_before` / `pause_after` : optionnels, en secondes. `instruct` : optionnel, precision de jeu en anglais. `seed` : optionnel, pour rejouer une prise identique.
    - Une ligne = **une seule phrase courte** (1,5–4,5 s, jamais plus de 5 s), sans point ni virgule a l'interieur. Deux phrases dans la meme ligne = deux lignes separees (sinon le modele marque une pause de 0,5–0,7 s et la voix devient sacadee). Ordonne les lignes dans l'ordre de narration.
    - Le script cale chaque ligne sur **{{VOICE_RATE}} syllabes/s** (`--rate {{VOICE_RATE}}`) : il accelere seulement si le modele a etire la ligne. Verifie a la fin du log `[done] ... debit median` : il doit etre entre **4,4 et 5,4 syl/s**, sans ligne sous 3,8. Sinon, raccourcis les lignes trop longues et regenere avec `--force`.
    - Plan de voix : note dans `TREATMENT.md`, pour chaque ligne, la voix, le ton, la vitesse et les blancs choisis (et pourquoi).
@@ -345,8 +355,9 @@ visuelle liee a la phrase est un plan a revoir avant de coder.
    `narration.wav` (piste concatenee avec les blancs), `narration.json` (debut/fin de chaque ligne
    sur la piste concatenee : utilise-le pour caler la timeline et les sous-titres) et `pause_report.json`
    (trous de parole internes de chaque ligne, liste `choppy_lines`).
-   Chaque ligne est generee en **2 prises** (`--takes 2`, defaut) : le script garde la prise la mieux notee
-   par Qwen3-ASR (similarite >= 0,93) et sans trou de parole >= 0,42 s (`--max-pause`).
+   Chaque ligne est generee en **3 prises** (`--takes 3`, defaut) : le script garde la prise la plus
+   naturelle (vitesse proche de x1.0, acceleration > x1.25 penalisee), la mieux notee par Qwen3-ASR
+   (similarite >= 0,93) et sans trou de parole >= 0,38 s (`--max-pause`).
    Les presets `delivery` ajoutent leur direction de jeu a l'instruction de base ; `instruct` par ligne ajoute une precision.
 3. **Verifie la voix (obligatoire, bloquant, meme si le temps manque)** :
    ```sh
@@ -359,10 +370,11 @@ visuelle liee a la phrase est un plan a revoir avant de coder.
    jusqu'a PASS. Le validateur **refuse** l'absence de `voice/asr_report.json`, un rapport `ok: false` ou une
    ligne KO : sans rapport ASR propre, pas de DONE. Ne saute jamais ce controle.
    **Trous de parole (voix sacadee « mot par mot »)** : a la fin de qwen_tts.py, lis la ligne `[voix] trous de parole`
-   et `voice/pause_report.json`. Toute ligne `choppy` (trou >= 0,42 s entre deux mots) est coupee en deux lignes
+   et `voice/pause_report.json`. Toute ligne `choppy` (trou >= 0,38 s entre deux mots) est coupee en deux lignes
    plus courtes (une phrase = une ligne, sans virgule), puis regeneree avec `--force` (et `voice_check.py` relance).
    Le validateur **refuse** `pause_report.json` absent ou une ligne `choppy`.
-   Le script plafonne l'acceleration a x1.5 (`--max-speed 1.5`) : une ligne qui a besoin de plus est trop longue,
+   Le script plafonne l'acceleration a x1.28 (`--max-speed 1.28`, plafond dur 1.32) : au-dela de x1.35 le
+   validateur refuse la ligne (x1.26–1.35 = avertissement). Une ligne qui a besoin de plus est trop longue :
    reecris-la plus courte (une acceleration forte deforme la voix et donne un accent bizarre).
 4. **Construis la timeline a partir des durees reelles** (`dur.json` + `narration.json`) : la voix dicte le rythme des plans. Les blancs de `pause_before` / `pause_after` sont des respirations : l'image continue de bouger. Aucun temps mort : les plans se coupent sur les accents de la voix, pas apres.
 
@@ -652,18 +664,21 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
 | `meta.json` | metadonnees YouTube (voir 4.7) |
 | `film/` | projet source complet : `index.html`, `build.sh`, `events.json`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `subtitles_fr.srt`, `final.mp4`, `poster.jpg`, `out/` (video, mix, `mix_report.json`, `REVIEW.md`, `keys/`, `revue_video/`, `look/`), `voice/` (lines.json, dur.json, wavs, narration.wav, narration.json, `asr_report.json`, `pause_report.json`) |
 
-### 4.6 Miniature verticale 9:16 (design dedie, pas une capture brute)
+### 4.6 Miniature verticale 9:16 (design dedie, varie et captivant)
 1. Extrais 2–3 images fortes du film **sans texte incruste ni sous-titre** si possible (`ffmpeg -ss <t> -i short.mp4 -frames:v 1 -q:v 2 frame.jpg`).
 2. Choisis celle qui raconte l'histoire au premier regard (gros plan, contraste, regard/silhouette/objet).
-3. Compose la miniature 1080x1920 avec le generateur fourni :
+3. Compose la miniature 1080x1920 avec le generateur fourni (5 mises en page disponibles : `cinema`, `dossier`, `poster`, `split`, `spotlight`, ou `auto` selon le style `{{STYLE}}`) :
    ```sh
    {{PY}} scripts/make_thumbnail.py --spec {{RUN_DIR}}/deliverable/thumbnail.json --out {{RUN_DIR}}/deliverable/thumbnail.jpg
    ```
-   Spec : `{"frame":"<image verticale 1080x1920>","kicker":"L'AFFAIRE EN 60 SECONDES","title":"LIGNE 1\nLIGNE 2","highlight":"MOT","footline":"phrase de 3 a 7 mots","accent":"#FFD23F","focus":[0.5,0.42],"zoom":1.06}`.
-   - `title` : 2 a 5 mots maximum, enormes, lisibles en tout petit. `highlight` = un mot du titre mis en couleur d'accent.
+   Spec : `{"frame":"<image verticale 1080x1920>","style":"{{STYLE}}","layout":"auto","kicker":"1872 · ATLANTIQUE","badge":"AFFAIRE CLASSEE","title":"LIGNE 1\nLIGNE 2","highlight":"MOT","footline":"phrase de 3 a 7 mots","focus":[0.5,0.42],"zoom":1.06}`.
+   - `style`: `"{{STYLE}}"` (applique automatiquement la palette du style si `accent` n'est pas force).
+   - `layout`: `"auto"` ou choisis le plus adapte a ton cadrage : `poster` place le titre en HAUT si le sujet principal est en bas ; `spotlight` ajoute un cercle d'indice (`"callout": [x, y, rayon]`) ; `dossier` ajoute un tampon incline et un cadre enquete ; `split` met un cartouche editorial net ; `cinema` centre le titre en bas.
+   - `kicker`: court et specifique au sujet (ex. lieu + annee `"1872 · ATLANTIQUE"`, `"PARIS · 1888"`) — ne repete jamais un slogan generique identique.
+   - `title` : 2 a 5 mots maximum, enormes, lisibles en tout petit. `highlight` = un mot du titre mis en valeur dans un bandeau d'accent.
    - `footline` : une promesse courte (ex. "10 disparus. Aucune trace."). Pas de mensonge ni de clique-bait vulgaire.
-   - Le generateur place le kicker en haut et le titre dans la partie basse, au-dessus de la zone sure (260 px).
-4. **Regarde l'image** (lis le JPEG) et verifie : format 1080x1920, contraste, texte dans le cadre, rien de coupe, visage/objet cle visible, pas de texte parasite du film derriere le titre (un nom, un tampon ou un mot du film a moitie cache par le titre = choisir une autre image ou recadrer), pas de bande vide ou hors sujet (sol, ciel, bord de page) en haut ou en bas. Itere si besoin.
+   - La zone sure basse (260 px) est automatiquement preservee pour l'interface YouTube Shorts.
+4. **Regarde l'image** (lis le JPEG) et verifie : format 1080x1920, contraste, texte dans le cadre, rien de coupe, visage/objet cle visible, pas de texte parasite du film derriere le titre (un nom, un tampon ou un mot du film a moitie cache par le titre = choisir une autre image, un autre `layout` comme `poster` ou `split`, ou recadrer), pas de bande vide ou hors sujet. Itere si besoin.
 
 ### 4.7 `meta.json` (contrat strict — tout en francais, sans balises HTML)
 ```json
@@ -679,7 +694,7 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
   "language": "fr",
   "duration_s": 58.2,
   "style": "{{STYLE}}",
-  "voice": "qwen3-tts / {{SPEAKER}} (+ aiden, vivian)",
+  "voice": "qwen3-tts / {{SPEAKER}} (+ vivian)",
   "sources": ["https://source1", "https://source2", "https://source3"],
   "credits": "voix Qwen3-TTS (qwen3-tts-1.7b, speech.cpp) ; polices OFL ... ; echantillons CC0 ..."
 }

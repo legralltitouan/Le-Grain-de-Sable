@@ -77,6 +77,11 @@ def digits_to_words(text: str) -> str:
 def normalize(text: str) -> str:
     text = unicodedata.normalize("NFKD", text or "")
     text = "".join(c for c in text if not unicodedata.combining(c)).lower()
+    # abreviations courantes : le TTS les prononce en clair (« Mme » -> « madame »)
+    text = re.sub(r"\bmme\b\.?", "madame", text)
+    text = re.sub(r"\bmr\b\.?", "monsieur", text)
+    text = re.sub(r"\bm\.", " monsieur ", text)
+    text = re.sub(r"\bdr\b\.?", "docteur", text)
     text = digits_to_words(text)
     text = re.sub(r"[^a-z0-9]+", " ", text)
     return " ".join(text.split())

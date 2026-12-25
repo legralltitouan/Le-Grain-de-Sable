@@ -1,36 +1,70 @@
 name: Shorts Factory
 
-# Un short par execution : l'agent Freebuff (raisonnement Max, pilote dans tmux) produit le film,
-# le pipeline valide, publie sur YouTube, puis met a jour le registre state/published.* pour ne
-# jamais refaire un sujet deja publie.
+# Pipeline quotidien automatise :
+#   - 08:00 Paris (07:00 UTC hiver / 06:00 UTC ete) : lancement principal -> programme J+1 a 16:00 Paris
+#   - 12:00 Paris (11:00 UTC hiver / 10:00 UTC ete) : filet de securite n°1 (relance si rien publie aujourd'hui)
+#   - 15:00 Paris (14:00 UTC hiver / 13:00 UTC ete) : filet de securite n°2 (relance si rien publie aujourd'hui)
+# Note : GitHub Actions cron est en UTC ; on utilise 07:00, 11:00 et 14:00 UTC (heure d'hiver Paris).
+# En ete (CEST, UTC+2), cela correspond a 09:00, 13:00 et 16:00 Paris — la programmation J+1 16:00 Paris
+# est toujours calculee exactement avec le fuseau Europe/Paris par scripts/schedule_helper.py.
 
+# ESSAI (25/12/2026) : crons suspendus le temps de l'essai de la branche je_veux_que_tu et de la decision.
+# A reactiver ensuite : 0 7 * * * (~08h Paris), 0 11 * * * (~12h Paris), 0 14 * * * (~15h Paris).
 on:
-  schedule:
-    # Tous les jours a 17:00 UTC (18:00 Paris en hiver, 19:00 en ete)
-    - cron: "0 17 * * *"
   workflow_dispatch:
     inputs:
-      topic:
-        description: "Sujet impose (vide = l'agent choisit un sujet neuf)"
-        required: false
-        default: ""
       style:
-        description: "Style Lemo-Opuscar (vide = style suivant de la rotation config/channel.json)"
+        description: "🎨 Style visuel (auto = suivant de la rotation)"
+        type: choice
+        options:
+          - auto
+          - urban-sketch
+          - impasto
+          - halftone-dossier
+          - flat-space-explainer
+          - crayon-book
+          - paper-lantern
+          - silkscreen-poster
+          - vintage-collage
+          - spy-titles
+          - assembly-line-diagram
+          - rubber-hose
+        default: auto
+      topic:
+        description: "📝 Sujet impose (laisser vide = l'agent choisit un mystere neuf)"
         required: false
         default: ""
       dry_run:
-        description: "Simulation : genere et valide, ne publie pas, ne modifie pas le registre"
+        description: "🧪 Simulation (genere + valide, ne publie PAS sur YouTube)"
         type: boolean
         default: false
+      schedule_mode:
+        description: "⏰ Mode de publication YouTube"
+        type: choice
+        options:
+          - demain-16h
+          - immediat
+        default: demain-16h
       privacy:
-        description: "Visibilite YouTube"
+        description: "🔒 Visibilite (utilise uniquement en mode immediat)"
         type: choice
-        options: [public, unlisted, private]
+        options:
+          - public
+          - unlisted
+          - private
         default: public
+      force_run:
+        description: "🔁 Forcer le run meme si une video a deja ete publiee aujourd'hui"
+        type: boolean
+        default: false
       agent_provider:
-        description: "Agent de production"
+        description: "🤖 Agent de production"
         type: choice
-        options: [freebuff, auto, opencode, kilo]
+        options:
+          - freebuff
+          - auto
+          - opencode
+          - kilo
         default: freebuff
 
 permissions:
@@ -46,7 +80,68 @@ env:
   LEMO_COLOR: bt709
 
 jobs:
+  guard:
+    name: "🛡️ Verification du jour (filet de securite)"
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+      publish_at: ${{ steps.slot.outputs.publish_at }}
+      publish_at_local: ${{ steps.slot.outputs.publish_at_local }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verifier si un short a deja ete publie aujourd'hui
+        id: check
+        run: |
+          ARGS=(check-today --tz Europe/Paris)
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            ARGS+=(--count-dry-run)   # en mode simulation (SHORTS_DRY_RUN=1), un dry-run du jour compte comme fait
+          fi
+          OUT="$(python3 scripts/schedule_helper.py "${ARGS[@]}")"
+          echo "$OUT"
+          ALREADY="$(printf '%s\n' "$OUT" | grep -q 'ALREADY_DONE=true' && echo true || echo false)"
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$ALREADY" = "true" ]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "✅ Un short a deja ete produit/publie aujourd'hui. Filet cron ignore." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force_run }}" != "true" ] && [ "${{ inputs.dry_run }}" != "true" ] && [ "$ALREADY" = "true" ]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "⚠️ Un short existe deja pour aujourd'hui. Coche 'Forcer le run' pour relancer." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Calculer le creneau de publication (demain 16h Paris)
+        id: slot
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.schedule_mode || 'demain-16h' }}" = "demain-16h" ]; then
+            python3 scripts/schedule_helper.py publish-at --hour 16 --minute 0 --days 1 --tz Europe/Paris
+          else
+            echo "publish_at=" >> "$GITHUB_OUTPUT"
+            echo "publish_at_local=immediat" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resume du declenchement
+        run: |
+          {
+            echo "## Declenchement Shorts Factory"
+            echo "- **Evenement** : \`${{ github.event_name }}\`"
+            echo "- **Execution autorisee** : \`${{ steps.check.outputs.should_run }}\`"
+            echo "- **Style demande** : \`${{ inputs.style || 'auto' }}\`"
+            echo "- **Creneau cible** : \`${{ steps.slot.outputs.publish_at_local }}\` (\`${{ steps.slot.outputs.publish_at }}\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   produce:
+    name: "🎬 Production & Publication"
+    needs: guard
+    if: ${{ needs.guard.outputs.should_run == 'true' }}
     runs-on: ubuntu-latest
     # Job 6 h max (limite GitHub) ; l'agent a un budget de 5 h (AGENT_TIMEOUT_SEC=18000),
     # le reste couvre setup, validation (video_qc) et publication.
@@ -71,12 +166,10 @@ jobs:
       - name: Install system tools (ffmpeg 7+, tmux, unzip, polices)
         run: |
           set -euo pipefail
+          echo "::group::Dependances apt & ffmpeg"
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends tmux unzip xz-utils libnss3 libnspr4 libgbm1 libasound2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libpango-1.0-0 libcairo2 fonts-liberation || \
           sudo apt-get install -y -qq --no-install-recommends tmux unzip xz-utils libnss3 libnspr4 libgbm1 libasound2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libatk1.0-0 libatk-bridge2.0-0 libcups2 libpango-1.0-0 libcairo2 fonts-liberation
-          # ffmpeg statique : johnvansickle peut renvoyer une page d'erreur (HTTP 200) ou une archive
-          # tronquee (deja vu : « xz: File format not recognized »). On verifie l'archive avec xz -t,
-          # on reessaie, puis on bascule sur le miroir GitHub BtbN si besoin.
           fetch_ok=0
           for url in \
             "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz" \
@@ -101,6 +194,7 @@ jobs:
           sudo install -m 755 "$FFPROBE_BIN" /usr/local/bin/ffprobe
           ffmpeg -version | head -1
           tmux -V
+          echo "::endgroup::"
 
       - name: Install pipeline Python deps
         run: python3 -m pip install --quiet --disable-pip-version-check -r requirements.txt
@@ -126,10 +220,16 @@ jobs:
           restore-keys: speechcpp-
 
       - name: Install Lemo-Opuscar (coeur)
-        run: bash scripts/setup_lemo_ci.sh
+        run: |
+          echo "::group::Setup Lemo-Opuscar"
+          bash scripts/setup_lemo_ci.sh
+          echo "::endgroup::"
 
       - name: Install speech.cpp (Qwen3-TTS + Qwen3-ASR)
-        run: bash scripts/install_speechcpp.sh --pull "${TTS_MODEL} ${ASR_MODEL}"
+        run: |
+          echo "::group::Setup speech.cpp + modeles Qwen"
+          bash scripts/install_speechcpp.sh --pull "${TTS_MODEL} ${ASR_MODEL}"
+          echo "::endgroup::"
 
       - name: Install Freebuff CLI
         if: ${{ (inputs.agent_provider || 'freebuff') == 'freebuff' || (inputs.agent_provider || 'freebuff') == 'auto' || github.event_name == 'schedule' }}
@@ -156,7 +256,7 @@ jobs:
         run: |
           args=(prepare --mode ci)
           if [ -n "${TOPIC:-}" ]; then args+=(--topic "$TOPIC"); fi
-          if [ -n "${STYLE:-}" ]; then args+=(--style "$STYLE"); fi
+          if [ -n "${STYLE:-}" ] && [ "${STYLE:-}" != "auto" ]; then args+=(--style "$STYLE"); fi
           python3 scripts/pipeline.py "${args[@]}"
 
       - name: Production (agent + Qwen TTS + Lemo-Opuscar)
@@ -171,8 +271,6 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           KILO_MODEL: ${{ vars.KILO_MODEL }}
           PRODUCTION_WORKERS: "4"
-          # Freebuff : modele inchange (DeepSeek V4.1 Flash, raisonnement Max) ; en cas d'arret
-          # sans DONE, le pilote reprend la conversation avec --continue (voir scripts/freebuff_ci.py).
           FREEBUFF_CONTINUE: "1"
           FREEBUFF_MAX_RESUMES: "12"
         run: |
@@ -187,11 +285,63 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           DRY_RUN: ${{ inputs.dry_run || (vars.SHORTS_DRY_RUN == '1') }}
           INPUT_PRIVACY: ${{ inputs.privacy }}
+          PUBLISH_AT: ${{ needs.guard.outputs.publish_at }}
         run: |
           args=(publish --run-dir "${{ steps.prep.outputs.run_dir }}")
           if [ "${DRY_RUN:-false}" = "true" ]; then args+=(--dry-run); fi
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ -n "${INPUT_PRIVACY:-}" ]; then args+=(--privacy "$INPUT_PRIVACY"); fi
+          if [ -n "${PUBLISH_AT:-}" ]; then
+            args+=(--publish-at "$PUBLISH_AT")
+          elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ -n "${INPUT_PRIVACY:-}" ]; then
+            args+=(--privacy "$INPUT_PRIVACY")
+          fi
           python3 scripts/pipeline.py "${args[@]}"
+
+      - name: Resume de production (GitHub Step Summary)
+        if: always()
+        env:
+          RUN_DIR: ${{ steps.prep.outputs.run_dir }}
+          STYLE: ${{ steps.prep.outputs.style }}
+          PUB_URL: ${{ steps.publish.outputs.video_url }}
+          PUB_TITLE: ${{ steps.publish.outputs.title }}
+          PUBLISH_AT_LOCAL: ${{ needs.guard.outputs.publish_at_local }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          from pathlib import Path
+          run_dir = Path(os.environ.get("RUN_DIR") or ".")
+          print("## Bilan Shorts Factory")
+          print(f"- **Run** : `{run_dir}`")
+          print(f"- **Style** : `{os.environ.get('STYLE', '?')}`")
+          print(f"- **Creneau cible** : `{os.environ.get('PUBLISH_AT_LOCAL', '?')}`")
+          if os.environ.get("PUB_URL"):
+              print(f"- **YouTube** : {os.environ['PUB_URL']} — **{os.environ.get('PUB_TITLE','')}**")
+          val_p = run_dir / "deliverable" / "validation.json"
+          if val_p.is_file():
+              val = json.loads(val_p.read_text(encoding="utf-8"))
+              print(f"- **Validation** : `{'PASS' if val.get('ok') else 'FAIL'}`")
+              info = val.get("info", {})
+              if info.get("duration_s"):
+                  print(f"- **Duree** : {info['duration_s']} s | **Loudness** : {info.get('lufs')} LUFS | **Peak** : {info.get('true_peak_dbfs')} dBFS")
+              vp = info.get("voice_pace")
+              if vp:
+                  print(f"- **Voix** : debit median `{vp.get('median_sps')}` syl/s (min `{vp.get('min_sps')}`, max `{vp.get('max_sps')}`)")
+              va = info.get("voice_asr")
+              if va:
+                  print(f"- **ASR voix** : `{'OK' if va.get('ok') else 'KO'}` (min sim `{va.get('min_similarity')}`)")
+              errs = val.get("errors", [])
+              if errs:
+                  print("\n### Erreurs bloquantes")
+                  for e in errs[:15]:
+                      print(f"- {e}")
+          journal = run_dir / "JOURNAL.md"
+          if journal.is_file():
+              lines = [l.rstrip() for l in journal.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
+              print("\n### Dernieres entrees du JOURNAL.md")
+              print("```")
+              for l in lines[-20:]:
+                  print(l)
+              print("```")
+          PY
 
       - name: Update state (rotation des styles + registre)
         if: ${{ success() }}

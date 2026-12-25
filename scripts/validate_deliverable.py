@@ -174,6 +174,8 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
             video_sha = sha256_file(short)
             info["sha256"] = video_sha
             info["size_bytes"] = short.stat().st_size
+            if info["size_bytes"] > 120 * 1024 * 1024:
+                warn(f"short.mp4 tres lourd ({info['size_bytes'] / (1024 * 1024):.1f} Mo) — reduis le grain dans mux.sh pour un upload YouTube rapide et propre")
             lufs, peak = measure_loudness(short)
             info["lufs"] = lufs
             info["true_peak_dbfs"] = peak
@@ -258,7 +260,7 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                 err(f"voice/asr_report.json illisible : {exc}")
 
     # --- 2c-ter. trous de parole dans les lignes (voix sacadee, voir 4.2) ----------------
-    # qwen_tts.py mesure les silences internes de chaque ligne : un trou >= 0.42 s coupe la phrase
+    # qwen_tts.py mesure les silences internes de chaque ligne : un trou >= 0.38 s coupe la phrase
     # en deux et donne une voix hachee (« mot par mot »). Rapport obligatoire.
     pause_rep_path = film / "voice" / "pause_report.json"
     if film.is_dir():
@@ -271,7 +273,7 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                 if not isinstance(plines, list) or not plines:
                     err("voice/pause_report.json : liste 'lines' manquante ou vide")
                 else:
-                    thr = float(pr.get("threshold_s") or 0.42)
+                    thr = float(pr.get("threshold_s") or 0.38)
                     choppy = [r for r in plines
                               if r.get("choppy") or float(r.get("max_pause_s") or 0.0) >= thr]
                     info["voice_pauses"] = {"threshold_s": thr, "lines": len(plines),
@@ -281,6 +283,17 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                         err(f"voix sacadee : trou de parole interne >= {thr} s sur {len(choppy)} ligne(s) : {detail} — "
                             "coupe chaque ligne en deux phrases courtes (une phrase = une ligne, sans virgule), "
                             "regenere avec --force puis relance voice_check.py")
+                    rushed_err = [str(r.get("id")) for r in plines if float(r.get("speed") or 1.0) > 1.35]
+                    rushed_warn = [str(r.get("id")) for r in plines if 1.26 < float(r.get("speed") or 1.0) <= 1.35]
+                    if rushed_err:
+                        err(f"voix trop acceleree (risque robotique, > x1.35) sur : {', '.join(rushed_err[:6])} — "
+                            "raccourcis ces phrases et regenere avec --force (max x1.28 recommande)")
+                    elif rushed_warn:
+                        warn(f"voix legerement acceleree (> x1.26) sur : {', '.join(rushed_warn[:6])} — preferer des phrases plus courtes")
+                    deliv_used = pr.get("deliveries_used")
+                    if isinstance(deliv_used, list) and len(plines) >= 6 and len(deliv_used) < 3:
+                        warn(f"voix peu variee : seulement {len(deliv_used)} ton(s) ({', '.join(deliv_used)}) — "
+                             "varie delivery (narration, suspense, murmure, grave, urgence, cri...)")
                     lines_json = film / "voice" / "lines.json"
                     if lines_json.is_file():
                         try:
@@ -422,10 +435,18 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                 drows = [l for l in trows if not re.match(r"^\s*\|[\s:\-|]+\|\s*$", l)]
                 n_spect = max(0, len(drows) - 1)   # moins la ligne d'en-tete
                 info["visual_review"]["spectator_rows"] = n_spect
-                if n_spect < 5:
+                if n_spect < 6:
                     err(f"REVIEW.md : 'Test du spectateur' a {n_spect} ligne(s) de test (minimum 6 images cles)")
             if not re.search(r"(?i)\b(instrument|ruban|hud)\b", rev):
                 err("REVIEW.md : aucun releve de l'instrument de coin / HUD (titre, valeur, duree, comprehension)")
+            # Verifie que la passe 2 n'est pas une simple copie binaire de la passe 1 (defaut run 7)
+            if keys1 and keys2:
+                h1 = {sha256_file(p) for p in keys1}
+                dups = [p.name for p in keys2 if sha256_file(p) in h1]
+                if len(dups) >= len(keys2):
+                    err(f"revue visuelle : toutes les images de passe2/ sont identiques a passe1/ ({', '.join(dups[:4])}) — re-rends apres correction !")
+                elif dups:
+                    warn(f"revue visuelle : image(s) de passe2/ identique(s) a passe1/ : {', '.join(dups[:4])}")
         if len(keys1) < 12:
             err(f"revue visuelle : {len(keys1)} image(s) cle(s) en passe 1 (minimum 12, une par plan) dans deliverable/film/out/keys/passe1/")
         if len(keys2) < 4:
@@ -463,6 +484,24 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                 warn(f"thumbnail codec {iv.get('codec_name')} (mjpeg attendu)")
         except Exception as exc:  # noqa: BLE001
             err(f"analyse miniature impossible : {exc}")
+
+    # --- 3b. garde-fou anti-transition sur l'image source de la miniature -----
+    thumb_spec_path = deliver / "thumbnail.json"
+    if thumb_spec_path.is_file() and (film / "events.json").is_file():
+        try:
+            tspec = json.loads(thumb_spec_path.read_text(encoding="utf-8"))
+            fref = str(tspec.get("frame") or "")
+            if "/look/" in fref.replace("\\", "/"):
+                warn("thumbnail.json : 'frame' pointe vers film/out/look/ — prefere une image stable extraite de short.mp4")
+            tm = re.search(r"t_(\d+(?:\.\d+)?)\.(?:jpg|jpeg|png)$", fref, re.IGNORECASE)
+            if tm:
+                ft = float(tm.group(1))
+                for st in audio_qc.shot_starts(film / "events.json"):
+                    if abs(ft - st) < 0.35:
+                        err(f"miniature prise en pleine transition : frame t={ft:.2f}s trop proche de la coupe t={st:.2f}s (< 0,35 s) — choisis un instant stable au milieu d'un plan")
+                        break
+        except Exception:  # noqa: BLE001
+            pass
 
     # --- 4. metadonnees -------------------------------------------------------
     meta: dict = {}

@@ -43,6 +43,21 @@ def slugify(text: str, max_len: int = 60) -> str:
     return slug[:max_len].strip("-")
 
 
+STOP_WORDS = {
+    "le", "la", "les", "un", "une", "des", "de", "du", "d", "l", "et", "ou", "en", "au", "aux",
+    "sur", "sous", "dans", "pour", "par", "sans", "avec", "est", "sont", "qui", "que", "ce",
+    "cette", "ces", "son", "sa", "ses", "mystere", "affaire", "histoire", "vraie", "enquete",
+    "disparition", "secret", "enigme", "verite", "cas", "mort", "vol", "evasion", "homme",
+    "femme", "nuit", "jour", "ans", "short", "shorts", "documentee", "classee",
+}
+
+
+def content_tokens(text: str) -> set[str]:
+    norm = normalize(text)
+    toks = [t for t in norm.split() if len(t) >= 3 and t not in STOP_WORDS]
+    return set(toks)
+
+
 def similarity(a: str, b: str) -> float:
     na, nb = normalize(a), normalize(b)
     if not na or not nb:
@@ -51,6 +66,15 @@ def similarity(a: str, b: str) -> float:
     ta, tb = set(na.split()), set(nb.split())
     jac = len(ta & tb) / max(1, len(ta | tb))
     return max(seq, 0.5 * seq + 0.5 * jac)
+
+
+def key_overlap(a: str, b: str) -> float:
+    """Recouvrement sur les mots porteurs de sens (evite les doublons reformules)."""
+    ca, cb = content_tokens(a), content_tokens(b)
+    if not ca or not cb:
+        return 0.0
+    inter = len(ca & cb)
+    return inter / max(1, min(len(ca), len(cb)))
 
 
 def load_state(root: Path | None = None) -> dict:
@@ -106,24 +130,40 @@ def find_duplicate(
     topic_title: str | None = None,
     title: str | None = None,
     sha256: str | None = None,
-    topic_threshold: float = 0.84,
-    title_threshold: float = 0.90,
+    topic_threshold: float = 0.72,
+    title_threshold: float = 0.80,
 ) -> dict | None:
     """Retourne {'reason':..., 'video':...} si la nouvelle video ressemble a une video publiee."""
     key = slugify(topic_key or "")
     for v in state.get("videos", []):
         if sha256 and v.get("sha256") and v["sha256"] == sha256:
             return {"reason": "same_video_sha256", "video": v}
-        if key and key == v.get("topic_key"):
+        vkey = slugify(v.get("topic_key") or "")
+        if key and vkey and key == vkey:
             return {"reason": "same_topic_key", "video": v}
+        if key and vkey and (len(key) >= 6 and (key in vkey or vkey in key)):
+            return {"reason": "topic_key_substring", "video": v}
+        if key and vkey:
+            k_sim = similarity(key.replace("-", " "), vkey.replace("-", " "))
+            k_ov = key_overlap(key.replace("-", " "), vkey.replace("-", " "))
+            if k_sim >= 0.78 or (len(content_tokens(key.replace("-", " "))) >= 2 and k_ov >= 0.75):
+                return {"reason": f"topic_key_overlap={k_ov:.2f}", "video": v}
         if topic_title:
-            sim = similarity(topic_title, v.get("topic_title", ""))
+            vt = v.get("topic_title", "")
+            sim = similarity(topic_title, vt)
+            ov = key_overlap(topic_title, vt)
             if sim >= topic_threshold:
                 return {"reason": f"topic_similarity={sim:.2f}", "video": v}
+            if len(content_tokens(topic_title)) >= 2 and ov >= 0.75:
+                return {"reason": f"topic_keyword_overlap={ov:.2f}", "video": v}
         if title:
-            sim = similarity(title, v.get("title", ""))
+            vt = v.get("title", "")
+            sim = similarity(title, vt)
+            ov = key_overlap(title, vt)
             if sim >= title_threshold:
                 return {"reason": f"title_similarity={sim:.2f}", "video": v}
+            if len(content_tokens(title)) >= 2 and ov >= 0.80:
+                return {"reason": f"title_keyword_overlap={ov:.2f}", "video": v}
     return None
 
 

@@ -80,9 +80,15 @@ def build_payload(meta: dict, cfg: dict, privacy: str = "public", publish_at: st
     if publish_at:
         if privacy != "private":
             raise ValueError("--publish-at exige privacy=private")
-        # normalise l'ISO 8601 en UTC 'Z'
+        # normalise l'ISO 8601 en UTC 'Z' et verifie qu'il est dans le futur
+        parsed = dt.datetime.fromisoformat(str(publish_at).strip().replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt.timezone.utc)
+        parsed_utc = parsed.astimezone(dt.timezone.utc)
+        if parsed_utc <= dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=5):
+            raise ValueError(f"publishAt doit etre dans le futur (+5 min min) : {publish_at}")
         status["privacyStatus"] = "private"
-        status["publishAt"] = publish_at
+        status["publishAt"] = parsed_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     snippet = {
         "title": title,
         "description": desc[:4900],

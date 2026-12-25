@@ -76,12 +76,13 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 
 ## Etape 5 — Activer et tester le cron
 
-- Le workflow `.github/workflows/shorts.yml` tourne chaque jour a **17:00 UTC** (18:00 Paris en hiver,
-  19:00 en ete). Change la ligne `cron:` pour une autre heure ou frequence.
+- Le workflow `.github/workflows/shorts.yml` tourne chaque jour à **07:00, 11:00 et 14:00 UTC** (~08h, 12h et 15h Paris en hiver ; les deux derniers sont des **filets de sécurité** qui s'arrêtent immédiatement si un short a déjà été publié/programmé dans la journée).
+- La publication YouTube cible toujours **demain à 16:00 Europe/Paris** (calculé exactement avec `ZoneInfo("Europe/Paris")` par `scripts/schedule_helper.py`).
 - Onglet **Actions** -> **Shorts Factory** -> **Run workflow** :
-  1. `dry_run = true` (simulation : genere, valide, ne publie pas, registre inchange) ;
-  2. `style` vide = **le style suivant de la rotation** (voir etape 6) ;
-  3. `agent_provider = freebuff`.
+  1. `style` : `auto` (prochain style de la rotation) ou choix dans la liste des **11 styles** ;
+  2. `dry_run = true` (simulation : genere, valide, ne publie pas, registre inchange) ;
+  3. `schedule_mode` : `demain-16h` ou `immediat` ;
+  4. `force_run` : forcer le run même si une vidéo existe déjà pour aujourd'hui.
 - Le run depose un artefact `short-<run_id>` (video, miniature, meta, sources, logs, transcript Freebuff).
 - Quand le resultat te plait : relance avec `dry_run = false`, ou laisse le cron travailler.
 
@@ -120,8 +121,9 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 ## Etape 7 — Voix
 
 - Voix par defaut : **Qwen3-TTS** (`qwen3-tts-1.7b` via speech.cpp), langue `fr`, instruction de
-  base qui impose un francais fluide. Trois voix : `ryan` (narrateur), `aiden` (homme), `vivian`
-  (femme). Reglages dans `config/channel.json` -> `voice` (`speed` 1.04, `rate` 4.8 syllabes/s) ;
+  base qui impose un francais fluide. Deux voix : `ryan` (narrateur), `vivian` (femme, 1–2 repliques
+  courtes) ; `aiden` est ecarte. Reglages dans `config/channel.json` -> `voice` (`speed` 1.0, `rate`
+  4.8 syllabes/s ; `--takes 3`, `--max-pause 0.38`, `--max-speed 1.28`) ;
   jeu par ligne dans `voice/lines.json` (`delivery`, `speed` entre 1.0 et 1.25, `pause_before` /
   `pause_after`). `qwen_tts.py` cale chaque ligne sur ~4,8 syllabes/s en accelerant seulement (jamais
   de ligne ralentie) ; le validateur refuse une voix trop lente (debit median < 4,2 syll/s, ligne
