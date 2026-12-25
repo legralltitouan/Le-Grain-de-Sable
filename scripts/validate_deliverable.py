@@ -258,7 +258,7 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                 err(f"voice/asr_report.json illisible : {exc}")
 
     # --- 2c-ter. trous de parole dans les lignes (voix sacadee, voir 4.2) ----------------
-    # qwen_tts.py mesure les silences internes de chaque ligne : un trou >= 0.42 s coupe la phrase
+    # qwen_tts.py mesure les silences internes de chaque ligne : un trou >= 0.38 s coupe la phrase
     # en deux et donne une voix hachee (« mot par mot »). Rapport obligatoire.
     pause_rep_path = film / "voice" / "pause_report.json"
     if film.is_dir():
@@ -271,7 +271,7 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                 if not isinstance(plines, list) or not plines:
                     err("voice/pause_report.json : liste 'lines' manquante ou vide")
                 else:
-                    thr = float(pr.get("threshold_s") or 0.42)
+                    thr = float(pr.get("threshold_s") or 0.38)
                     choppy = [r for r in plines
                               if r.get("choppy") or float(r.get("max_pause_s") or 0.0) >= thr]
                     info["voice_pauses"] = {"threshold_s": thr, "lines": len(plines),
@@ -422,10 +422,18 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                 drows = [l for l in trows if not re.match(r"^\s*\|[\s:\-|]+\|\s*$", l)]
                 n_spect = max(0, len(drows) - 1)   # moins la ligne d'en-tete
                 info["visual_review"]["spectator_rows"] = n_spect
-                if n_spect < 5:
+                if n_spect < 6:
                     err(f"REVIEW.md : 'Test du spectateur' a {n_spect} ligne(s) de test (minimum 6 images cles)")
             if not re.search(r"(?i)\b(instrument|ruban|hud)\b", rev):
                 err("REVIEW.md : aucun releve de l'instrument de coin / HUD (titre, valeur, duree, comprehension)")
+            # Verifie que la passe 2 n'est pas une simple copie binaire de la passe 1 (defaut run 7)
+            if keys1 and keys2:
+                h1 = {sha256_file(p) for p in keys1}
+                dups = [p.name for p in keys2 if sha256_file(p) in h1]
+                if len(dups) >= len(keys2):
+                    err(f"revue visuelle : toutes les images de passe2/ sont identiques a passe1/ ({', '.join(dups[:4])}) — re-rends apres correction !")
+                elif dups:
+                    warn(f"revue visuelle : image(s) de passe2/ identique(s) a passe1/ : {', '.join(dups[:4])}")
         if len(keys1) < 12:
             err(f"revue visuelle : {len(keys1)} image(s) cle(s) en passe 1 (minimum 12, une par plan) dans deliverable/film/out/keys/passe1/")
         if len(keys2) < 4:

@@ -619,18 +619,21 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
 | `meta.json` | metadonnees YouTube (voir 4.7) |
 | `film/` | projet source complet : `index.html`, `build.sh`, `events.json`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `subtitles_fr.srt`, `final.mp4`, `poster.jpg`, `out/` (video, mix, `mix_report.json`, `REVIEW.md`, `keys/`, `revue_video/`, `look/`), `voice/` (lines.json, dur.json, wavs, narration.wav, narration.json, `asr_report.json`, `pause_report.json`) |
 
-### 4.6 Miniature verticale 9:16 (design dedie, pas une capture brute)
+### 4.6 Miniature verticale 9:16 (design dedie, varie et captivant)
 1. Extrais 2–3 images fortes du film **sans texte incruste ni sous-titre** si possible (`ffmpeg -ss <t> -i short.mp4 -frames:v 1 -q:v 2 frame.jpg`).
 2. Choisis celle qui raconte l'histoire au premier regard (gros plan, contraste, regard/silhouette/objet).
-3. Compose la miniature 1080x1920 avec le generateur fourni :
+3. Compose la miniature 1080x1920 avec le generateur fourni (5 mises en page disponibles : `cinema`, `dossier`, `poster`, `split`, `spotlight`, ou `auto` selon le style `{{STYLE}}`) :
    ```sh
    {{PY}} scripts/make_thumbnail.py --spec {{RUN_DIR}}/deliverable/thumbnail.json --out {{RUN_DIR}}/deliverable/thumbnail.jpg
    ```
-   Spec : `{"frame":"<image verticale 1080x1920>","kicker":"L'AFFAIRE EN 60 SECONDES","title":"LIGNE 1\nLIGNE 2","highlight":"MOT","footline":"phrase de 3 a 7 mots","accent":"#FFD23F","focus":[0.5,0.42],"zoom":1.06}`.
-   - `title` : 2 a 5 mots maximum, enormes, lisibles en tout petit. `highlight` = un mot du titre mis en couleur d'accent.
+   Spec : `{"frame":"<image verticale 1080x1920>","style":"{{STYLE}}","layout":"auto","kicker":"1872 · ATLANTIQUE","badge":"AFFAIRE CLASSEE","title":"LIGNE 1\nLIGNE 2","highlight":"MOT","footline":"phrase de 3 a 7 mots","focus":[0.5,0.42],"zoom":1.06}`.
+   - `style`: `"{{STYLE}}"` (applique automatiquement la palette du style si `accent` n'est pas force).
+   - `layout`: `"auto"` ou choisis le plus adapte a ton cadrage : `poster` place le titre en HAUT si le sujet principal est en bas ; `spotlight` ajoute un cercle d'indice (`"callout": [x, y, rayon]`) ; `dossier` ajoute un tampon incline et un cadre enquete ; `split` met un cartouche editorial net ; `cinema` centre le titre en bas.
+   - `kicker`: court et specifique au sujet (ex. lieu + annee `"1872 · ATLANTIQUE"`, `"PARIS · 1888"`) — ne repete jamais un slogan generique identique.
+   - `title` : 2 a 5 mots maximum, enormes, lisibles en tout petit. `highlight` = un mot du titre mis en valeur dans un bandeau d'accent.
    - `footline` : une promesse courte (ex. "10 disparus. Aucune trace."). Pas de mensonge ni de clique-bait vulgaire.
-   - Le generateur place le kicker en haut et le titre dans la partie basse, au-dessus de la zone sure (260 px).
-4. **Regarde l'image** (lis le JPEG) et verifie : format 1080x1920, contraste, texte dans le cadre, rien de coupe, visage/objet cle visible, pas de texte parasite du film derriere le titre (un nom, un tampon ou un mot du film a moitie cache par le titre = choisir une autre image ou recadrer), pas de bande vide ou hors sujet (sol, ciel, bord de page) en haut ou en bas. Itere si besoin.
+   - La zone sure basse (260 px) est automatiquement preservee pour l'interface YouTube Shorts.
+4. **Regarde l'image** (lis le JPEG) et verifie : format 1080x1920, contraste, texte dans le cadre, rien de coupe, visage/objet cle visible, pas de texte parasite du film derriere le titre (un nom, un tampon ou un mot du film a moitie cache par le titre = choisir une autre image, un autre `layout` comme `poster` ou `split`, ou recadrer), pas de bande vide ou hors sujet. Itere si besoin.
 
 ### 4.7 `meta.json` (contrat strict — tout en francais, sans balises HTML)
 ```json

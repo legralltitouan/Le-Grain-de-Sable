@@ -61,9 +61,8 @@ DEFAULT_VOICE = "ryan"
 DEFAULT_LANG = "fr"
 SAMPLE_RATE = 24000
 DEFAULT_BASE_INSTRUCT = (
-    "Speak fluent standard French from France (fr-FR) with a natural French accent, clear "
-    "articulation, brisk and steady film narration, one continuous sentence with no long pauses. "
-    "Never speak English, never use a foreign accent."
+    "Native French speaker from France, clear and fluid narration, natural French prosody, "
+    "steady continuous flow."
 )
 
 QWEN_VOICES = ("aiden", "dylan", "eric", "ono_anna", "ryan", "serena", "sohee", "uncle_fu", "vivian")
@@ -72,18 +71,18 @@ QWEN_VOICES = ("aiden", "dylan", "eric", "ono_anna", "ryan", "serena", "sohee", 
 # NB : pas de mots comme "slow" dans les directions de jeu (Qwen3-TTS etire alors enormement la
 # duree) ; le tempo est gere par la vitesse par defaut et par `speed` (atempo).
 DELIVERIES: dict[str, tuple[str, float]] = {
-    "narration": ("Natural, engaging storytelling delivery, steady, vivid and clear.", 1.0),
-    "normal": ("Natural conversational delivery, clear and relaxed.", 1.0),
-    "murmure": ("Whispered softly, breathy, secretive and intimate, steady and continuous.", 1.0),
-    "cri": ("Shout this line loud and alarmed, at full voice, with raw urgency.", 1.05),
-    "urgence": ("Urgent and pressing, driving the words forward with tense energy.", 1.06),
-    "peur": ("Frightened and breathless, the voice trembling with fear.", 1.04),
-    "suspense": ("Tense, secretive and dramatic, clear and steady, no long pauses.", 1.0),
-    "grave": ("Grave and solemn, like delivering a verdict, steady pace and weight.", 1.0),
-    "doux": ("Soft, warm and gentle, tender and intimate, steady and continuous.", 1.0),
-    "triste": ("Sad and heavy-hearted, mournful, steady and continuous.", 1.0),
-    "colere": ("Angry and forceful, sharp and intense, barely contained fury.", 1.05),
-    "moqueur": ("Smug and mocking, light and teasing, with a sly smile in the voice.", 1.02),
+    "narration": ("Engaging documentary narrator, vivid, confident and clear.", 1.0),
+    "normal": ("Natural conversational French, relaxed and clear.", 1.0),
+    "murmure": ("Intimate soft whisper, quiet, breathy and secretive.", 1.0),
+    "cri": ("Loud urgent shout, intense and alarmed, full vocal projection.", 1.05),
+    "urgence": ("Fast, tense and urgent, driving forward with high energy.", 1.06),
+    "peur": ("Trembling, breathless and frightened, tense quiet panic.", 1.03),
+    "suspense": ("Low, tense and mysterious, holding the listener on edge.", 1.0),
+    "grave": ("Deep, solemn and serious, weighty verdict.", 1.0),
+    "doux": ("Warm, gentle and tender, soft intimacy.", 1.0),
+    "triste": ("Heavy-hearted, sorrowful and subdued.", 1.0),
+    "colere": ("Sharp, fierce anger, controlled fury.", 1.05),
+    "moqueur": ("Light, teasing and ironic, sly smile in the voice.", 1.02),
 }
 
 DELIVERY_ALIASES = {
@@ -96,6 +95,45 @@ DELIVERY_ALIASES = {
 
 def strip_accents(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+
+
+def prepare_french_tts_text(text: str) -> str:
+    """Normalise un texte pour une prononciation francaise fluide sans pauses parasites."""
+    t = str(text or "").strip()
+    if not t:
+        return t
+    # Symboles et abreviations courantes
+    replacements = [
+        (r"(\d+)\s*%", r"\1 pour cent"),
+        (r"(\d+)\s*€", r"\1 euros"),
+        (r"(\d+)\s*\$", r"\1 dollars"),
+        (r"(\d+)\s*°\s*C\b", r"\1 degrés"),
+        (r"(\d+)\s*km/h\b", r"\1 kilomètres heure"),
+        (r"(\d+)\s*km\b", r"\1 kilomètres"),
+        (r"\bM\.\s+", "Monsieur "),
+        (r"\bMme\s+", "Madame "),
+        (r"\bDr\s+", "Docteur "),
+        (r"\b1er\b", "premier"),
+        (r"\b1ère\b", "première"),
+        (r"\s*&\s*", " et "),
+    ]
+    for pat, rep in replacements:
+        t = re.sub(pat, rep, t, flags=re.IGNORECASE)
+    # Supprime les signes qui provoquent des pauses de 0.4-0.7s chez Qwen3-TTS
+    t = re.sub(r"[—–…]+", " ", t)
+    t = re.sub(r"\s*[;:]\s*", " ", t)
+    t = re.sub(r"\s*,\s*", " ", t)
+    t = re.sub(r"[()\[\]«»\"]", " ", t)
+    # Convertit les nombres restants en toutes lettres pour eviter une lecture anglaise
+    try:
+        from voice_check import digits_to_words
+        t = digits_to_words(t)
+    except Exception:
+        pass
+    t = re.sub(r"\s+", " ", t).strip()
+    if t and t[-1] not in ".!?":
+        t += "."
+    return t
 
 
 def normalize_delivery(value: object) -> str:
@@ -316,7 +354,7 @@ def main() -> int:
                     help="debit vise en syllabes/s (defaut 4.8 ; 0 = pas de calage)")
     ap.add_argument("--rate-tol", type=float, default=0.10,
                     help="tolerance autour du debit vise avant d'accelerer une ligne (defaut 0.10)")
-    ap.add_argument("--max-speed", type=float, default=1.5, help="vitesse totale maximale (defaut 1.5 ; au-dela, reecrire la ligne plus courte)")
+    ap.add_argument("--max-speed", type=float, default=1.28, help="vitesse totale maximale (defaut 1.28 ; au-dela, reecrire la ligne plus courte)")
     ap.add_argument("--min-speed", type=float, default=1.0,
                     help="vitesse totale minimale (defaut 1.0 : on ne ralentit jamais une ligne)")
     ap.add_argument("--gap", type=float, default=0.28, help="silence de base entre deux lignes pour --concat (s)")
@@ -326,12 +364,12 @@ def main() -> int:
     ap.add_argument("--device", default=os.environ.get("SPEECH_DEVICE", ""))
     ap.add_argument("--threads", type=int, default=int(os.environ.get("SPEECH_THREADS", "0")) or None)
     ap.add_argument("--force", action="store_true", help="regenere une ligne deja presente")
-    ap.add_argument("--takes", type=int, default=int(os.environ.get("TTS_TAKES", "2")),
-                    help="prises par ligne (defaut 2) : garde la mieux notee par ASR et sans trou de parole")
+    ap.add_argument("--takes", type=int, default=int(os.environ.get("TTS_TAKES", "3")),
+                    help="prises par ligne (defaut 3) : garde la mieux notee par ASR et sans trou de parole")
     ap.add_argument("--min-asr", type=float, default=float(os.environ.get("TTS_MIN_ASR", "0.93")),
                     help="similarite ASR minimale pour accepter une prise (defaut 0.93)")
-    ap.add_argument("--max-pause", type=float, default=float(os.environ.get("TTS_MAX_PAUSE", "0.42")),
-                    help="trou de parole interne tolere en secondes (defaut 0.42)")
+    ap.add_argument("--max-pause", type=float, default=float(os.environ.get("TTS_MAX_PAUSE", "0.38")),
+                    help="trou de parole interne tolere en secondes (defaut 0.38)")
     ap.add_argument("--asr-model", default=os.environ.get("ASR_MODEL", "qwen3-asr-0.6b"),
                     help="modele ASR pour choisir entre les prises (defaut qwen3-asr-0.6b)")
     args = ap.parse_args()
@@ -378,7 +416,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="qwen_tts_") as td:
         for i, ln in enumerate(lines):
             lid = str(ln["id"])
-            text = str(ln.get("say") or ln.get("text"))
+            raw_text = str(ln.get("say") or ln.get("text"))
+            text = prepare_french_tts_text(raw_text)
             wav_path = out / f"{lid}.wav"
             syll = count_syllables(text)
             syl_counts[lid] = syll

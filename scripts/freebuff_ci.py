@@ -805,7 +805,16 @@ def main() -> int:
             if now - last_act >= act_sec:
                 act = pane_activity(pane)
                 if act:
-                    log(f"activite : {act}")
+                    pct = ""
+                    journal_p = run_dir / "JOURNAL.md"
+                    if journal_p.is_file():
+                        try:
+                            jlines = [x.strip() for x in journal_p.read_text(encoding="utf-8", errors="replace").splitlines() if x.strip()]
+                            if jlines:
+                                pct = f" | dernier journal: {jlines[-1][:90]}"
+                        except OSError:
+                            pass
+                    log(f"activite : {act}{pct}")
                 last_act = now
 
             # progression du rendu complet (logs/video.log) : le journal la montre meme quand
