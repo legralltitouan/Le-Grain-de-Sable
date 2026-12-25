@@ -67,6 +67,12 @@ suit les regles ci-dessous.
   poses credibles (chute = pose au sol dediee), figurants dessines proprement (jamais de
   bonshommes-batons), transitions qui atterrissent sur la premiere image du plan suivant. Chaque plan est
   lisible des sa premiere image (pas de papier nu au debut : l'element principal est en place a t0).
+- **Rien dans le vide, rien en morceaux** : chaque objet est pose, accroche ou tenu (pas de meuble sans
+  plateau, de pieds dans le vide, de bateau au-dessus de la ligne d'eau, de rayon qui ne part pas de sa
+  lampe, de forme coloree orpheline) ; un objet-cle montre sa silhouette complete (corps + poignee +
+  attaches) et reste lisible sur fond sombre (support papier clair ou liseré >= 6 px) ; aucun element cle
+  coupe par le bord (marge >= 60 px, zoom max compris) ; un lieu recurrent garde la meme silhouette ;
+  un mot une seule fois par plan.
 - **Jamais de diaporama** : le mp4 est le rendu image par image de `window.render(t)` par `video.mjs`
   (24/30 i/s). Interdit : images cles fixes, `-loop 1`, zoom/pan ffmpeg, sous-titres figes par plan.
   Le validateur compare 5 images du mp4 au rendu HTML aux memes instants et rejette tout ecart.

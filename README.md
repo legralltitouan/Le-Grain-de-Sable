@@ -184,7 +184,8 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   niveau de la voix) : au plus 1 transition sur 3 avec un bruit, jamais deux
   fois le meme de suite, matiere/duree/hauteur variees, RMS <= musique des pauses + 3 dB, pic <= pic de
   la voix - 6 dB (`shot` dans `events.json`, `voice_peak_db` + `foley_events` dans `mix_report.json`,
-  verifies par `audio_qc.py` et le validateur).
+  verifies par `audio_qc.py` et le validateur). Verifie en reel au run 10 (spy-titles) : 5 bruitages sur
+  15 transitions, 5 types differents, RMS −32 dBFS (musique des pauses −33), pics <= −10,7 dBFS (voix −1,5).
 - **Voix vive** : `qwen_tts.py` cale chaque ligne sur ~4,8 syllabes/s (`--rate`, accelere seulement,
   jamais de ligne ralentie) ; le validateur refuse une voix trop lente (debit median < 4,2 syll/s,
   ligne < 3,5 syll/s ou > 5,4 s). **Une seule phrase courte par ligne** (pas de point ni de virgule a
@@ -195,6 +196,12 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
 - **Animation sans bug** : personnages complets et colores des le premier plan, poses credibles
   (chute = pose au sol dediee), figurants dessines proprement (jamais de batons/blobs), transitions
   qui atterrissent sur la premiere image du plan suivant ; 8 a 10 stills relus avant DONE.
+- **Rien dans le vide, rien en morceaux (defauts run 10, spy-titles)** : chaque objet est pose, accroche
+  ou tenu (pas de meuble sans plateau, de pieds dans le vide, de bateau au-dessus de la ligne d'eau, de
+  rayon qui ne part pas de sa lampe, de forme coloree orpheline) ; un objet-cle montre sa silhouette
+  complete (corps + poignee + attaches) et reste lisible sur fond sombre (support papier clair ou liseré
+  >= 6 px) ; aucun element cle coupe par le bord (marge >= 60 px, zoom max compris) ; un lieu recurrent
+  garde la meme silhouette ; un mot une seule fois par plan.
 - **Meme process qu'en local (revue visuelle)** : `TREATMENT.md` d'abord, puis look (3 images de style
   ou planche de modele regardees), puis images cles `film/out/keys/passe1/` (>= 8 jpg) regardees avec
   l'outil de lecture d'images, defauts notes dans `film/out/REVIEW.md`, corriges, `film/out/keys/passe2/`

@@ -99,8 +99,16 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
     allonge dessine), jamais une interpolation de pose de danse qui plie le corps en quatre.
   - **Transitions** : la derniere image d'une transition (wipe, page tournee, glissement) = premiere
     image du plan suivant (pas de saut de zoom, de cadrage ni de couleur a la fin du wipe).
-  - **Sujets visibles** : aucun personnage/objet cle coupe par le bord du cadre, aucun texte hors
-    de sa bande, aucune ligne de decor qui traverse un visage.
+  - **Sujets visibles** : aucun personnage/objet cle coupe par le bord du cadre (titre, carton, etiquette,
+    objet-cle : marge >= 60 px avec le bord a tous les instants du plan, zoom et deplacement max compris),
+    aucun texte hors de sa bande, aucune ligne de decor qui traverse un visage.
+  - **Rien dans le vide, rien en morceaux** : chaque objet est pose (sol, table, eau, carte), accroche
+    (cadre, corde) ou tenu par un personnage. Pas de meuble sans plateau, de personnage les pieds dans le
+    vide, de bateau au-dessus de la ligne d'eau, de rayon qui ne part pas de sa lampe, de forme coloree
+    orpheline (disque, carreau, rectangle vide) sans role ni legende. Un objet-cle montre sa silhouette
+    complete (corps + poignee + attaches), jamais une partie seule (poignee, sangle, chaine) ; sur fond
+    sombre, un objet sombre est pose sur un support papier clair ou porte un liseré papier >= 6 px.
+    Un meme mot n'apparait qu'une fois par plan.
   - **Verification obligatoire** : lis en pleine resolution 8 a 10 stills couvrant **chaque plan**
     (dont les moments d'action : chute, geste, transition). Corrige chaque membre casse, tete
     flottante, figure blanche, cadrage qui coupe, puis relis. Voir 4.3.
@@ -510,7 +518,10 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
      ```
      (remplace `t1,t2,...` par les instants choisis ; les images vont dans `out/keys/passe3/t_<t>.jpg`).
   4. Cherche sur ces images : **objet qui traverse ou sort du cadre** ou qui flotte sans toucher le sol, **fleche ou etiquette
-     qui ne pointe pas l'objet**, **personnage en contour seul** ou non lave, **personnage ou objet cle sous le sous-titre ou
+     qui ne pointe pas l'objet**, **element orphelin ou mal pose** (meuble sans plateau, pieds dans le vide, bateau au-dessus
+     de la ligne d'eau, rayon qui ne part pas de sa lampe, disque/carreau/rectangle colore sans role), **objet-cle sombre
+     illisible ou reduit a un morceau** (poignee ou sangle seule, menottes flottantes), **silhouette d'un lieu qui change
+     d'un plan a l'autre**, **mot en double dans un plan**, **personnage en contour seul** ou non lave, **personnage ou objet cle sous le sous-titre ou
      coupe par un bord**, **plan vide** (> 25–30 % de l'ecran sans rien d'utile, ecran presque uni, flash sombre entre deux plans),
      **decor plat sans matiere** (gros bloc uni), **transition qui laisse une bande du plan precedent** ou saute de cadrage,
      **saut d'animation** (forme qui change brutalement d'un 1/24 s a l'autre), **plan fixe** (> 2,5 s sans mouvement),
@@ -817,3 +828,25 @@ Exemples reels de runs precedents, tous refuses maintenant :
   « 0,10–0,15 s » et l'a assume. Un plan doit etre lisible des sa premiere image : l'element principal (titre,
   lettres, personnage, objet) est deja en place a t0, ou entre depuis le bord dans les 2 premieres images.
   Verifie 3 images du mp4 au debut de chaque plan (t0, t0+0,1, t0+0,2 s) avec `review_sheets.py --stills`.
+- **Objet-cle en morceaux ou invisible sur fond nuit** (run 10, spy-titles) : la serviette de S07 n'etait qu'une poignee
+  noire + deux sangles jaunes qui pendaient dans le vide (corps noir sur fond nuit invisible) ; les menottes de S16
+  flottaient au-dessus de la serviette, sans chaine ; la coque du sous-marin de S10, bleu nuit sur mer nuit, se lisait a
+  peine (deux hommes sur une boite). Un objet-cle = silhouette complete et lisible (corps, poignee, sangles, chaine
+  attaches) ; sur fond sombre, pose-le sur un support papier clair (reflet, halo, panneau, carte) ou donne-lui un liseré
+  papier >= 6 px et des details internes clairs. Meme regle pour un portrait ou une vignette (photo de « PAM » en S06 :
+  silhouette noire sur fond noir, contour rouge seul, nom illisible).
+- **Elements coupes par le bord** (run 10, spy-titles) : la serviette de S01 sortait du cadre a droite (moitie coupee) ;
+  le carton date de S10 (« HUELVA · ESPAGNE · 30 AVRIL 1943 ») etait coupe a gauche ; un soldat de la bande rouge (S03)
+  etait coupe a droite. Verifie la boite englobante de chaque element (titre, carton, etiquette, objet-cle, personnage)
+  a t0, au milieu et a la fin du plan, zoom/pan max compris : marge >= 60 px avec le bord.
+- **Decor orphelin et choses mal posees** (run 10, spy-titles) : disque rouge avec une forme sombre sans explication
+  (S08, boussole illisible : reprends la rose des vents du plan 2) ; quatre carreaux colores a points sur un mur noir
+  (S13) ; rectangle jaune vide sur le mur (S04) ; table de la morgue sans plateau avec un agent les pieds dans le vide
+  (S05) ; peniches et fumées dessinees au-dessus de la bande de mer, dans le ciel rouge (S14) ; faisceau du phare qui
+  partait d'un point sous le phare au lieu de la lampe (S11). Chaque element est pose, accroche ou tenu ; pas de forme
+  coloree sans role ni legende ; un rayon part de sa source et s'elargit vers l'exterieur ; un bateau a sa coque sur la
+  ligne d'eau.
+- **Mot en double et lieux qui changent de forme** (run 10, spy-titles) : « SANS FAMILLE » apparaissait sur la fiche ET
+  sur un ruban flottant (S15) ; la Sicile etait un oeuf en S09, une ellipse a pointes en S02, une forme a trois pointes
+  dans le traitement. Un mot une seule fois par plan ; un lieu recurrent garde la meme silhouette d'un plan a l'autre et
+  chaque carte porte ses etiquettes COLLEES a leur forme.
