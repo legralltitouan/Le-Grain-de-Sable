@@ -53,10 +53,13 @@ suit les regles ci-dessous.
 - **Voix** : Qwen3-TTS (`ryan` narrateur ; `vivian` femme, 1 a 2 repliques courtes max ;
   pas d'autre voix, `aiden` donne un accent et des pauses), francais fluide et vif : **une seule phrase
   courte par ligne** (pas de point ni de virgule a l'interieur), debit cale automatiquement sur ~4,8 syllabes/s
-  (`--rate`, jamais ralenti), lignes de 1,5 a 4,5 s. Chaque ligne porte un `delivery` (narration, murmure,
-  cri, urgence, peur, suspense, grave, doux, triste, colere, moqueur), un `speed` optionnel (1.0–1.25) et
-  des `pause_before` / `pause_after`. `qwen_tts.py` genere 2 prises, garde la mieux notee par ASR et sans
-  trou de parole >= 0,42 s (`film/voice/pause_report.json` ; toute ligne `choppy` est coupee en deux).
+  (`--rate`, jamais ralenti, `--max-speed` 1.28 max — au-dela de x1.35 le validateur refuse car voix robotique),
+  lignes de 1,5 a 4,5 s. Chaque ligne porte un `delivery` varie (au moins 3–4 tons distincts par film :
+  narration, murmure, cri, urgence, peur, suspense, grave, doux, triste, colere, moqueur), un `speed`
+  optionnel (1.0–1.25) et des `pause_before` / `pause_after`. `qwen_tts.py` genere jusqu'a 3 prises (`--takes 3`),
+  normalise le francais parle (`prepare_french_tts_text`), garde la prise la plus naturelle (proche de x1.0),
+  mieux notee par ASR et sans trou de parole >= 0,38 s (`film/voice/pause_report.json` ; toute ligne `choppy`
+  est coupee en deux).
 - **Son** : voix > musique > foley (musique >= 12 dB sous la voix pendant les lignes, <= voix - 9 dB
   dans les pauses, foley >= 5 dB sous la musique), jamais de coupure totale, fin 1,5–2,5 s apres la
   derniere ligne. **Bruitages de transition : rares et varies** (au plus 1 transition sur 3 avec un
@@ -89,10 +92,13 @@ suit les regles ci-dessous.
   une fois (cache) ; style impasto : `assets/kits/impasto/` (planches bakees). Lancer le rendu complet en
   arriere-plan des T+100 min (budget agent 5 h, job 6 h ; CI publique = 4 vCPU, 16 Go RAM, pas de GPU).
   Pendant le rendu, le pilote affiche la progression de `logs/video.log` dans le journal du run.
-- **Miniature** : 1080x1920 (9:16), design dedie, texte dans la zone sure (bas 260 px reserve).
-- **Styles en rotation** : `urban-sketch`, `impasto`, `halftone-dossier`, `flat-space-explainer`,
-  `crayon-book`, `paper-lantern`, `silkscreen-poster`, `vintage-collage`, `spy-titles`,
-  `assembly-line-diagram`, `rubber-hose` (tous en code, sans generateur d'images externe).
+- **Miniature** : 1080x1920 (9:16), 5 mises en page (`cinema`, `dossier`, `poster`, `split`, `spotlight`)
+  avec palette adaptee au style, mot-cle surligne, zone sure basse 260 px. L'image source (`frame`) doit
+  etre extraite de `short.mp4` au milieu d'un plan stable (jamais en pleine transition `< 0,35 s` d'une coupe).
+- **Styles en rotation (16 styles 100 % code, dont 3D leger et styles cinematographiques)** :
+  `urban-sketch`, `impasto`, `halftone-dossier`, `flat-space-explainer`, `crayon-book`, `paper-lantern`,
+  `silkscreen-poster`, `vintage-collage`, `spy-titles`, `assembly-line-diagram`, `rubber-hose`,
+  `dark-documentary`, `archive-lighttable`, `engraving`, `visual-investigation`, `map-explainer`.
 
 ## Outils fournis
 

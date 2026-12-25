@@ -379,6 +379,9 @@ def main() -> int:
         sys.exit(f"qwen_tts: voix '{args.voice}' inconnue (connues : {', '.join(QWEN_VOICES)})")
     if not 0.9 <= args.speed <= 2.0:
         sys.exit("qwen_tts: --speed doit etre entre 0.9 et 2.0")
+    if args.max_speed > 1.35:
+        print(f"qwen_tts: --max-speed {args.max_speed} trop eleve (risque de voix robotique), plafonne a 1.32", flush=True)
+        args.max_speed = 1.32
     if args.max_speed < args.min_speed:
         sys.exit("qwen_tts: --max-speed doit etre >= --min-speed")
     if args.takes < 1:
@@ -484,11 +487,17 @@ def main() -> int:
                     sim = asr_similarity(speech, args.asr_model, cand, expected_asr, args.device or None)
                     asr_fail = asr_fail + 1 if sim is None else 0
                 asr_bad = sim is not None and sim < args.min_asr
-                score = (0 if pause_bad else 1, round(sim, 4) if sim is not None else -1.0, -max_pause)
+                score = (
+                    0 if pause_bad else 1,
+                    0 if total_speed > 1.25 else 1,
+                    round(sim, 4) if sim is not None else -1.0,
+                    -max_pause,
+                    -abs(total_speed - 1.0),
+                )
                 if best is None or score > best["score"]:
                     best = {"score": score, "samples": samples, "sr": sr, "total_speed": total_speed,
                             "pauses": pauses, "max_pause": max_pause, "sim": sim, "take": take + 1}
-                if not pause_bad and not asr_bad:
+                if not pause_bad and not asr_bad and total_speed <= 1.18:
                     break
             assert best is not None
             samples, sr = best["samples"], best["sr"]
@@ -520,16 +529,27 @@ def main() -> int:
             # sauvegarde incrementale
             dur_path.write_text(json.dumps(durations, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
-    # rapport des trous de parole (voix sacadee) + selection ASR des prises
+    # rapport des trous de parole (voix sacadee) + selection ASR des prises + expressivite
     ordered_pause = [{"id": str(ln["id"]), **pause_info[str(ln["id"])]} for ln in lines if str(ln["id"]) in pause_info]
     choppy_ids = [r["id"] for r in ordered_pause if r.get("choppy")]
+    rushed_ids = [r["id"] for r in ordered_pause if float(r.get("speed") or 1.0) > 1.26]
+    used_deliveries = sorted({normalize_delivery(ln.get("delivery")) for ln in lines})
     pause_report = {
         "threshold_s": args.max_pause,
+        "max_speed": args.max_speed,
         "asr_selection_threshold": args.min_asr if args.takes > 1 else None,
+        "deliveries_used": used_deliveries,
+        "rushed_lines": rushed_ids,
         "lines": ordered_pause,
         "choppy_lines": choppy_ids,
     }
     (out / "pause_report.json").write_text(json.dumps(pause_report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    if rushed_ids:
+        print(f"[voix] ATTENTION lignes trop accelerees (> x1.26) : {', '.join(rushed_ids)} — "
+              f"raccourcis ces phrases (ou change seed) pour garder un timbre naturel humain", flush=True)
+    if len(used_deliveries) < 3 and len(lines) >= 6:
+        print(f"[voix] conseil : seulement {len(used_deliveries)} ton(s) utilise(s) ({', '.join(used_deliveries)}) — "
+              f"varie delivery (narration, suspense, murmure, grave, urgence, cri...) pour plus de vie", flush=True)
     if choppy_ids:
         print(f"[voix] trous de parole >= {args.max_pause:.2f}s sur : {', '.join(choppy_ids)} — coupe ces lignes en deux "
               f"(une phrase = une ligne) et relance qwen_tts.py --force", flush=True)

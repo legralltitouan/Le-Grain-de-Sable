@@ -174,6 +174,8 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
             video_sha = sha256_file(short)
             info["sha256"] = video_sha
             info["size_bytes"] = short.stat().st_size
+            if info["size_bytes"] > 120 * 1024 * 1024:
+                warn(f"short.mp4 tres lourd ({info['size_bytes'] / (1024 * 1024):.1f} Mo) — reduis le grain dans mux.sh pour un upload YouTube rapide et propre")
             lufs, peak = measure_loudness(short)
             info["lufs"] = lufs
             info["true_peak_dbfs"] = peak
@@ -281,6 +283,17 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                         err(f"voix sacadee : trou de parole interne >= {thr} s sur {len(choppy)} ligne(s) : {detail} — "
                             "coupe chaque ligne en deux phrases courtes (une phrase = une ligne, sans virgule), "
                             "regenere avec --force puis relance voice_check.py")
+                    rushed_err = [str(r.get("id")) for r in plines if float(r.get("speed") or 1.0) > 1.35]
+                    rushed_warn = [str(r.get("id")) for r in plines if 1.26 < float(r.get("speed") or 1.0) <= 1.35]
+                    if rushed_err:
+                        err(f"voix trop acceleree (risque robotique, > x1.35) sur : {', '.join(rushed_err[:6])} — "
+                            "raccourcis ces phrases et regenere avec --force (max x1.28 recommande)")
+                    elif rushed_warn:
+                        warn(f"voix legerement acceleree (> x1.26) sur : {', '.join(rushed_warn[:6])} — preferer des phrases plus courtes")
+                    deliv_used = pr.get("deliveries_used")
+                    if isinstance(deliv_used, list) and len(plines) >= 6 and len(deliv_used) < 3:
+                        warn(f"voix peu variee : seulement {len(deliv_used)} ton(s) ({', '.join(deliv_used)}) — "
+                             "varie delivery (narration, suspense, murmure, grave, urgence, cri...)")
                     lines_json = film / "voice" / "lines.json"
                     if lines_json.is_file():
                         try:
@@ -471,6 +484,24 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                 warn(f"thumbnail codec {iv.get('codec_name')} (mjpeg attendu)")
         except Exception as exc:  # noqa: BLE001
             err(f"analyse miniature impossible : {exc}")
+
+    # --- 3b. garde-fou anti-transition sur l'image source de la miniature -----
+    thumb_spec_path = deliver / "thumbnail.json"
+    if thumb_spec_path.is_file() and (film / "events.json").is_file():
+        try:
+            tspec = json.loads(thumb_spec_path.read_text(encoding="utf-8"))
+            fref = str(tspec.get("frame") or "")
+            if "/look/" in fref.replace("\\", "/"):
+                warn("thumbnail.json : 'frame' pointe vers film/out/look/ — prefere une image stable extraite de short.mp4")
+            tm = re.search(r"t_(\d+(?:\.\d+)?)\.(?:jpg|jpeg|png)$", fref, re.IGNORECASE)
+            if tm:
+                ft = float(tm.group(1))
+                for st in audio_qc.shot_starts(film / "events.json"):
+                    if abs(ft - st) < 0.35:
+                        err(f"miniature prise en pleine transition : frame t={ft:.2f}s trop proche de la coupe t={st:.2f}s (< 0,35 s) — choisis un instant stable au milieu d'un plan")
+                        break
+        except Exception:  # noqa: BLE001
+            pass
 
     # --- 4. metadonnees -------------------------------------------------------
     meta: dict = {}

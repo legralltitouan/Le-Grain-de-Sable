@@ -83,10 +83,14 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
   plan. Le validateur re-rend 5 images du film HTML a des instants pris au hasard et les compare au mp4 :
   tout ecart (diaporama, video etrangere, sous-titres figes) = echec de validation. Si le rendu est trop lent,
   on allege le moteur (voir 4.3, budget de rendu) — on ne remplace JAMAIS l'animation par des images fixes.
-- **Interdits son (non negociables)** : aucun bruit continu ou repete (grattement de plume en
-  boucle, **meme bruit de transition a chaque coupe**), aucun son plus fort que la musique ou la voix,
-  aucune coupure totale du son (voix + musique + bruitages a zero), aucune longue fin sans voix,
-  musique jamais au niveau de la voix dans les pauses. Voir 2.3.
+- **Qualite de voix niveau studio (type ElevenLabs avec Qwen3-TTS)** :
+  - Utilise **`{{SPEAKER}}`** (`ryan`) en narrateur principal, et **`vivian`** uniquement pour 1–2 repliques feminines courtes si le recit le justifie. **N'utilise jamais `aiden`**.
+  - **Ne force JAMAIS `speed > 1.25` ni `--max-speed > 1.32`** (sinon `validate_deliverable.py` refuse : voix robotique acceleree !). Si une ligne s'etire trop, **raccourcis la phrase** ou change `seed` au lieu d'accelerer.
+  - **Noms propres et mots etrangers dans `say`** : ecris-les phonetiquement en francais si besoin (ex. « Mary Celeste » -> « Mari Celeste », mais verifie l'ASR ; « Dei Gratia » -> « Déi Gratsia » si Qwen lit les lettres « D I »). Relis toujours le champ `heard` de `asr_report.json` !
+  - **Varie vraiment le jeu (`delivery`)** : au moins 4 tons distincts par film (`narration`, `suspense`, `murmure` pour un secret, `grave` pour un verdict, `urgence` pour une acceleration, `cri` si alerte justifiee, `doux` / `triste`).
+  - **Chaine vocale dans `mix.py`** : applique un passe-haut ~80 Hz, une legere compression douce (ratio ~2.5:1) et un EQ de presence chaleureux (+2 dB vers 3 kHz) pour un rendu proche d'un micro studio podcast/ElevenLabs.
+- **Grain & poids du mp4** : pour les styles plats, vectoriels, halftone ou dossier, utilise un grain **faible (0–2)** dans `mux.sh` (un grain trop fort gonfle le short a > 200 Mo pour 55 s ! Vise **15–50 Mo** nets en `yuv420p` / `bt709`).
+- **Miniature (interdiction absolue des images de transition)** : extrais `frame.jpg` **directement depuis `short.mp4`** au **milieu d'un plan stable** (jamais dans `film/out/look/`, jamais a moins de 0,35 s d'une coupe `shot` — `validate_deliverable.py` bloque les frames en plein dot-wipe/transition !).
 - **Animation : zero bug visible (non negociable)** :
   - **Personnages** : un seul moteur de personnage coherent (celui du demo du style). Les figurants
     sont dessines comme les heros (tete posee sur un cou, mains, proportions, meme echelle) ;

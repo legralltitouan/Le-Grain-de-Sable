@@ -76,12 +76,13 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 
 ## Etape 5 — Activer et tester le cron
 
-- Le workflow `.github/workflows/shorts.yml` tourne chaque jour a **17:00 UTC** (18:00 Paris en hiver,
-  19:00 en ete). Change la ligne `cron:` pour une autre heure ou frequence.
+- Le workflow `.github/workflows/shorts.yml` tourne chaque jour à **07:00, 11:00 et 14:00 UTC** (~08h, 12h et 15h Paris en hiver ; les deux derniers sont des **filets de sécurité** qui s'arrêtent immédiatement si un short a déjà été publié/programmé dans la journée).
+- La publication YouTube cible toujours **demain à 16:00 Europe/Paris** (calculé exactement avec `ZoneInfo("Europe/Paris")` par `scripts/schedule_helper.py`).
 - Onglet **Actions** -> **Shorts Factory** -> **Run workflow** :
-  1. `dry_run = true` (simulation : genere, valide, ne publie pas, registre inchange) ;
-  2. `style` vide = **le style suivant de la rotation** (voir etape 6) ;
-  3. `agent_provider = freebuff`.
+  1. `style` : `auto` (prochain style de la rotation) ou choix dans la liste des **16 styles** ;
+  2. `dry_run = true` (simulation : genere, valide, ne publie pas, registre inchange) ;
+  3. `schedule_mode` : `demain-16h` ou `immediat` ;
+  4. `force_run` : forcer le run même si une vidéo existe déjà pour aujourd'hui.
 - Le run depose un artefact `short-<run_id>` (video, miniature, meta, sources, logs, transcript Freebuff).
 - Quand le resultat te plait : relance avec `dry_run = false`, ou laisse le cron travailler.
 

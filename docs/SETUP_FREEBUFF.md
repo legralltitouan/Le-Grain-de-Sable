@@ -35,7 +35,7 @@ terminal virtuel. Le pipeline utilise donc **tmux** :
 6. **Reprise avec `--continue`** : si l'agent s'arrete sans `DONE` (fin de tour, session Freebuff
    terminee ou expiree, session tmux morte), le pilote quitte le CLI puis le relance avec
    `freebuff --continue --cwd <repo> --trust-agents` : la conversation precedente est restauree et
-   l'agent repart du travail deja fait sur disque. Jusqu'a `FREEBUFF_MAX_RESUMES` (8) reprises.
+   l'agent repart du travail deja fait sur disque. Jusqu'a `FREEBUFF_MAX_RESUMES` (12) reprises.
    Un ecran non reconnu (ni occupe, ni a l'arret, ni admission) est relance de la meme facon apres 2 min.
 7. **Journal** : chaque message du pilote, chaque boite d'admission (texte), une ligne
    `activite : ...` toutes les 60 s (ce que fait l'agent a l'ecran) et une capture du terminal
