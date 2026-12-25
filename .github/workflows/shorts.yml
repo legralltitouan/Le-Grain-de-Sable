@@ -31,11 +31,6 @@ on:
           - spy-titles
           - assembly-line-diagram
           - rubber-hose
-          - dark-documentary
-          - archive-lighttable
-          - engraving
-          - visual-investigation
-          - map-explainer
         default: auto
       topic:
         description: "📝 Sujet impose (laisser vide = l'agent choisit un mystere neuf)"

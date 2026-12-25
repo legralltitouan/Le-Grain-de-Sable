@@ -56,13 +56,6 @@ STYLE_PALETTES: dict[str, tuple[str, str, str]] = {
     "spy-titles": ("#EF233C", "#08090D", "TOP SECRET"),
     "assembly-line-diagram": ("#06D6A0", "#09131C", "ENQUETE"),
     "rubber-hose": ("#FFD166", "#121016", "HISTOIRE VRAIE"),
-    # Styles cinematographiques et 3D
-    "dark-documentary": ("#00F5D4", "#060B10", "RADAR ARCHIVE"),
-    "archive-lighttable": ("#FBBF24", "#0E1117", "PIECE D'ARCHIVE"),
-    "map-explainer": ("#F97316", "#08101C", "CARTOGRAPHIE 3D"),
-    "engraving": ("#E9C46A", "#120E0B", "GRAVURE"),
-    "visual-investigation": ("#EF4444", "#0A0D12", "ENQUETE VISUELLE"),
-    "white-model": ("#60A5FA", "#090C12", "MAQUETTE 3D"),
 }
 
 STYLE_DEFAULT_LAYOUT: dict[str, str] = {
@@ -77,12 +70,6 @@ STYLE_DEFAULT_LAYOUT: dict[str, str] = {
     "spy-titles": "dossier",
     "assembly-line-diagram": "split",
     "rubber-hose": "cinema",
-    "dark-documentary": "spotlight",
-    "archive-lighttable": "dossier",
-    "map-explainer": "poster",
-    "engraving": "cinema",
-    "visual-investigation": "dossier",
-    "white-model": "spotlight",
 }
 
 

@@ -95,10 +95,9 @@ suit les regles ci-dessous.
 - **Miniature** : 1080x1920 (9:16), 5 mises en page (`cinema`, `dossier`, `poster`, `split`, `spotlight`)
   avec palette adaptee au style, mot-cle surligne, zone sure basse 260 px. L'image source (`frame`) doit
   etre extraite de `short.mp4` au milieu d'un plan stable (jamais en pleine transition `< 0,35 s` d'une coupe).
-- **Styles en rotation (16 styles 100 % code, dont 3D leger et styles cinematographiques)** :
+- **Styles en rotation (11 styles 100 % code)** :
   `urban-sketch`, `impasto`, `halftone-dossier`, `flat-space-explainer`, `crayon-book`, `paper-lantern`,
-  `silkscreen-poster`, `vintage-collage`, `spy-titles`, `assembly-line-diagram`, `rubber-hose`,
-  `dark-documentary`, `archive-lighttable`, `engraving`, `visual-investigation`, `map-explainer`.
+  `silkscreen-poster`, `vintage-collage`, `spy-titles`, `assembly-line-diagram`, `rubber-hose`.
 
 ## Outils fournis
 

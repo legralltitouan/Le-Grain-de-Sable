@@ -29,7 +29,7 @@ installees par le workflow. Ne relance pas l'installation.
    `VERDICT: OK`. Note chaque etape dans `work/<run_id>/JOURNAL.md`.
 6. Livre `work/<run_id>/deliverable/` puis ecris `work/<run_id>/DONE` (derniere action).
 
-## Styles de la rotation (16 styles 100 % code)
+## Styles de la rotation (11 styles 100 % code)
 
 Tous existent dans la bibliotheque (`$HOME/lemo-opuscar/styles/<slug>/STYLE.md`) et se produisent
 en code, sans generateur d'images externe :
@@ -47,11 +47,6 @@ en code, sans generateur d'images externe :
 | 60s Spy Title Sequence | `spy-titles` | generique d'espionnage des annees 60 |
 | Assembly-Line Diagram | `assembly-line-diagram` | schema de chaine de montage |
 | 1930s Rubber Hose Cartoon | `rubber-hose` | cartoon des annees 30, gants blancs |
-| Radar Sweep Documentary | `dark-documentary` | balayage radar sombre, WebGL/3D leger, tres cinematographique |
-| Archive Light Table | `archive-lighttable` | table lumineuse d'archives, negatifs verre & loupe |
-| Copperplate Engraving | `engraving` | gravure sur cuivre au burin et hachures |
-| Visual Investigation | `visual-investigation` | bureau d'enquete froide, chrono partage, preuves |
-| 3D Map Explainer | `map-explainer` | carte 3D en relief, soleil bas, routes lumineuses |
 
 Le style impose du run est dans `run.json` (`style`) et `TASK.md`. La rotation complete est dans
 `config/channel.json` (`style_rotation`).

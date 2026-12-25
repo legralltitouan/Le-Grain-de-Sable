@@ -11,10 +11,10 @@ GitHub Actions (cron 07:00 / 11:00 / 14:00 UTC ~ 8h/12h/15h Paris + workflow_dis
 │
 ├─ 0. guard        scripts/schedule_helper.py → ignore les filets si déjà publié aujourd'hui + calcule J+1 16:00 Paris
 ├─ 1. Setup        Node 22, Python 3.12, ffmpeg 7+, tmux, Lemo-Opuscar (+ Chromium), speech.cpp (Qwen3-TTS + ASR), Freebuff CLI
-├─ 2. prepare      scripts/pipeline.py prepare → style suivant de la rotation (16 styles) → work/<run>/TASK.md
+├─ 2. prepare      scripts/pipeline.py prepare → style suivant de la rotation (11 styles) → work/<run>/TASK.md
 ├─ 3. Production   scripts/agent_run.sh → Freebuff CLI pilote dans tmux (raisonnement Max)
 │                    └─ l'agent realise le film avec Lemo-Opuscar :
-│                       sujet neuf → recherche → TREATMENT.md → animation code 1080x1920 (2D ou 3D leger)
+│                       sujet neuf → recherche → TREATMENT.md → animation code 1080x1920
 │                       → voix Qwen3-TTS (ryan / vivian ; ton varie, max x1.28, sans trous >= 0,38 s)
 │                       → musique/foley → rendu headless → mix/mux -14 LUFS (grain adapte)
 │                       → miniature verticale 1080x1920 (5 layouts, hors transition) → meta.json → DONE
