@@ -90,8 +90,8 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
   on allege le moteur (voir 4.3, budget de rendu) — on ne remplace JAMAIS l'animation par des images fixes.
 - **Qualite de voix niveau studio (type ElevenLabs avec Qwen3-TTS)** :
   - Utilise **`{{SPEAKER}}`** (`ryan`) en narrateur principal et voix des personnages masculins, et **`vivian`** pour 2 a 4 repliques feminines courtes quand une femme parle (temoin, epouse, journaliste...). **N'utilise jamais `aiden`** (accent anglais) ni aucune autre voix.
-  - **Alterne les voix et les tons selon le contexte** (au moins 4 tons distincts par film) : un endroit calme, un secret, une confidence = `murmure` (chuchote) ; un eclat, une alarme, un ordre = `cri` (plus fort) ; une action = `urgence` ; l'effroi = `peur` ; un verdict = `grave` ; la tendresse = `doux` ; la tristesse = `triste` ; la colere = `colere` ; l'ironie = `moqueur` ; le recit = `narration` ; une replique parlée = `normal`. Un cri ou un murmure doit etre justifie par la scene.
-  - **Ne force JAMAIS `speed > 1.25` ni `--max-speed > 1.32`** (sinon `validate_deliverable.py` refuse : voix robotique acceleree !). Les presets poses ralentissent seuls (grave x0.94, suspense/murmure/doux x0.96) : ne compense pas en accelerant. Si une ligne s'etire trop, **raccourcis la phrase** ou change `seed`.
+  - **Alterne les voix et les tons selon le contexte** (au moins 4 tons distincts par film). **Modes INTERDITS avec `ryan` (non negociable, retour du 25/12) : `grave`, `murmure`, `peur`, `urgence`** — juges trop lents, desagreables et robotiques (`qwen_tts.py` et `validate_deliverable.py` refusent la ligne). `grave` et `urgence` n'existent plus ; `murmure` et `peur` sont reserves a `vivian`. Tons de `ryan` : `narration` (recit), `normal` (replique), `suspense` (endroit calme, secret, confidence : voix basse et tenue, pas chuchotee), `cri` (eclat, alarme, ordre, effroi : plus fort), `triste` (abattement), `colere` (rage), `moqueur` (ironie). Tons de `vivian` : `normal`, `doux` (tendresse), `murmure` (chuchote, secret), `peur` (effroi), `cri` (alerte), `triste`. Un cri ou un murmure doit etre justifie par la scene.
+  - **Ne force JAMAIS `speed > 1.25` ni `--max-speed > 1.32`** (sinon `validate_deliverable.py` refuse : voix robotique acceleree !). Les presets poses ralentissent seuls (suspense/murmure/doux x0.96, triste x0.95) : ne compense pas en accelerant. Si une ligne s'etire trop, **raccourcis la phrase** ou change `seed`.
   - **Noms propres et mots etrangers dans `say`** : ecris-les phonetiquement en francais si besoin (ex. « Mary Celeste » -> « Mari Celeste », mais verifie l'ASR ; « Dei Gratia » -> « Déi Gratsia » si Qwen lit les lettres « D I »). Relis toujours le champ `heard` de `asr_report.json` !
   - **Chaine vocale dans `mix.py`** : applique un passe-haut ~80 Hz, une legere compression douce (ratio ~2.5:1) et un EQ de presence chaleureux (+2 dB vers 3 kHz) pour un rendu proche d'un micro studio podcast/ElevenLabs.
 - **Grain & poids du mp4** : pour les styles plats, vectoriels, halftone ou dossier, utilise un grain **faible (0–2)** dans `mux.sh` (un grain trop fort gonfle le short a > 200 Mo pour 55 s ! Vise **15–50 Mo** nets en `yuv420p` / `bt709`).
@@ -169,36 +169,40 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
   instruction de base qui impose un francais standard sans accent anglais). **8 a 15 lignes**,
   **75 a 100 mots au total** : phrases courtes (une a deux par ligne), une idee par ligne. Les
   **virgules et les points sont bienvenus** : le modele y place une pause naturelle de 0,2–0,8 s,
-  comme dans les echantillons de voix valides (grave, suspense, murmure). Evite les phrases a trois
+  comme dans les echantillons de voix valides (suspense, murmure, doux). Evite les phrases a trois
   virgules. Vise **34–44 s de parole** (calibre sur `narration.json` / `dur.json`) pour un film de
   53–60 s. La derniere ligne se termine **1,5 a 2,5 s avant la fin du film** (3 s maximum) : pas de
   longue plage muette a la fin.
 - **Debit : naturel et expressif, jamais presse**. Par defaut `--rate {{VOICE_RATE}}` (= 0) : aucun
   calage force, le modele garde son rythme et ses respirations. Le ton donne le tempo : narration
-  ~4,2–5,0 syll/s, `grave` / `suspense` / `murmure` ~2,8–4,2 syll/s. Resultat attendu au log
+  ~4,2–5,0 syll/s, `suspense` / `murmure` / `doux` ~2,8–4,2 syll/s. Resultat attendu au log
   `[done] ... debit median` : **entre 3,0 et 5,4 syll/s**, aucune ligne sous 1,6 ni au-dessus de 6,4.
   Une ligne dure **1,5 a 5 s** (jamais plus de 6 s). Une ligne trop longue (ou trop lente) se
   **raccourcit ou se coupe en deux** ; on ne force jamais `speed` pour la faire tenir.
 - **Voix et alternance selon le contexte** :
-  - `{{SPEAKER}}` (`ryan` par defaut : homme) = narrateur principal (`narration`, `suspense`, `grave`,
-    `urgence`, `triste`...) et voix des personnages masculins ;
+  - `{{SPEAKER}}` (`ryan` par defaut : homme) = narrateur principal (`narration`, `normal`, `suspense`,
+    `cri`, `triste`, `colere`, `moqueur`) et voix des personnages masculins ;
   - `vivian` (femme) = **2 a 4 repliques courtes** quand une femme parle (temoin, epouse, journaliste,
     voix de l'epoque...) : `normal`, `doux`, `murmure`, `triste`, `peur`, `cri` si elle alerte ;
   - pas d'autre voix : `aiden` (voix anglaise) donne un accent et des pauses longues, ne l'utilise pas.
+  - **Modes INTERDITS avec `ryan` (non negociable, retour du 25/12) : `grave`, `murmure`, `peur`,
+    `urgence`** — trop lents, desagreables et robotiques. `grave` et `urgence` n'existent plus (aucune
+    voix) ; `murmure` et `peur` sont reserves a `vivian`. `qwen_tts.py` s'arrete si une ligne `ryan`
+    utilise un mode interdit et `validate_deliverable.py` refuse le film.
   - **Alterne vraiment voix et tons** (au moins 4 tons distincts par film) : un endroit calme, un
-    secret, une confidence = `murmure` (chuchote, souffle) ; un eclat, une alarme, un ordre = `cri`
-    (plus fort, projete) ; une poursuite = `urgence` ; l'effroi = `peur` ; un verdict solennel =
-    `grave` ; la tendresse = `doux` ; l'abattement = `triste` ; la rage = `colere` ; l'ironie =
-    `moqueur` ; une replique parlée = `normal`.
+    secret, une confidence = `suspense` pour `ryan` (voix basse et tenue, jamais chuchotee) ou `murmure`
+    pour `vivian` ; un eclat, une alarme, un ordre = `cri` (plus fort, projete) ; l'effroi = `cri` ou
+    `suspense` pour `ryan`, `peur` pour `vivian` ; une action = `cri` ou `colere` pour `ryan` ; la
+    tendresse = `doux` (`vivian`) ; l'abattement = `triste` ; la rage = `colere` (`ryan`) ; l'ironie =
+    `moqueur` (`ryan`) ; une replique parlée = `normal` ; le recit = `narration`.
 - **Jouer chaque ligne** : le narrateur ne lit pas un texte, il raconte. Le preset `delivery` ajoute
   sa direction de jeu et son tempo :
-  `narration` (recit vivant, x1.0), `normal` (conversation, x1.0), `murmure` (chuchote, pauses, x0.96),
-  `cri` (hurle, plein voix, x1.04), `urgence` (presse, x1.08), `peur` (tremblant, x1.04),
-  `suspense` (bas, tenu, x0.96), `grave` (solennel, pauses dramatiques, x0.94),
-  `doux` (tendre, x0.96), `triste` (abattu, x0.95), `colere` (rage froide, x1.05),
-  `moqueur` (suffisant, x1.02).
-  Exemple : la confidence d'un temoin en `murmure`, l'alerte d'un marin en `cri`, le retournement
-  en `suspense`, la chute en `grave`. Un cri ou un murmure doit etre justifie par la scene.
+  `narration` (recit vivant, x1.0), `normal` (conversation, x1.0), `cri` (hurle, plein voix, x1.04),
+  `suspense` (bas, tenu, x0.96), `doux` (tendre, x0.96), `triste` (abattu, x0.95),
+  `colere` (rage froide, x1.05), `moqueur` (suffisant, x1.02), `murmure` (chuchote, pauses, x0.96,
+  `vivian` seulement), `peur` (tremblant, x1.04, `vivian` seulement).
+  Exemple : la confidence d'un temoin en `murmure` (`vivian`), l'alerte d'un marin en `cri` (`ryan`),
+  le retournement en `suspense`, la chute en `triste`. Un cri ou un murmure doit etre justifie par la scene.
 - **Vitesse** : `speed` (optionnel, **0.9 a 1.25**) surcharge la vitesse du preset ligne par ligne
   (atempo, hauteur conservee). Les tons poses ralentissent seuls (0.94–0.96) : ne les compense pas.
   Au-dessus de 1.25 la voix devient robotique ; au-dela de 1.35 le validateur refuse.
@@ -357,7 +361,7 @@ visuelle liee a la phrase est un plan a revoir avant de coder.
 1. Ecris `{{RUN_DIR}}/voice/lines.json` : liste d'objets
    `{"id":"l01","text":"...","say":"...","voice":"ryan","delivery":"narration","speed":1.0,"pause_after":0.25}`.
    - `text` = sous-titre affiche (chiffres en chiffres). `say` = texte prononce (nombres ecrits en toutes lettres, noms propres simplifies pour une prononciation francaise propre).
-   - `voice` : `{{SPEAKER}}` (narrateur, personnages masculins), `vivian` (femme, 2–4 repliques courtes quand une femme parle) ; jamais `aiden`. `delivery` : ton (tableau 2.1). `speed` : optionnel, entre 0.9 et 1.25 (par defaut celui du preset : grave x0.94, suspense/murmure/doux x0.96). `pause_before` / `pause_after` : optionnels, en secondes. `instruct` : optionnel, precision de jeu en anglais. `seed` : optionnel, pour rejouer une prise identique.
+   - `voice` : `{{SPEAKER}}` (narrateur, personnages masculins), `vivian` (femme, 2–4 repliques courtes quand une femme parle) ; jamais `aiden`, ni `grave`/`urgence` (retires), ni `murmure`/`peur` avec `ryan`. `delivery` : ton (tableau 2.1 ; interdits avec `ryan` : `grave`, `murmure`, `peur`, `urgence`). `speed` : optionnel, entre 0.9 et 1.25 (par defaut celui du preset : suspense/murmure/doux x0.96, triste x0.95). `pause_before` / `pause_after` : optionnels, en secondes. `instruct` : optionnel, precision de jeu en anglais. `seed` : optionnel, pour rejouer une prise identique.
    - Une ligne = **une phrase ou deux phrases courtes**, 1,5–5 s (jamais plus de 6 s). Les virgules et les points **restent dans le texte** : le modele y place une pause naturelle de 0,2–0,8 s (style des echantillons valides). Evite d'entasser trois phrases ou trois virgules dans une meme ligne ; au-dela de 6 s ou d'un trou de 1,5 s, coupe-la en deux. Ordonne les lignes dans l'ordre de narration.
    - Par defaut `--rate {{VOICE_RATE}}` (= 0) : **aucun calage force**, le modele garde son rythme naturel (le calage n'accelere jamais au-dela de x1.28 et le validateur refuse au-dela de x1.35). Verifie a la fin du log `[done] ... debit median` : il doit etre entre **3,0 et 5,4 syl/s**, sans ligne sous 1,6 ni au-dessus de 6,4. Les lignes trop longues se raccourcissent (ou se coupent en deux), on n'accelere pas.
    - Plan de voix : note dans `TREATMENT.md`, pour chaque ligne, la voix, le ton, la vitesse et les blancs choisis (et pourquoi).
@@ -866,8 +870,13 @@ Exemples reels de runs precedents, tous refuses maintenant :
 - **Voix pressee et plate** (run 13, urban-sketch) : 6 lignes accelerees a x1.28 pour tenir un calage force a
   4,8 syll/s, virgules supprimees, voix sans respiration ni relief — moins bonne que les echantillons de
   reference (plus lents, plus graves, avec de vraies pauses). Depuis : `--rate 0` (pas de calage force),
-  presets poses ralentis (grave x0.94, suspense/murmure/doux x0.96), virgules et points conserves ; ne force
+  presets poses ralentis (suspense/murmure/doux x0.96, triste x0.95), virgules et points conserves ; ne force
   pas `speed` pour tenir la duree, raccourcis le texte.
+- **Modes de voix interdits avec `ryan`** (retour utilisateur du 25/12 sur le show de voix) : `grave`,
+  `murmure`, `peur` et `urgence` sont juges trop lents, desagreables et robotiques — ne les utilise
+  JAMAIS avec `ryan`. `grave` et `urgence` sont retires du catalogue ; `murmure` et `peur` sont reserves
+  a `vivian`. Tons de `ryan` : `narration`, `normal`, `suspense`, `cri`, `triste`, `colere`, `moqueur`.
+  `qwen_tts.py` s'arrete si une ligne `ryan` utilise un mode interdit et `validate_deliverable.py` refuse.
 - **Fleche/etiquette a cote de l'objet** (paper-lantern, run 7) : l'etiquette « ≈ 1 tonne » pointait la mer vide, pas la
   pierre. Chaque fleche doit toucher l'objet qu'elle designe : verifie son point d'arrivee sur l'image, pas seulement sa presence.
 - **Personnages en contour seul** (run 7) : les trois gardiens du dernier plan etaient remplis de noir avec un simple liseré

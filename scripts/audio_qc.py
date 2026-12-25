@@ -37,7 +37,7 @@ MIN_GAP_DROP_DB = 5.5     # niveau des pauses au moins 5,5 dB sous le niveau moy
 MIN_PAUSE_S = 0.35        # on ne mesure que les pauses d'au moins 0,35 s
 
 # Debit de parole (syllabes par seconde) : voix naturelle et expressive (echantillons valides) :
-# narration ~4,2-5,0, tons poses (grave, suspense, murmure) ~2,8-4,2, pauses des virgules comprises.
+# narration ~4,2-5,0, tons poses (suspense, murmure, doux) ~2,8-4,2, pauses des virgules comprises.
 VOICE_MIN_MEDIAN_SPS = 3.0   # debit median minimal accepte
 VOICE_MIN_LINE_SPS = 1.6     # aucune ligne sous ce debit
 VOICE_MAX_LINE_SPS = 6.4     # au-dela : trop rapide

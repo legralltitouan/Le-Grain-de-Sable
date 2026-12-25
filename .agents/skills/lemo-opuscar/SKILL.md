@@ -19,7 +19,8 @@ installees par le workflow. Ne relance pas l'installation.
 3. Le brief complet, le contrat de sortie et le registre des sujets deja publies sont dans
    `work/<run_id>/TASK.md` (fichier `TASK.md` a la racine du run).
 4. Outils du depot : `scripts/qwen_tts.py` (voix Qwen3-TTS : `ryan` narrateur, `vivian` femme 2–4 repliques ;
-   jamais `aiden` ; `--takes 3`, `--max-pause 1.5`, `--max-speed 1.28`, `--rate 0`), `scripts/voice_check.py`,
+   jamais `aiden` ; avec `ryan`, jamais `grave`, `murmure`, `peur` ni `urgence` ; `--takes 3`, `--max-pause 1.5`,
+   `--max-speed 1.28`, `--rate 0`), `scripts/voice_check.py`,
    `scripts/make_thumbnail.py` (5 layouts : `cinema`, `dossier`, `poster`, `split`, `spotlight`,
    image source extraite de `short.mp4` hors transition), `scripts/schedule_helper.py`,
    `scripts/validate_deliverable.py`, `scripts/render_budget.py`.

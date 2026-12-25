@@ -118,9 +118,10 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
 - **Francais fluide** : chaque ligne est generee avec `--language fr` et une instruction de base
   (`voice.instruct` dans `config/channel.json`) qui impose un francais standard naturel.
 - **Jeu par ligne** dans `voice/lines.json` :
-  - `delivery` : `narration`, `normal`, `murmure`, `cri`, `urgence`, `peur`, `suspense`, `grave`,
-    `doux`, `triste`, `colere`, `moqueur`. Chaque preset ajoute une direction de jeu a l'instruction
-    et donne une vitesse par defaut ;
+  - `delivery` : `narration`, `normal`, `cri`, `suspense`, `doux`, `triste`, `colere`, `moqueur`,
+    `murmure` et `peur` (`vivian` seulement). Chaque preset ajoute une direction de jeu a l'instruction
+    et donne une vitesse par defaut. **Modes interdits avec `ryan` : `grave`, `murmure`, `peur`,
+    `urgence`** (trop lents/robotiques, retour du 25/12) ; `grave` et `urgence` sont retires ;
   - `speed` : vitesse appliquee apres generation par `atempo` ffmpeg (0.9 a 1.25 ; 1.0 = rythme
     du modele, 0.94–0.96 = tons poses, 1.04–1.08 = action ; hauteur conservee) ;
   - `pause_before` / `pause_after` : blancs en secondes autour de la ligne (0 a 0.8 s), ajoutes a
@@ -196,8 +197,9 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   au-dessus de la musique, pauses a −10,2 dB, foley tres discret.
 - **Voix naturelle et expressive (echantillons valides du 21/12)** : `--rate 0` (pas de calage force),
   instruction de base `Speak fluent standard French with a natural French accent... Never speak English`
-  et presets `delivery` repris des echantillons (narration, normal, murmure, cri, urgence, peur, suspense,
-  grave, doux, triste, colere, moqueur ; tons poses ralentis x0.94–0.96). Les virgules et les points sont
+  et presets `delivery` repris des echantillons (narration, normal, cri, suspense, doux, triste, colere,
+  moqueur ; `murmure` et `peur` reserves a `vivian` ; tons poses ralentis x0.95–0.96). `grave` et
+  `urgence` sont retires et `murmure`/`peur` sont interdits avec `ryan`. Les virgules et les points sont
   conserves : le modele y place ses pauses naturelles (0,2–0,8 s). Le validateur refuse une voix trop lente
   (debit median < 3,0 syll/s, ligne < 1,6 syll/s ou > 6,0 s) ou un trou interne >= 1,5 s
   (`film/voice/pause_report.json`, bloquant : toute ligne `choppy` est coupee en deux). Chaque ligne est

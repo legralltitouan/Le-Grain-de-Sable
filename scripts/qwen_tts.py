@@ -8,19 +8,21 @@ Usage :
       [--seed 42] [--threads 4] [--force]
 
 lines.json : [{"id": "l01", "text": "...", "say": "texte prononce (optionnel)",
-               "voice": "aiden", "delivery": "murmure", "speed": 0.95,
+               "voice": "ryan", "delivery": "suspense", "speed": 0.95,
                "pause_before": 0.0, "pause_after": 0.4, "instruct": "...", "seed": 7}]
 
 - `voice` : ryan (narrateur) et vivian (femme) ; les autres voix Qwen existent mais sont deconseillees
   en francais (aiden = accent anglais). Surchargeable ligne par ligne.
-- `delivery` : ton de la ligne (preset ci-dessous : narration, normal, murmure, cri, urgence, peur,
-  suspense, grave, doux, triste, colere, moqueur). Ajoute sa direction de jeu a l'instruction de
-  base et donne une vitesse par defaut (les tons poses ralentissent legerement : 0.94-0.96).
+- `delivery` : ton de la ligne (presets : narration, normal, murmure, cri, peur, suspense, doux,
+  triste, colere, moqueur). Ajoute sa direction de jeu a l'instruction de base et donne une vitesse
+  par defaut (les tons poses ralentissent legerement : 0.95-0.96). Les modes `grave` et `urgence`
+  sont retires ; `murmure` et `peur` sont interdits avec `ryan` (trop lents/robotiques, retour du
+  25/12) et reserves a `vivian` — le script refuse la ligne.
 - `speed` : vitesse demandee (atempo ffmpeg, hauteur conservee ; de 0.9 a 2.0). Surcharge la vitesse
   du preset ; `--speed` multiplie celle des presets.
 - Debit : par defaut `--rate 0` = pas de calage force ; le modele garde son rythme naturel et les
-  pauses des virgules et des points (style des echantillons de voix valides : narration, grave,
-  suspense, murmure). Mettre `--rate 4.8` (ou autre) pour ramener les lignes vers ce debit en
+  pauses des virgules et des points (style des echantillons de voix valides : narration, suspense,
+  murmure, doux). Mettre `--rate 4.8` (ou autre) pour ramener les lignes vers ce debit en
   accelerant seulement (jamais ralenti).
 - Texte : `prepare_french_tts_text` met nombres, symboles et abreviations en toutes lettres et retire
   guillemets/parentheses, mais CONSERVE virgules, points et points d'interrogation (pauses naturelles).
@@ -80,21 +82,24 @@ DELIVERIES: dict[str, tuple[str, float]] = {
     "normal": ("Natural conversational delivery, clear and relaxed.", 1.0),
     "murmure": ("Whispered softly, breathy, secretive and intimate. Dramatic pauses between sentences.", 0.96),
     "cri": ("Shout this line loud and alarmed, at full voice, with raw urgency.", 1.04),
-    "urgence": ("Urgent and pressing, driving the words forward with tense energy.", 1.08),
     "peur": ("Frightened and breathless, the voice trembling with fear, steady and continuous.", 1.04),
     "suspense": ("Low, hushed and tense, dark and mysterious, dramatic weight.", 0.96),
-    "grave": ("Deep, grave and solemn, weighty, like delivering a verdict. Dramatic pauses between sentences.", 0.94),
     "doux": ("Soft, warm and gentle, tender and intimate.", 0.96),
     "triste": ("Sad and heavy-hearted, subdued and mournful.", 0.95),
     "colere": ("Angry and forceful, sharp and intense, barely contained fury.", 1.05),
     "moqueur": ("Smug and mocking, light and teasing, with a sly smile in the voice.", 1.02),
 }
 
+# Modes retires (25/12, retour utilisateur sur le show de voix) : `grave` et `urgence` ne s'utilisent
+# plus ; `murmure` et `peur` sont reserves a `vivian`. Avec `ryan`, ces tons sont juges trop lents,
+# desagreables et robotiques.
+RETIRED_DELIVERIES = ("grave", "urgence")
+FORBIDDEN_BY_VOICE: dict[str, tuple[str, ...]] = {"ryan": ("murmure", "peur")}
+
 DELIVERY_ALIASES = {
     "neutre": "normal", "calme": "normal", "chuchote": "murmure", "chuchoter": "murmure",
     "chuchotement": "murmure", "whisper": "murmure", "crie": "cri", "crier": "cri", "shout": "cri",
-    "rapide": "urgence", "lent": "grave", "solennel": "grave", "tendre": "doux", "effroi": "peur",
-    "ironique": "moqueur", "sarcastique": "moqueur",
+    "tendre": "doux", "effroi": "peur", "ironique": "moqueur", "sarcastique": "moqueur",
 }
 
 
@@ -154,6 +159,23 @@ def normalize_delivery(value: object) -> str:
     if raw not in DELIVERIES:
         sys.exit(f"qwen_tts: delivery '{value}' inconnu (connus : {', '.join(DELIVERIES)})")
     return raw
+
+
+def delivery_problem(voice: object, delivery: object) -> str | None:
+    """Raison du refus d'un couple voix/delivery (mode retire ou interdit avec cette voix), sinon None."""
+    v = str(voice or DEFAULT_VOICE).strip().lower()
+    raw = strip_accents(str(delivery or "narration").strip().lower())
+    d = DELIVERY_ALIASES.get(raw, raw)
+    if d in RETIRED_DELIVERIES:
+        return (f"delivery '{delivery}' retire (juge trop lent et robotique ; jamais utilise) — "
+                f"tons valides : {', '.join(DELIVERIES)}")
+    if d not in DELIVERIES:
+        return f"delivery '{delivery}' inconnu (connus : {', '.join(DELIVERIES)})"
+    if d in FORBIDDEN_BY_VOICE.get(v, ()):
+        allowed = ", ".join(k for k in DELIVERIES if k not in FORBIDDEN_BY_VOICE.get(v, ()))
+        return (f"delivery '{d}' interdit avec la voix '{v}' (juge trop lent et robotique ; reserve a vivian) — "
+                f"tons de {v} : {allowed}")
+    return None
 
 
 def find_speech_bin(explicit: str | None = None) -> str:
@@ -409,6 +431,12 @@ def main() -> int:
         if not isinstance(ln, dict) or "id" not in ln or ("text" not in ln and "say" not in ln):
             sys.exit(f"qwen_tts: ligne {i} invalide (id + text requis)")
 
+    # modes retires ou interdits avec la voix : refus avant toute synthese
+    for ln in lines:
+        problem = delivery_problem(ln.get("voice") or voice_default, ln.get("delivery"))
+        if problem:
+            sys.exit(f"qwen_tts: ligne {ln.get('id')} : {problem}")
+
     speech = find_speech_bin(args.speech_bin or None)
     base_instruct = str(args.instruct or DEFAULT_BASE_INSTRUCT).strip()
     out = Path(args.out)
@@ -450,6 +478,9 @@ def main() -> int:
             line_voice = str(ln.get("voice") or voice_default).strip().lower()
             if line_voice not in QWEN_VOICES:
                 sys.exit(f"qwen_tts: ligne {lid} : voix '{line_voice}' inconnue (connues : {', '.join(QWEN_VOICES)})")
+            problem = delivery_problem(line_voice, ln.get("delivery"))
+            if problem:
+                sys.exit(f"qwen_tts: ligne {lid} : {problem}")
             delivery = normalize_delivery(ln.get("delivery"))
             preset_instruct, preset_speed = DELIVERIES[delivery]
             speed_req = float(ln.get("speed", preset_speed * args.speed))
@@ -561,7 +592,7 @@ def main() -> int:
               f"raccourcis ces phrases (ou change delivery/seed), ne force pas speed", flush=True)
     if len(used_deliveries) < 3 and len(lines) >= 6:
         print(f"[voix] conseil : seulement {len(used_deliveries)} ton(s) utilise(s) ({', '.join(used_deliveries)}) — "
-              f"varie delivery (narration, suspense, murmure, grave, urgence, cri...) pour plus de vie", flush=True)
+              f"varie delivery (narration, suspense, cri, triste, colere, moqueur ; vivian : doux, murmure, peur...) pour plus de vie", flush=True)
     if choppy_ids:
         print(f"[voix] trous de parole >= {args.max_pause:.2f}s sur : {', '.join(choppy_ids)} — coupe ces lignes en deux "
               f"lignes plus courtes et relance qwen_tts.py --force", flush=True)

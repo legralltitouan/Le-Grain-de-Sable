@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audio_qc  # noqa: E402
 import registry  # noqa: E402
 import video_qc  # noqa: E402
+import qwen_tts  # noqa: E402
 
 URL_RE = re.compile(r"https?://[^\s)\]>\"']+")
 HASHTAG_RE = re.compile(r"#[A-Za-z0-9_\u00C0-\u024F]+")
@@ -294,13 +295,28 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                     deliv_used = pr.get("deliveries_used")
                     if isinstance(deliv_used, list) and len(plines) >= 6 and len(deliv_used) < 3:
                         warn(f"voix peu variee : seulement {len(deliv_used)} ton(s) ({', '.join(deliv_used)}) — "
-                             "varie delivery (narration, suspense, murmure, grave, urgence, cri...)")
+                             "varie delivery (narration, suspense, cri, triste, colere, moqueur, normal ; vivian : doux, murmure, peur, cri)")
                     lines_json = film / "voice" / "lines.json"
                     if lines_json.is_file():
                         try:
-                            n_exp = len(json.loads(lines_json.read_text(encoding="utf-8")))
+                            lines_data = json.loads(lines_json.read_text(encoding="utf-8"))
                         except Exception:  # noqa: BLE001
-                            n_exp = 0
+                            lines_data = []
+                        if not isinstance(lines_data, list):
+                            lines_data = []
+                        bad_deliv = []
+                        for _ln in lines_data:
+                            if not isinstance(_ln, dict):
+                                continue
+                            _v = str(_ln.get("voice") or "ryan").strip().lower()
+                            _pb = qwen_tts.delivery_problem(_v, _ln.get("delivery"))
+                            if _pb:
+                                bad_deliv.append(f"{_ln.get('id', '?')} ({_v}/{_ln.get('delivery')})")
+                        if bad_deliv:
+                            err("tons interdits dans voice/lines.json : " + ", ".join(bad_deliv[:6]) +
+                                " — jamais grave/murmure/peur/urgence avec ryan (murmure/peur = vivian seulement ; "
+                                "grave/urgence retires) ; remplace ces tons (voir 2.1), puis relance qwen_tts.py --force et voice_check.py")
+                        n_exp = len(lines_data)
                         if n_exp and len(plines) < n_exp:
                             err(f"voice/pause_report.json : {len(plines)} ligne(s) sur {n_exp} — relance qwen_tts.py "
                                 "pour mettre le rapport a jour")

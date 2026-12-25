@@ -127,8 +127,10 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
   Reglages dans `config/channel.json` -> `voice` (`speed` 1.0, `rate` 0 = rythme naturel, `gap_s` 0.3 ;
   `--takes 3`, `--max-pause 1.5`, `--max-speed 1.28`) ; jeu par ligne dans `voice/lines.json`
   (`delivery`, `speed` entre 0.9 et 1.25, `pause_before` / `pause_after`). Les presets posés ralentissent
-  seuls (grave x0.94, suspense/murmure/doux x0.96) et les virgules/points donnent des pauses naturelles ;
-  le validateur refuse une voix trop lente (debit median < 3,0 syll/s, ligne < 1,6 syll/s ou > 6,0 s).
+  seuls (suspense/murmure/doux x0.96, triste x0.95) et les virgules/points donnent des pauses naturelles ;
+  modes interdits avec `ryan` : `grave`, `murmure`, `peur`, `urgence` (`grave` et `urgence` retires,
+  `murmure`/`peur` reserves a `vivian`) ; le validateur refuse une voix trop lente (debit median < 3,0 syll/s,
+  ligne < 1,6 syll/s ou > 6,0 s).
 - Les modeles Qwen sont telecharges par `scripts/install_speechcpp.sh --pull "qwen3-tts-1.7b qwen3-asr-0.6b"`
   et mis en cache (`~/.cache/speech.cpp`).
 

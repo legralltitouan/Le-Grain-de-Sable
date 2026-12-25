@@ -54,10 +54,12 @@ suit les regles ci-dessous.
   jamais `aiden` ni d'autre voix), francais naturel et expressif : **une phrase ou deux phrases courtes par
   ligne** (1,5–5 s, max 6 s), **virgules et points conserves** (pauses naturelles de 0,2–0,8 s, style des
   echantillons valides), pas de calage force (`--rate 0`), `--max-speed` 1.28 max (refus au-dela de x1.35).
-  Alterne voix et tons selon le contexte (au moins 3–4 tons distincts par film : murmure pour un lieu calme
-  ou un secret, cri pour un eclat, urgence, peur, suspense, grave, doux, triste, colere, moqueur, normal).
-  Chaque ligne porte un `delivery` (les tons poses ralentissent seuls : grave x0.94, suspense/murmure/doux
-  x0.96), un `speed` optionnel (0.9–1.25) et des `pause_before` / `pause_after`. `qwen_tts.py` genere jusqu'a
+  Alterne voix et tons selon le contexte (au moins 3–4 tons distincts par film : suspense pour un lieu calme
+  ou un secret, cri pour un eclat, triste, colere, moqueur, narration, normal ; vivian : doux, murmure, peur, cri).
+  **Modes interdits avec `ryan` : `grave`, `murmure`, `peur`, `urgence`** (trop lents/robotiques, retour du
+  25/12 ; `grave` et `urgence` retires, `murmure`/`peur` reserves a `vivian` ; `qwen_tts.py` et le validateur
+  refusent). Chaque ligne porte un `delivery` (les tons poses ralentissent seuls : suspense/murmure/doux x0.96,
+  triste x0.95), un `speed` optionnel (0.9–1.25) et des `pause_before` / `pause_after`. `qwen_tts.py` genere jusqu'a
   3 prises (`--takes 3`), normalise le francais parle (`prepare_french_tts_text`), garde la prise la plus
   naturelle (proche du preset), mieux notee par ASR et sans trou de parole >= 1,5 s
   (`film/voice/pause_report.json` ; toute ligne `choppy` est coupee en deux).
