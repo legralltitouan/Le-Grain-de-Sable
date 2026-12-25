@@ -49,6 +49,22 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
     a deux choses differentes ; remplace-le par un dessin concret (objet, lieu, geste) ou donne-lui
     ses legendes en francais >= 30 px, lisibles en 1 s (pas de point de 8 px, pas de nom en 14 px,
     pas de « ? »).
+  - **Plans distincts et vivants (non negociable, retour du run 14)** : chaque plan montre un tableau
+    different (sujet, lieu, angle, cadrage) et bouge. **Interdit** de reutiliser la meme planche (ex.
+    mer + navire) avec un cadrage qui glisse pour remplir la majorite des plans : un film de 12 a 20 plans
+    montre au moins 10 tableaux distincts (personnages ou objets differents, plans larges, gros plans,
+    interieurs, cartes, documents). **Chaque plan a un vrai mouvement** : la camera avance, recule,
+    tourne ou voyage (>= 5 % du cadre sur la duree du plan) ET au moins un element est anime (personnage,
+    objet, eau, fumee, trait de peinture). Une planche fixe avec un pan de quelques pixels par seconde =
+    plan fixe refuse : le validateur mesure le mouvement de chaque plan et refuse si plus de 25 % des
+    plans sont quasi fixes, si le film contient des plages fixes (>= 2,5 s ou > 12 % du film) ou des
+    images quasi unies (fond nu, ecart-type < 11). **Aucun plan vide** : chaque plan montre un sujet
+    identifiable qui illustre la phrase ; un ciel + une mer sans action, un fond beige avec quelques
+    taches = plan vide. **Qualite de dessin niveau demo** : formes composees et peintes comme le demo
+    (coque, voiles, vagues, visages, objets avec volumes et details) ; pas de rectangles ou d'ellipses
+    naifs (voile = rectangle, nuage = ovale, fut = ovale pose sur un fond nu) : un objet non
+    reconnaissable est a redessiner. Le kit impasto ne donne que le moteur, pas les plans : reprends la
+    variete du demo (gros plans, interieurs, personnages, matieres).
   - **Textes a l'ecran** : tout texte utile >= 28 px (tags >= 22 px), 2 lignes maximum, en francais
     correct et relu (termes exacts : « masque de platre », pas « plastron » ; « ADN » ; aucun mot
     anglais). Chaque personne nommee porte son nom et son role en lisible ; un personnage garde le
@@ -423,6 +439,13 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
    |---|---|---|---|---|
    | t_12.4.jpg | oui | defaut | figure blanche 0,4 s | lavis des le premier plan |
    ```
+   **Revue honnete (non negociable, retour du run 14)** : chaque ligne « oui » correspond a une image qui
+   existe vraiment dans `out/keys/passe1/` (ou `passe2/`, `passe3/`) et que tu as ouverte et regardee ; cite
+   le defaut vu (ou « aucun defaut ») et la correction. **Interdit** d'ecrire une revue « plausible » pour
+   cocher les compteurs du validateur (lignes « ok » partout, horodatages hors duree, fichiers inventes) :
+   le transcript, les images et la video sont relus apres le run ; une revue fabriquee = run refuse. Si tu
+   ne peux pas ouvrir une image (modele sans lecture d'images), arrete-toi et ecris la raison dans `FAILED`
+   plutot que de continuer a l'aveugle.
 3. **Corrige** tous les defauts trouves (une seule passe de corrections groupee), relance le rendu des images.
    Apres un defaut vu, cherche la meme famille de defaut partout ailleurs dans le film (tous les sous-titres,
    tous les schemas, tous les visages, tous les textes) : une seule image corrigee ne suffit pas.
@@ -527,6 +550,11 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
     par image ne redessiner que ce qui bouge ; pas de `ctx.filter='blur(...)'` ni de `shadowBlur` sur de grandes
     surfaces dans la boucle de rendu (fleches une fois au chargement).
   - Garder 1080x1920 et **24 ou 30 i/s** (jamais 8/10/12 i/s dupliques, jamais d'images fixes).
+- **Ne perds jamais des minutes en attente** : quand la voix ou un rendu tourne en arriere-plan, fais autre chose
+  (musique, miniature, meta, srt) et verifie l'avancement par une commande rapide (`tail -1 ...`) ; **jamais** de
+  `sleep 300` ni de boucle d'attente de plusieurs minutes (la session Freebuff s'arrete et tu perds le fil).
+  Un rendu complet `impasto` (kit) prend ~0,7 s/image (~12–15 min pour 48–55 s) : ne le relance que pour de
+  vraies corrections, pas pour du decor.
 - **Lancer le rendu complet tot, en arriere-plan et DETACHE** : des que le film passe `readcheck` et que 8 stills sont
   bons (au plus tard a T+100 min), lancer `video.mjs` en session detachee (`setsid nohup ... > {{RUN_DIR}}/logs/video.log 2>&1 < /dev/null &`).
   Ce premier rendu est le **brouillon** de la revue video (4.3b) : garde le meme chemin `out/video.mp4` et relance exactement
@@ -1014,3 +1042,15 @@ Exemples reels de runs precedents, tous refuses maintenant :
   et liste toutes les sources.
 - **Tiers inferieur vide** (run 13, S10, S11, S12) : le sol nu occupait 30–40 % du cadre sous l'action.
   Remonte l'action ou baisse le cadrage : pas plus de ~25–30 % de surface sans rien d'utile.
+- **Film fixe, repete et vide, revue fabriquee, 3 h perdues** (run 14, impasto — Mary Celeste) : 10 des 12 plans
+  montraient la meme planche mer + navire avec un pan de quelques pixels par seconde (mouvement mesure 0,1–1,5) ;
+  2 plans n'etaient qu'un fond beige avec 6 ovales (futs) et des taches blanches orphelines, et la fin un fond bleu
+  uni ; carton date « NEW YORK · 7 NOV. 1872 » illisible (texte bake a 52 px puis agrandi) et a cheval sur
+  l'horizon ; sous-titres minuscules hors charte du demo. Le run a ecrit un `REVIEW.md` « plausible » (lignes
+  « ok » partout, images t_50.0.jpg au-dela des 48 s) au lieu de regarder les images, et a tourne 3 h sur un
+  mauvais modele Freebuff (« Beam 1.0 », sans lecture d'images ni raisonnement) car le pilote avait pris une
+  carte du selecteur de modeles pour le pied de page. Consequences dans le pipeline : le pilote verifie le modele
+  actif (DeepSeek V4.1 Flash, arret si ce n'est pas le bon) et ne valide jamais une carte de modele au hasard ;
+  le validateur mesure le mouvement de chaque plan, les plages fixes et les images quasi unies (voir 0 et 4.3b).
+  A ne pas refaire : une planche + un cadrage = un seul plan ; chaque plan = un tableau different qui bouge ;
+  une revue honnete (images ouvertes une par une) ; jamais de revue « plausible » pour cocher les compteurs.

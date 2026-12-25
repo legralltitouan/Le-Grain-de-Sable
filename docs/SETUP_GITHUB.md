@@ -68,7 +68,8 @@ Alternative a `FREEBUFF_CREDENTIALS_JSON` : `FREEBUFF_AUTH_TOKEN` (le jeton seul
 | `SHORTS_DRY_RUN` | vide | `1` = tous les runs simulent, aucune publication |
 | `FREEBUFF_EFFORT` | `Max` | niveau de raisonnement vise via `/reasoning` (repli sur le plus haut niveau du modele) |
 | `FREEBUFF_REQUIRE_EFFORT` | `0` | `1` = echec du run si le pied de page Freebuff n'affiche pas ce niveau |
-| `FREEBUFF_MODEL_PREFER` | vide | force un modele via `/model` |
+| `FREEBUFF_MODEL_PREFER` | `DeepSeek V4\.1 Flash(?!\s*Efficient)` | regex du modele attendu (pied de page du chat et cartes `/model`) |
+| `FREEBUFF_REQUIRE_MODEL` | `1` | `1` = le run s'arrete si le modele actif n'est pas celui attendu (ex. `Beam 1.0`, sans lecture d'images) |
 | `AGENT_PROVIDER` | `freebuff` | `freebuff`, `auto`, `opencode` ou `kilo` |
 | `OPENCODE_MODEL` / `KILO_MODEL` | vide / `kilo-auto/free` | modele de l'agent secondaire |
 

@@ -29,6 +29,11 @@ suit les regles ci-dessous.
    La passe 3 regarde le film RENDU (planches contact + arrets sur image) : mouvement, transitions, plans vides,
    cadrage, objets qui sortent du cadre ; chaque defaut est corrige, re-rendu et re-regarde (passe 4, 5...) jusqu'a
    une passe sans defaut. Ne jamais ecrire « corrige » sans avoir re-regarde l'image re-rendue.
+   Le validateur mesure aussi le mouvement du mp4 (`review_sheets.audit_motion`) : plans quasi fixes (> 25 %),
+   plages fixes (>= 2,5 s ou > 12 % du film) et images quasi unies = echec (run 14 : 10 plans sur 12 sans
+   mouvement, 96 % du film en plage fixe). Chaque plan = un tableau different qui bouge (pas de meme planche
+   qui glisse sur 8 plans) ; revue honnete obligatoire (images reellement ouvertes, jamais de `REVIEW.md`
+   « plausible » pour cocher les compteurs).
 6. **Fin de mission** : ecris `work/<run_id>/DONE` (derniere action, via un outil de shell).
    En cas de blocage impossible a resoudre : `work/<run_id>/FAILED` avec la raison.
    Pendant le run, note chaque etape dans `work/<run_id>/JOURNAL.md` (heure UTC, etape, resultat) :
@@ -99,7 +104,8 @@ suit les regles ci-dessous.
 - **Revue visuelle exigeante** : 12–16 images cles (une par plan) + 2 passes + revue de la video rendue
   (passe 3+) + section « Test du spectateur » dans `out/REVIEW.md` ; releve de l'instrument/HUD ; 12 jpg en
   passe 1, 4 en passe 2, 6 en passe 3 (extraites du mp4), 3 planches `out/revue_video/`, 2 dans `out/look/`
-  (bloquant dans le validateur).
+  (bloquant dans le validateur). Le validateur refuse aussi un film lent / fixe / vide (mouvement par plan,
+  plages fixes, images quasi unies — `review_sheets.audit_motion`) et une revue fabriquee.
 - **Budget de rendu CI** : `python3 scripts/render_budget.py --film <film>` (mesure 1 image seule + un
   sondage parallele, recommande `--workers 1` si les workers n'accelerent pas, ex. styles WebGL sous
   SwiftShader) doit afficher BUDGET RENDU : OK (<= 45 min) avant `video.mjs` ; rendre les planches fixes
@@ -124,7 +130,8 @@ suit les regles ci-dessous.
   `delivery`, `speed`, `pause_before`, `pause_after`, `instruct`, `seed`.
 - `scripts/review_sheets.py` : revue de la video rendue — images toutes les 0,5 s en planches contact
   horodatees (`--video`, `--out`, `--every`, `--stills`, `--stills-dir`), alertes images quasi vides et
-  plans fixes (`report.json`). Base de la passe 3 du `REVIEW.md`.
+  plans fixes (`report.json`). Base de la passe 3 du `REVIEW.md`. `audit_motion()` : audit dur appele par
+  `validate_deliverable.py` (mouvement debut/fin de chaque plan, plages fixes, images quasi unies).
 - `scripts/voice_check.py` : verification de la voix (Qwen3-ASR) et rapport de similarite.
 - `scripts/make_thumbnail.py` : miniature verticale 1080x1920 a partir d'une image du film + textes.
 - `scripts/validate_deliverable.py` : controle final (format, duree, son, meta, miniature, doublons,

@@ -40,7 +40,7 @@ GitHub Actions (cron 07:00 / 11:00 / 14:00 UTC ~ 8h/12h/15h Paris + workflow_dis
 | `scripts/qwen_tts.py` | voix hors-ligne Qwen3-TTS (`ryan`, `vivian`) : prétraitement français parlé (virgules conservées), `delivery` varié (tons posés ralentis), 3 prises (ASR + naturelle proche du preset + sans trou >= 1,5 s), `--rate 0`, `--max-speed 1.28` |
 | `scripts/schedule_helper.py` | calcul du créneau YouTube **demain 16:00 Europe/Paris** et vérification du filet quotidien (crons 8h / 12h / 15h) |
 | `scripts/voice_check.py` | controle de la voix avec Qwen3-ASR (similarite texte/transcription) |
-| `scripts/review_sheets.py` | revue de la video rendue : planches contact horodatees (toutes les 0,5 s), arrets en pleine resolution, alertes images quasi vides et plans fixes (passe 3 du `REVIEW.md`) |
+| `scripts/review_sheets.py` | revue de la video rendue : planches contact horodatees (toutes les 0,5 s), arrets en pleine resolution, alertes images quasi vides et plans fixes (passe 3 du `REVIEW.md`) ; `audit_motion()` = audit dur du validateur (mouvement par plan, plages fixes, images quasi unies) |
 | `scripts/make_thumbnail.py` | miniature verticale 1080x1920 : 5 mises en page (`cinema`, `dossier`, `poster`, `split`, `spotlight`), palettes par style, zone sure basse 260 px |
 | `scripts/validate_deliverable.py` | controle final bloquant avant publication (format, duree, son, meta, doublons, conformite du rendu) |
 | `scripts/audio_qc.py` | controle du son : coupures totales, fin trop longue sans voix, niveau des pauses, debit de la voix, bruitages de transition (repetes, identiques ou trop forts) |
@@ -245,6 +245,11 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   Le validateur exige `REVIEW.md` (passes 1, 2 et 3, section `Test du spectateur`, releve de l'instrument/HUD,
   `VERDICT: OK` apres la passe 3), `out/look/` (>= 2 jpg), `keys/passe1/` (>= 12 jpg), `keys/passe2/` (>= 4 jpg),
   `keys/passe3/` (>= 6 jpg), `revue_video/` (>= 3 planches) et le journal.
+- **Anti-film fixe / vide (run 14, impasto)** : le validateur mesure aussi le `short.mp4` (`review_sheets.audit_motion`) :
+  il refuse un film lent (plus de 25 % des plans quasi fixes : mouvement debut/fin < 3), les plages fixes
+  (>= 2,5 s ou > 12 % du film) et les images quasi unies (ecart-type < 11). Le brief interdit de reutiliser une
+  meme planche avec un pan pour remplir le film (10 tableaux distincts minimum), exige un vrai mouvement et une
+  matiere peinte dans chaque plan, et une revue honnete (pas de `REVIEW.md` « plausible » pour cocher les compteurs).
 - **Anti-diaporama** : le mp4 doit etre le rendu image par image du film HTML par `video.mjs` (24/30 i/s).
   Le validateur re-rend 5 images du film HTML au hasard et les compare aux images du mp4 (ecart normalise
   median <= 0,20, max <= 0,35) : un diaporama d'images cles fixes + zoom/pan ffmpeg, des sous-titres figes
@@ -253,6 +258,10 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   `AGENT_TIMEOUT_SEC=18000`). Boites d'admission journalisees (texte) et gerees : `retry` = Entree +
   attentes croissantes, `choose another model` (limite de sessions) = Echap + pause puis nouvel envoi
   (modele inchange : DeepSeek V4.1 Flash, raisonnement Max), `take over` = attente puis prise en main.
+  Le pilote lit le vrai pied de page du chat (`/model to change` + `Chat:`) et verifie le modele actif au
+  demarrage, a chaque reprise et apres l'envoi : si ce n'est pas `DeepSeek V4.1 Flash` (jamais `Efficient`),
+  il tente `/model` puis s'arrete (`FREEBUFF_REQUIRE_MODEL=1`, defaut) au lieu de tourner 3 h sur un modele
+  gratuit sans lecture d'images (run 14 : `Beam 1.0`, 3 h pour un film refuse).
   Arret sans DONE ou session terminee = reprise avec `freebuff --continue` (conversation restauree).
 - **Budget de rendu CI** : 4 vCPU sans GPU. Mesures sur runner 2 vCPU (pessimistes) : moteur impasto du
   demo ss=2 ~19 s/image (impossible), ss=1 ~6-8 s/image, kit impasto a planches bakees ~1,5-2 s/image,

@@ -10,13 +10,20 @@ terminal virtuel. Le pipeline utilise donc **tmux** :
 1. `scripts/seed_freebuff_ci.py` ecrit `~/.config/manicode/credentials.json` depuis le secret
    `FREEBUFF_CREDENTIALS_JSON` et `settings.json` (onboarding deja vu).
 2. `freebuff --cwd <repo> --trust-agents` est lance dans une session tmux 220x50.
-3. Le pilote attend l'ecran de chat (`for history`), envoie `/reasoning` et selectionne **Max**
-   (fleches + Entree) quand le modele propose l'echelle de raisonnement ; si le modele n'offre pas
-   `Max`, il prend le plus haut niveau de son echelle (`Ultra`, `Extra high`, `High`...) et le note
-   dans le log. Il verifie le pied de page (`<Modele> • Max`). Si le modele n'offre pas de reglage
-   (defaut catalogue), il le note et continue — mets `FREEBUFF_REQUIRE_EFFORT=1` pour rendre ce cas
-   bloquant, `FREEBUFF_EFFORT` pour viser un autre niveau, et `FREEBUFF_MODEL_PREFER` pour imposer
-   un modele via `/model`.
+3. Le pilote attend l'ecran de chat (`for history`) et lit le **pied de page du chat** (la ligne
+   `<Modele> • <effort> · ... · /model to change · Chat: ...` ; les cartes du selecteur de modeles,
+   du type `GPT-6 Luna • High ...` ou `Beam 1.0 · ...`, sont ignorees). Le modele attendu par defaut
+   est **DeepSeek V4.1 Flash** (jamais la variante `Efficient`) ; `FREEBUFF_MODEL_PREFER` (regex)
+   le surcharge. Si le pied de page ne correspond pas, le pilote ouvre `/model` et ne valide qu'une
+   carte dont le titre correspond, puis relit le pied de page. Avec `FREEBUFF_REQUIRE_MODEL=1`
+   (defaut), le run s'arrete si le modele actif n'est pas le bon : le 25/12, le CLI avait lance le
+   run 14 sur « Beam 1.0 » (modele gratuit sans lecture d'images) parce que l'ancien pilote avait
+   pris une carte du selecteur pour le pied de page — 3 h pour un film refuse. Le pilote envoie
+   ensuite `/reasoning` pour viser **Max** : si le CLI ouvre son echelle de raisonnement, il
+   selectionne Max (ou le plus haut niveau) ; si `/reasoning` ouvre le selecteur de modeles, il ne
+   valide que la carte « DeepSeek V4.1 Flash ... • Max » si elle existe, sinon Echap (modele
+   inchange, note dans le log). `FREEBUFF_REQUIRE_EFFORT=1` rend l'absence de Max bloquante,
+   `FREEBUFF_EFFORT` vise un autre niveau, `FREEBUFF_REQUIRE_MODEL=0` desactive le controle de modele.
 4. Le pilote envoie une **consigne courte** (ASCII, ~400 caracteres) qui demande a l'agent de
    lire `work/<run>/TASK.md` : un collage de 20 Ko est ignore sans message par la zone de saisie
    du CLI. Il verifie que le texte apparait bien dans la saisie (sinon il le retape touche par

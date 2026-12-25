@@ -387,6 +387,22 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
             except Exception as exc:  # noqa: BLE001
                 warn(f"conformite du rendu non verifiee : {exc}")
 
+    # --- 2e-bis. mouvement, plans fixes et images vides (mesures sur le short rendu) --------
+    # Un film lent (plans quasi fixes), repete ou vide est refuse, meme si l'agent a ecrit une revue
+    # "OK" (run 14 impasto : 10 plans sur 12 immobiles, 88 % du film en plage fixe, images quasi unies).
+    if short.is_file() and film.is_dir() and duration and (film / "events.json").is_file():
+        try:
+            import review_sheets  # noqa: E402
+            mr = review_sheets.audit_motion(short, film / "events.json")
+            if mr.get("available"):
+                info["video_motion"] = mr["summary"]
+                for msg in mr.get("errors", []):
+                    err(msg)
+            else:
+                warn("mouvement non verifie : " + str(mr.get("reason", "")))
+        except Exception as exc:  # noqa: BLE001
+            warn(f"mouvement non verifie : {exc}")
+
     # --- 2f. boucle de revue visuelle et journal (comme en local) -----------------
     # Meme process que les demos : images cles rendues, REGARDEES, defauts corriges, deuxieme
     # passe re-rendue et relue AVANT le rendu complet (4.3a / 4.3b du brief).

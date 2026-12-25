@@ -41,7 +41,8 @@ Usage :
 Variables utiles :
   FREEBUFF_BIN (defaut: freebuff)        FREEBUFF_EXTRA_ARGS (defaut: vide)
   AGENT_TIMEOUT_SEC (defaut: 18000)      FREEBUFF_REQUIRE_EFFORT (defaut: 0)
-  FREEBUFF_EFFORT (defaut: Max)          FREEBUFF_MODEL_PREFER (defaut: vide)
+  FREEBUFF_EFFORT (defaut: Max)          FREEBUFF_MODEL_PREFER (defaut: DeepSeek V4.1 Flash hors Efficient)
+  FREEBUFF_REQUIRE_MODEL (defaut: 1)     1 = arret si le modele actif n'est pas celui attendu
   FREEBUFF_SESSION (defaut: fb-<run_id>)
   FREEBUFF_CONTINUE (defaut: 1)          1 = reprendre la conversation avec --continue
   FREEBUFF_MAX_RESUMES (defaut: 12)      nombre max de reprises (--continue) par run
@@ -73,7 +74,10 @@ EFFORT_FALLBACK = ["Max", "Ultra", "Extra high", "High", "Balanced", "Low", "Min
 DEFAULT_EFFORT = "Max"
 ROW_RE = re.compile(r"^[›>]?\s*(" + "|".join(re.escape(x) for x in EFFORT_LABELS) + r")\b")
 EFFORT_FOOTER_RES = {e: re.compile(r"•\s*" + re.escape(e) + r"\b", re.IGNORECASE) for e in EFFORT_LABELS}
-FLASH_RE = re.compile(r"DeepSeek V4\.1 Flash(?!\s*(?:Fast|Slow|Efficient))")
+# Modele attendu (regex sur le pied de page et les cartes /model) : DeepSeek V4.1 Flash, jamais la
+# variante "Efficient". Le 25/12, le CLI a lance le run 14 sur "Beam 1.0" (sans lecture d'images ni
+# raisonnement) : le modele actif est verifie au demarrage, a chaque reprise et apres l'envoi.
+DEFAULT_MODEL_PREFER = r"DeepSeek V4\.1 Flash(?!\s*Efficient)"
 # Quota Freebuff epuise : le panneau d'accueil affiche "0:00/4:00 hours remaining" (4 h/jour sur
 # les IP VPN/proxy des runners), le modele retombe sur "Efficient" et la saisie n'accepte plus rien.
 QUOTA_RE = re.compile(r"\b0:0\d\s*/\s*\d+:\d+\s+hours remaining")
@@ -195,26 +199,119 @@ def wait_boot(tui: TUI, log: Log, timeout: int = 240) -> str:
     raise RuntimeError(f"Freebuff n'a pas atteint l'ecran de chat en {timeout}s")
 
 
+def _box_text(line: str) -> str:
+    """Texte d'une ligne encadree par le CLI ('│ ... │' -> '...')."""
+    return line.strip().strip("│┃║").strip()
+
+
 def footer_line(pane: str) -> str:
+    """Pied de page du chat seulement : '<Modele> • <effort> · <cwd> · /model to change · Chat: ...'.
+
+    Les cartes du selecteur de modeles ('GPT-6 Luna • High ...', 'Beam 1.0 · ...') n'ont jamais
+    '/model to change' : elles sont ignorees. (Run 14 : l'ancien footer_line() prenait une carte
+    du selecteur pour le pied de page et annoncait un raisonnement Max qui n'existait pas.)
+    """
     for line in pane.splitlines():
-        if "•" in line and ("/model to change" in line or any(("• " + e) in line for e in EFFORT_LABELS)):
-            return line.strip()
+        s = _box_text(line)
+        if not s or s.startswith(("›", ">", "▍")):
+            continue
+        if "/model to change" in s and "Chat:" in s:
+            return s
+    return ""
+
+
+def chat_footer(pane: str) -> dict:
+    """{'raw', 'model', 'effort', 'head'} du pied de page du chat (champs vides si absent)."""
+    raw = footer_line(pane)
+    if not raw:
+        return {"raw": "", "model": "", "effort": "", "head": ""}
+    head = raw.split(" · /model to change")[0]
+    first = head.split(" · ")[0].strip()
+    if " • " in first:
+        model, effort = first.split(" • ", 1)
+    else:
+        model, effort = first, ""
+    model, effort = model.strip(), effort.strip()
+    return {"raw": raw, "model": model, "effort": effort,
+            "head": model + (f" • {effort}" if effort else "")}
+
+
+def model_match(text: str, prefer: str) -> bool:
+    """Vrai si `text` (modele + effort) correspond a la regex `prefer`."""
+    if not text or not prefer:
+        return False
+    try:
+        rx = re.compile(prefer, re.IGNORECASE)
+    except re.error:
+        rx = re.compile(re.escape(prefer), re.IGNORECASE)
+    return bool(rx.search(text))
+
+
+def verify_model(tui: TUI, log: Log, prefer_model: str, require_model: bool, when: str) -> dict:
+    """Verifie le modele actif dans le pied de page, le journalise, et echoue si ce n'est pas le bon."""
+    foot = chat_footer(tui.capture())
+    log(f"modele actif ({when}) : {foot['raw'] or '(pied de page introuvable)'}")
+    if not prefer_model:
+        return foot
+    if foot["model"] and model_match(foot["head"], prefer_model):
+        return foot
+    if require_model:
+        raise RuntimeError(
+            f"modele Freebuff non conforme ({when}) : attendu '{prefer_model}', pied de page = "
+            f"'{foot['raw'] or '(vide)'}'. Le CLI a garde son modele par defaut (souvent un modele "
+            "gratuit sans lecture d'images) : relance quand DeepSeek V4.1 Flash est disponible, "
+            "ou definis FREEBUFF_MODEL_PREFER / FREEBUFF_REQUIRE_MODEL=0."
+        )
+    return foot
+
+
+def is_model_picker(pane: str) -> bool:
+    """Vrai quand le selecteur de modeles (/model, ou /reasoning detourne) est affiche."""
+    if "choose model" in pane:
+        return True
+    return ("Enter select" in pane and "Esc cancel" in pane
+            and ("Paid plan" in pane or "· Free" in pane or "STANDARD" in pane))
+
+
+def picker_cards(pane: str) -> list[tuple[str, bool]]:
+    """Cartes (titre, selectionnee) du selecteur de modeles."""
+    cards: list[tuple[str, bool]] = []
     for line in pane.splitlines():
-        if "•" in line and ("· " in line or " ·" in line):
-            return line.strip()
+        raw = line.strip()
+        if not raw.startswith(("│", "┃", "║")):
+            continue
+        t = _box_text(raw)
+        if not t or set(t) <= BOX_FRAME:
+            continue
+        sel = t.startswith(("›", ">"))
+        title = t.lstrip("›> ").strip()
+        if title in ("Paid plan", "Free") or title.startswith(
+                ("May use data", "STANDARD", "PREMIUM", "↑↓", "Enter select", "Esc cancel")):
+            continue
+        if " • " in title or " · " in title:
+            cards.append((title, sel))
+    return cards
+
+
+def picker_selected(pane: str) -> str:
+    for title, sel in picker_cards(pane):
+        if sel:
+            return title
     return ""
 
 
 def reasoning_rows(pane: str):
     """Retourne (labels, selection) du sous-menu /reasoning, ou None s'il n'est pas ouvert."""
     lines = pane.splitlines()
-    header = next((i for i, l in enumerate(lines) if "• Reasoning" in l), None)
+    header = next((i for i, l in enumerate(lines) if "• Reasoning" in _box_text(l)), None)
     if header is None:
         return None
     rows: list[tuple[str, bool]] = []
     for line in lines[header + 1:]:
-        s = line.strip()
-        if not s:
+        s = _box_text(line)
+        if "choose model" in s or s in ("Paid plan", "Free"):
+            return None       # c'est le selecteur de modeles, pas l'echelle de raisonnement
+        if not s or set(s) <= set("─═ "):
             if rows:
                 break
             continue
@@ -260,6 +357,11 @@ def select_reasoning(tui: TUI, log: Log, target: str) -> tuple[str, bool]:
     desired: str | None = None
     for _ in range(len(EFFORT_LABELS) + 2):
         pane = tui.capture()
+        if is_model_picker(pane):   # /reasoning a ouvert le choix de modele : on ne valide rien
+            tui.keys("Escape")
+            time.sleep(0.6)
+            log("le choix du raisonnement a ouvert la liste des modeles : Echap, rien de change")
+            return "", False
         rows = reasoning_rows(pane)
         if not rows:
             break
@@ -284,55 +386,132 @@ def select_reasoning(tui: TUI, log: Log, target: str) -> tuple[str, bool]:
     return "", False
 
 
-def pick_model(tui: TUI, log: Log, prefer: str, timeout: int = 25) -> bool:
-    """Ouvre /model et selectionne la ligne qui correspond a `prefer` (regex, insensible a la casse)."""
-    try:
-        rx = re.compile(prefer, re.IGNORECASE)
-    except re.error:
-        rx = re.compile(re.escape(prefer), re.IGNORECASE)
+def open_model_picker(tui: TUI, log: Log, timeout: float = 25.0) -> str:
+    """Ouvre /model ; retourne le pane du selecteur ou ''."""
+    tui.keys("Escape")
+    time.sleep(0.3)
+    tui.keys("C-u")
+    time.sleep(0.2)
     tui.send_line("/model")
     deadline = time.time() + timeout
-    saw_picker = False
     while time.time() < deadline:
         pane = tui.capture()
-        if "Enter select" in pane and "Esc cancel" in pane:
-            saw_picker = True
-            break
+        if is_model_picker(pane):
+            return pane
         time.sleep(0.5)
-    if not saw_picker:
-        log("pickeur /model non detecte")
-        return False
-    time.sleep(1.0)
-    for _ in range(40):
+    return ""
+
+
+def choose_card(tui: TUI, log: Log, matches, max_steps: int = 30) -> str:
+    """Parcourt le selecteur ouvert et valide (Entree) la 1re carte qui `matches(titre)`.
+
+    Ne valide JAMAIS une autre carte : si aucune ne correspond, Echap et retourne ''. (Run 14 :
+    l'ancien select_reasoning() pressait Entree sur une carte au hasard, le curseur etant tombe sur
+    'Beam 1.0' au lieu du modele attendu.) La liste est parcourue vers le bas puis vers le haut
+    (le defilement ne boucle pas toujours).
+    """
+    def current() -> str:
         pane = tui.capture()
-        focused = next((l.strip() for l in pane.splitlines() if l.strip().startswith("›")), "")
-        if focused and rx.search(focused):
-            tui.keys("Enter")
-            time.sleep(1.0)
-            log(f"modele selectionne : {focused[:80]}")
-            return True
-        tui.keys("Down")
-        time.sleep(0.35)
+        if not is_model_picker(pane):
+            return ""
+        return picker_selected(pane)
+
+    def accept(title: str) -> str:
+        tui.keys("Enter")
+        time.sleep(1.5)
+        log(f"carte choisie : {title[:90]}")
+        return title
+
+    for key in ("Down", "Up"):
+        seen: set[str] = set()
+        for _ in range(max_steps):
+            title = current()
+            if not title:
+                break
+            if matches(title):
+                return accept(title)
+            if title in seen:
+                break
+            seen.add(title)
+            tui.keys(key)
+            time.sleep(0.3)
     tui.keys("Escape")
-    return False
+    time.sleep(0.6)
+    return ""
 
 
-def force_effort(tui: TUI, log: Log, require: bool, prefer_model: str, target: str = DEFAULT_EFFORT) -> None:
-    """Force le niveau de raisonnement vise (Max par defaut, ou le plus haut niveau du modele)."""
-    if prefer_model:
-        if pick_model(tui, log, prefer_model):
-            log(f"modele impose : {prefer_model}")
-        else:
-            log(f"modele '{prefer_model}' introuvable dans /model, on garde le modele courant")
+def pick_model(tui: TUI, log: Log, prefer: str, effort: str = "") -> str:
+    """Selectionne dans /model une carte qui correspond a `prefer` (et a `effort` si fourni)."""
+    def matches(title: str) -> bool:
+        if not model_match(title, prefer):
+            return False
+        if effort and not re.search(r"•\s*" + re.escape(effort) + r"\b", title, re.IGNORECASE):
+            return False
+        return True
 
-    state = open_reasoning(tui, log)
+    if not open_model_picker(tui, log):
+        log("pickeur /model non detecte")
+        tui.keys("Escape")
+        time.sleep(0.4)
+        return ""
+    chosen = choose_card(tui, log, matches)
+    if chosen:
+        log(f"modele selectionne : {chosen[:90]}")
+    else:
+        log(f"aucune carte /model ne correspond a '{prefer}'" + (f" + '{effort}'" if effort else "")
+            + " : modele inchange")
+    return chosen
+
+
+def force_effort(tui: TUI, log: Log, require: bool, prefer_model: str, target: str = DEFAULT_EFFORT,
+                 require_model: bool = False) -> None:
+    """Impose le modele prefere (si besoin) puis le niveau de raisonnement vise.
+
+    - Le modele n'est change que si le pied de page du chat ne correspond deja pas a `prefer_model`.
+    - /reasoning ouvre parfois le selecteur de modeles : on ne valide alors une carte que si elle
+      porte a la fois le modele prefere et le niveau vise ; sinon Echap (modele inchange).
+    """
+    foot = verify_model(tui, log, prefer_model, False, "avant reglage")
+    if prefer_model and not (foot["model"] and model_match(foot["head"], prefer_model)):
+        pick_model(tui, log, prefer_model)
+        time.sleep(0.5)
+    foot = verify_model(tui, log, prefer_model, require_model, "avant reglage")
+    if foot["effort"] and re.search(r"\b" + re.escape(target) + r"\b", foot["effort"], re.IGNORECASE):
+        log(f"raisonnement deja au niveau {foot['effort']}")
+        return
+
+    before_model = foot["model"]
+    if is_model_picker(tui.capture()):
+        tui.keys("Escape")
+        time.sleep(0.5)
+    tui.keys("C-u")
+    time.sleep(0.2)
+    tui.send_line("/reasoning")
+    state = "unknown"
+    deadline = time.time() + 10.0
+    while time.time() < deadline:
+        pane = tui.capture()
+        if is_model_picker(pane):
+            state = "cards"
+            break
+        if reasoning_rows(pane) is not None:
+            state = "picker"
+            break
+        if "does not offer adjustable reasoning" in pane:
+            state = "fixed"
+            break
+        time.sleep(0.4)
+
     if state == "picker":
         label, exact = select_reasoning(tui, log, target)
         if label:
             rx = EFFORT_FOOTER_RES.get(label) or re.compile(r"•\s*" + re.escape(label) + r"\b", re.IGNORECASE)
-            shown = _wait_for(tui, lambda p: bool(rx.search(p)), timeout=4.0, interval=0.5)
-            line = footer_line(tui.capture())
-            log(f"pied de page : {line}")
+            shown = _wait_for(tui, lambda p: bool(rx.search(footer_line(p))), timeout=4.0, interval=0.5)
+            foot = chat_footer(tui.capture())
+            log(f"pied de page : {foot['raw'] or '(introuvable)'}")
+            if before_model and foot["model"] and foot["model"] != before_model:
+                raise RuntimeError(
+                    f"le choix du raisonnement a change le modele ({before_model} -> {foot['model']}) — arret")
             if shown:
                 suffix = "" if exact else f" ('{target}' indisponible pour ce modele)"
                 log(f"raisonnement force : {label}{suffix}")
@@ -340,22 +519,43 @@ def force_effort(tui: TUI, log: Log, require: bool, prefer_model: str, target: s
             log(f"{label} selectionne mais le pied de page ne l'affiche pas encore")
         state = "unknown"
 
+    elif state == "cards":
+        chosen = ""
+        if prefer_model:
+            def matches(title: str) -> bool:
+                return (model_match(title, prefer_model)
+                        and re.search(r"•\s*" + re.escape(target) + r"\b", title, re.IGNORECASE) is not None)
+            chosen = choose_card(tui, log, matches)
+        else:
+            tui.keys("Escape")
+            time.sleep(0.6)
+        foot = chat_footer(tui.capture())
+        if chosen:
+            log(f"pied de page : {foot['raw'] or '(introuvable)'}")
+            if foot["effort"] and re.search(r"\b" + re.escape(target) + r"\b", foot["effort"], re.IGNORECASE):
+                log(f"raisonnement force : {target} (carte '{chosen[:70]}')")
+                verify_model(tui, log, prefer_model, require_model, "apres raisonnement")
+                return
+        log("pas de reglage de raisonnement confirme (/reasoning ouvre le choix de modele) : modele conserve, "
+            f"pied de page = {foot['raw'] or '(vide)'}")
+        state = "fixed"
+
     if state == "fixed":
-        pane = tui.capture()
-        line = footer_line(pane)
-        log(f"ce modele n'offre pas de reglage de raisonnement (defaut catalogue) : {line}")
+        foot = chat_footer(tui.capture())
+        log(f"raisonnement {target} non confirme (pied de page : {foot['raw'] or '(vide)'})")
         if require:
             raise RuntimeError(
-                f"FREEBUFF_REQUIRE_EFFORT=1 mais le modele courant n'offre pas le choix '{target}'. "
-                "Definis FREEBUFF_MODEL_PREFER (ex. 'DeepSeek V4.1 Flash Fast') pour un modele a echelle de raisonnement."
+                f"FREEBUFF_REQUIRE_EFFORT=1 mais le raisonnement '{target}' n'a pas ete confirme. "
+                "Definis FREEBUFF_MODEL_PREFER pour un modele a echelle de raisonnement."
             )
+        verify_model(tui, log, prefer_model, require_model, "apres raisonnement")
         return
 
-    pane = tui.capture()
-    log.snapshot("raisonnement incertain", pane)
+    log.snapshot("raisonnement incertain", tui.capture())
     if require:
         raise RuntimeError(f"impossible de confirmer le raisonnement {target} (pied de page sans '{target}').")
     log(f"ATTENTION : raisonnement {target} non confirme, on continue (FREEBUFF_REQUIRE_EFFORT=0).")
+    verify_model(tui, log, prefer_model, require_model, "apres raisonnement")
 
 
 def _norm(text: str) -> str:
@@ -636,7 +836,8 @@ def main() -> int:
     require_effort = os.environ.get(
         "FREEBUFF_REQUIRE_EFFORT", os.environ.get("FREEBUFF_REQUIRE_HIGH", "0")) == "1"
     effort = os.environ.get("FREEBUFF_EFFORT", DEFAULT_EFFORT).strip() or DEFAULT_EFFORT
-    prefer_model = os.environ.get("FREEBUFF_MODEL_PREFER", "").strip()
+    prefer_model = os.environ.get("FREEBUFF_MODEL_PREFER", "").strip() or DEFAULT_MODEL_PREFER
+    require_model = os.environ.get("FREEBUFF_REQUIRE_MODEL", "1").strip() != "0"
     use_continue = os.environ.get("FREEBUFF_CONTINUE", "1") != "0"
     max_resumes = env_int("FREEBUFF_MAX_RESUMES", 12)
     takeover_wait = env_float("FREEBUFF_TAKEOVER_WAIT", 45.0)
@@ -653,7 +854,6 @@ def main() -> int:
         rate_waits = [180.0, 420.0, 900.0]
     if not rate_waits:
         rate_waits = [180.0, 420.0, 900.0]
-    effort_rx = re.compile(r"•\s*" + re.escape(effort) + r"\b", re.IGNORECASE)
 
     def launch_and_boot(do_continue: bool) -> str:
         if tui.alive():
@@ -690,10 +890,12 @@ def main() -> int:
     ok = False
     try:
         launch_and_boot(False)
-        force_effort(tui, log, require=require_effort, prefer_model=prefer_model, target=effort)
+        force_effort(tui, log, require=require_effort, prefer_model=prefer_model, target=effort,
+                     require_model=require_model)
         log(f"envoi de la consigne ({len(kickoff)} caracteres, "
             f"{'brief complet' if full else 'consigne courte vers TASK.md'}) ...")
         submit_prompt(tui, log, kickoff)
+        verify_model(tui, log, prefer_model, require_model, "apres envoi")
         last_sent_text = kickoff
 
         done_path = run_dir / "DONE"
@@ -765,15 +967,18 @@ def main() -> int:
                 launch_and_boot(False)
             if do_continue:
                 log("conversation precedente restauree (freebuff --continue)")
-            footer = footer_line(tui.capture())
-            if footer and effort_rx.search(footer):
-                log(f"pied de page : {footer}")
-                log(f"raisonnement {effort} conserve a la reprise")
+            foot = chat_footer(tui.capture())
+            log(f"pied de page : {foot['raw'] or '(introuvable)'}")
+            if (foot["model"] and model_match(foot["head"], prefer_model)
+                    and re.search(r"\b" + re.escape(effort) + r"\b", foot["effort"] or "", re.IGNORECASE)):
+                log(f"modele et raisonnement {effort} conserves a la reprise")
             else:
-                force_effort(tui, log, require=require_effort, prefer_model=prefer_model, target=effort)
+                force_effort(tui, log, require=require_effort, prefer_model=prefer_model, target=effort,
+                             require_model=require_model)
             msg = build_resume(run_dir, task, repo, resumes)
             log(f"envoi de la consigne de reprise ({len(msg)} caracteres) ...")
             submit_prompt(tui, log, msg)
+            verify_model(tui, log, prefer_model, require_model, f"apres reprise {resumes}")
             last_sent_text = msg
             adm_starting_since = 0.0
             pending_resend_at = 0.0
