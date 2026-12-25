@@ -189,6 +189,9 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   Verifie en reel au run 11 (assembly-line-diagram) : 4 bruitages sur 18 transitions, 4 types differents,
   RMS −29,4 dBFS (musique des pauses −30,1), pics <= −12,2 dBFS (voix −3,0) ; voix >= 11,8 dB au-dessus
   de la musique, pauses a −10,9 dB, foley −6,4 dB sous la musique.
+  Verifie en reel au run 12 (rubber-hose) : 3 bruitages sur 14 transitions, 3 types differents,
+  RMS −38,3 dBFS (musique des pauses −25,9), pics <= −21,8 dBFS (voix +3,6 dBFS) ; voix >= 13,0 dB
+  au-dessus de la musique, pauses a −10,2 dB, foley tres discret.
 - **Voix vive** : `qwen_tts.py` cale chaque ligne sur ~4,8 syllabes/s (`--rate`, accelere seulement,
   jamais de ligne ralentie) ; le validateur refuse une voix trop lente (debit median < 4,2 syll/s,
   ligne < 3,5 syll/s ou > 5,4 s). **Une seule phrase courte par ligne** (pas de point ni de virgule a
@@ -216,6 +219,15 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   en l'air, plaque >= 30 px des autres objets, un personnage entier ou franchement derriere, accessoire
   de temps monotone, pas de papier nu > 0,3 s (surtout en pullback), carte finale entiere au-dessus du
   sous-titre, coupe au debut d'une ligne, vise 53–60 s.
+- **Textes lisibles et sous-titres stables (defauts run 12, rubber-hose)** : police Limelight sous
+  48 px qui colle les lettres (journal S06, enseigne S10, registre S11, plaque S12, note S14, cartons
+  date), sous-titre de S08 place a y ≈ 1122 au lieu de 1470, bras du journal S06 qui depassent sous
+  le sous-titre, deux gants empiles et bras croises sur la machine a ecrire S15, doigt du bobby S03
+  qui touche la voiture, contenu de la bulle S09 hors contour, pages volantes S10 devant le carton
+  date, pied de lit S02 et anneau du fond S07/S08 coupes au bord. Regles ajoutees au brief : aucun
+  mot avec des lettres collees (interlettrage ou police de texte pour les petits corps, relecture
+  1:1), sous-titre a hauteur basse fixe, aucun bras/tuyau sous le sous-titre, une main par zone sur un
+  objet, doigt a >= 20 px, contenu de bulle a l'interieur, pages volantes derriere le carton.
 - **Meme process qu'en local (revue visuelle)** : `TREATMENT.md` d'abord, puis look (3 images de style
   ou planche de modele regardees), puis images cles `film/out/keys/passe1/` (>= 8 jpg) regardees avec
   l'outil de lecture d'images, defauts notes dans `film/out/REVIEW.md`, corriges, `film/out/keys/passe2/`

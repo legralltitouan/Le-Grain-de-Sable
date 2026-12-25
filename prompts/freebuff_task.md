@@ -54,6 +54,11 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
     anglais). Chaque personne nommee porte son nom et son role en lisible ; un personnage garde le
     meme visage et la meme tenue d'un plan a l'autre ; deux personnes differentes ne se ressemblent
     pas.
+    **Aucune lettre collee** : relis chaque enseigne, plaque, une de journal et carton en recadrage
+    1:1 ; les lettres ne se touchent pas et les mots restent lisibles. Une police de titre (Limelight,
+    etc.) sous 48 px serre ses lettres : ajoute un interlettrage (>= 0,08 em) ou passe a une police
+    de texte lisible (IM Fell English SC, Anton) ; 2e ligne d'un carton date >= 40 px. Un mot dont
+    deux lettres se touchent = defaut bloquant.
   - **Aucun sous-titre statique** : voir 2.2 (sous-titres mot-a-mot dynamiques, design du demo du style).
 - **Meme process que les demos Lemo-Opuscar (obligatoire)** : apres avoir ecrit le `TREATMENT.md`,
   lis `DEMO.md` ET le code source du demo du style (`{{LIB}}/styles/{{STYLE}}/demo/` : moteur de dessin,
@@ -112,6 +117,9 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
     (charniere, pivot, glissiere) ; un objet tenu touche la main qui le tient ; un objet retire est pose
     (sol, mur, main) et n'apparait ni ne disparait en l'air. Une plaque, une etiquette ou une enseigne ne
     recouvre jamais un autre objet (tableau, visage, texte) : garde >= 30 px autour, et une enseigne par lieu.
+    Un bras, un tuyau ou une jambe sort par le bord du cadre ou reste entierement cache derriere un
+    decor ou la plaque de sous-titre : jamais de bout arrondi qui depasse sous le sous-titre ni de
+    membre qui s'arrete en l'air.
   - **Verification obligatoire** : lis en pleine resolution 8 a 10 stills couvrant **chaque plan**
     (dont les moments d'action : chute, geste, transition). Corrige chaque membre casse, tete
     flottante, figure blanche, cadrage qui coupe, puis relis. Voir 4.3.
@@ -203,9 +211,11 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
 - Chaque replique (texte de `lines.json`) reste affichee pendant **toute sa duree** (pour `readcheck` :
   le texte entier d'une replique doit rester visible au moins 1,8 s et jusqu'a la fin de la ligne).
   Si une ligne depasse ~55 caracteres, coupe-la en 2 cues.
-- Position : **varie selon les plans** pour ne jamais masquer le sujet (bas, tiers bas, cote libre),
-  toujours dans la zone sure : x entre 80 et 1000, y entre 1050 et 1620 (l'interface YouTube masque
-  le bas et le bord droit). Contraste fort, jamais de sous-titre gris peu lisible.
+- Position : **stable, en bas du cadre**, comme le demo du style : zone sure x 80–1000, ligne de
+  base y ≈ 1440–1500 sur tous les plans (ecart max ± 30 px entre deux repliques). Jamais au milieu
+  du cadre (ex. y ≈ 1100) et jamais de saut de hauteur d'un plan a l'autre. Si un personnage ou un
+  objet cle occupe cette zone, change le cadrage ou remonte le sujet : on ne deplace pas le
+  sous-titre (defaut run 12, S08). Contraste fort, jamais de sous-titre gris peu lisible.
 - **Lisibilite** : texte >= 44 px en 1080x1920 ; contour ou plaque nuit opaque des que le fond est
   charge ; le sous-titre ne passe jamais sur un visage, un tampon, un titre ou un objet cle ; jamais
   plus de 2 lignes ; chaque replique doit se lire d'un coup d'oeil sur le still.
@@ -414,6 +424,17 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
    pendant un pullback ou un panoramique ; sur la carte finale, la carte reste entiere au-dessus de la
    zone du sous-titre ; la coupe ne tombe pas au milieu d'une phrase (le plan du nouvel evenement demarre
    avec sa ligne).
+
+   **Textes, mains et cadres (defauts vus au run 12, rubber-hose)** : chaque enseigne, plaque, une de
+   journal, carton date et texte de decor est relu en recadrage 1:1 (aucune lettre collee ni
+   chevauchee ; police de titre sous 48 px = interlettrage ou police de texte lisible) ; le sous-titre
+   reste a la meme hauteur basse (y ≈ 1440–1500) sur toute la video, jamais au milieu du cadre ;
+   aucun bras/tuyau ne depasse sous la plaque de sous-titre ni ne s'arrete en l'air ; deux mains sur
+   un meme objet (machine a ecrire, piano, registre) ne se superposent pas et les bras ne se croisent
+   pas en X ; un doigt qui pointe laisse >= 20 px avec l'objet pointe ; le contenu d'une bulle de
+   pensee (ligne de sol, gouttes) reste dans son contour ; les pages volantes ne passent jamais
+   devant un carton date ou une enseigne ; les meubles et decors du fond ne sont pas coupes par le
+   bord.
 
    **Test du spectateur (obligatoire, a la fin de `REVIEW.md`)** : un tableau ou tu te mets a la place de
    quelqu'un qui ne connait ni le sujet ni le style, pour au moins 6 images cles (les plus chargees) :
@@ -790,7 +811,8 @@ Exemples reels de runs precedents, tous refuses maintenant :
   coupee par le bord bas ; « feuillage » = rectangle vert plat avec la moitie du cadre vide. Remplis le cadre
   (objet >= un tiers de la hauteur), pas plus de ~25–30 % de papier vide, rien d'important coupe par un bord.
 - **Sous-titre sur la piste d'empreintes** (run 6) : le sous-titre passait sur les empreintes (objet cle). Change
-  la position du sous-titre (`subY`) quand l'objet cle occupe la zone basse.
+  le cadrage ou remonte l'objet : le sous-titre garde sa hauteur basse (meme position que le demo),
+  on ne le deplace pas au milieu du cadre (defaut run 12, S08).
 - **Voix jamais verifiee par ASR** (run 6) : l'agent a saute `voice_check.py`, des lignes gardaient un accent
   etranger. Le controle ASR est maintenant obligatoire et bloquant (voir 4.2.3).
 - **Voix sacadee « mot par mot »** (run 7) : plusieurs lignes contenaient deux ou trois phrases (points et virgules
@@ -887,3 +909,36 @@ Exemples reels de runs precedents, tous refuses maintenant :
   « L'antiquaire previent la police » courait jusqu'a 39,41 s ; le film faisait 49,75 s pour une cible de
   58 s (15 lignes, 109 mots). Coupe au debut d'une ligne : le plan du nouvel evenement demarre avec sa
   phrase, et vise 53–60 s.
+- **Lettres collees dans les enseignes** (run 12, rubber-hose) : la police Limelight sous 48 px serre ses
+  lettres et les fait se chevaucher : « LONDRES — 5 DÉCEMBRE 1926 », « OÙ EST AGATHA ? », « HARROGATE »
+  (S06), « SWAN HYDROPATHIC HOTEL » (S10), « DE L'HÔTEL » et « SIGNATURE » (S11), « NANCY NEELE / LA
+  MAÎTRESSE D'ARCHIE » (S12), « DIAGNOSTIC » (S14), « AB 1926 » (S04), 2e ligne des cartons date (36 px :
+  « SUNNINGDALE, ANGLETERRE », « HARROGATE, ANGLETERRE »). Ajoute un interlettrage (>= 0,08 em) ou passe
+  a IM Fell English SC / Anton pour les petits textes ; relis chaque mot en recadrage 1:1.
+- **Sous-titre au milieu du cadre** (run 12, S08) : « Des avions survolent les collines. » etait pose a
+  y ≈ 1122 (les autres repliques a 1470) pour laisser voir les deux bobbies : le sous-titre flottait
+  au-dessus de l'horizon et sautait de 350 px entre S07 et S09. Garde la meme hauteur basse pour toutes
+  les repliques ; si le bas est occupe, change le cadrage.
+- **Bras qui depassent sous le sous-titre** (run 12, S06) : les deux tuyaux des bras qui tiennent le
+  journal commencaient a y ≈ 1560 et sortaient sous la plaque de sous-titre en deux bouts arrondis
+  dans le vide. Un bras/tuyau sort par le bord du cadre (hors champ) ou reste entierement cache derriere
+  le decor ou la plaque : aucun bout visible sous le sous-titre.
+- **Deux mains empilees sur la machine** (run 12, S15) : Agatha tapait a la machine avec les deux bras
+  croises en X devant sa robe et les deux gants empiles sur le clavier (amas blanc illisible). Place le
+  personnage derriere ou juste a cote de l'objet, une main par zone distincte (>= 80 px entre les deux
+  gants), bras non croises.
+- **Doigt qui touche l'objet pointe** (run 12, S03) : le doigt du bobby touchait encore l'aile avant de
+  la voiture apres son deplacement. Un doigt qui pointe garde >= 20 px avec l'objet.
+- **Contenu de bulle hors contour** (run 12, S09) : la ligne de sol et les egouttements du sac du
+  cambrioleur depassaient du contour de la bulle de droite. Tout le contenu d'une bulle (objet, sol,
+  texte) reste a l'interieur, marge >= 12 px.
+- **Pages volantes devant le carton date** (run 12, S10) : les pages de calendrier 13/12/11 passaient
+  devant « 14 DÉCEMBRE 1926 / HARROGATE, ANGLETERRE » et devant l'enseigne de l'hôtel (27,0–27,5 s),
+  qui devenaient illisibles. Les pages volent derriere le carton (ou au-dessus, hors des textes), et
+  le carton est lisible des son apparition.
+- **Meubles et decors coupes au bord** (run 12) : le pied du lit de S02 et un anneau decoratif du fond
+  (S07, S08) etaient coupes par le bord droit. Verifie aussi les meubles et les formes du decor, pas
+  seulement les personnages et les objets-cles.
+- **Details decoratifs qui se lisent comme un symbole** (run 12) : le filament zigzag des phares de S04
+  formait un « M » dans chaque phare, et le manteau de S05 restait un amas blanc sur le capot. Un motif
+  decoratif ne doit pas ressembler a une lettre ou a un logo ; verifie l'objet-cle en gros plan.

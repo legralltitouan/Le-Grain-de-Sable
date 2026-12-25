@@ -77,13 +77,19 @@ suit les regles ci-dessous.
   plaque/etiquette ne recouvre un autre tableau ni un visage (>= 30 px), un personnage n'est pas a
   moitie cache derriere une caisse, un accessoire de temps ne recule jamais, aucun pan de papier nu
   > 0,3 s (surtout en pullback/panoramique), et sur la carte finale la carte reste entiere au-dessus
-  de la zone du sous-titre (un pin par station).
+  de la zone du sous-titre (un pin par station) ; un bras/tuyau/jambe sort par le bord du cadre ou
+  reste cache (aucun bout sous le sous-titre) ; deux mains sur un meme objet ne se superposent pas ;
+  un doigt qui pointe garde >= 20 px ; le contenu d'une bulle reste dans son contour ; aucun texte
+  avec des lettres collees (police de titre sous 48 px : interlettrage ou police de texte lisible) ;
+  les pages volantes ne passent pas devant un carton date.
 - **Jamais de diaporama** : le mp4 est le rendu image par image de `window.render(t)` par `video.mjs`
   (24/30 i/s). Interdit : images cles fixes, `-loop 1`, zoom/pan ffmpeg, sous-titres figes par plan.
   Le validateur compare 5 images du mp4 au rendu HTML aux memes instants et rejette tout ecart.
 - **Sous-titres = rendu du demo** : police, taille, contour, position du demo (pas de bandeau encadre
   si le demo n'en a pas) ; mot actif par couleur ou fin trait, qui avance mot par mot ; jamais de
-  boite/tache translucide derriere le mot.
+  boite/tache translucide derriere le mot ; hauteur stable en bas du cadre (y ≈ 1440–1500) sur
+  toutes les repliques, jamais au milieu du cadre : si un sujet occupe la zone basse, change le
+  cadrage.
 - **Revue visuelle exigeante** : 12–16 images cles (une par plan) + 2 passes + revue de la video rendue
   (passe 3+) + section « Test du spectateur » dans `out/REVIEW.md` ; releve de l'instrument/HUD ; 12 jpg en
   passe 1, 4 en passe 2, 6 en passe 3 (extraites du mp4), 3 planches `out/revue_video/`, 2 dans `out/look/`
