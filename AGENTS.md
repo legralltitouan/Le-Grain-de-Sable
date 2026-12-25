@@ -72,7 +72,12 @@ suit les regles ci-dessous.
   lampe, de forme coloree orpheline) ; un objet-cle montre sa silhouette complete (corps + poignee +
   attaches) et reste lisible sur fond sombre (support papier clair ou liseré >= 6 px) ; aucun element cle
   coupe par le bord (marge >= 60 px, zoom max compris) ; un lieu recurrent garde la meme silhouette ;
-  un mot une seule fois par plan.
+  un mot une seule fois par plan. Une partie mobile (couvercle, battant, volet, tiroir, cadre) reste
+  attachee a son objet, un objet tenu touche la main, rien ne flotte ni ne disparait en l'air, aucune
+  plaque/etiquette ne recouvre un autre tableau ni un visage (>= 30 px), un personnage n'est pas a
+  moitie cache derriere une caisse, un accessoire de temps ne recule jamais, aucun pan de papier nu
+  > 0,3 s (surtout en pullback/panoramique), et sur la carte finale la carte reste entiere au-dessus
+  de la zone du sous-titre (un pin par station).
 - **Jamais de diaporama** : le mp4 est le rendu image par image de `window.render(t)` par `video.mjs`
   (24/30 i/s). Interdit : images cles fixes, `-loop 1`, zoom/pan ffmpeg, sous-titres figes par plan.
   Le validateur compare 5 images du mp4 au rendu HTML aux memes instants et rejette tout ecart.

@@ -108,7 +108,10 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
     orpheline (disque, carreau, rectangle vide) sans role ni legende. Un objet-cle montre sa silhouette
     complete (corps + poignee + attaches), jamais une partie seule (poignee, sangle, chaine) ; sur fond
     sombre, un objet sombre est pose sur un support papier clair ou porte un liseré papier >= 6 px.
-    Un meme mot n'apparait qu'une fois par plan.
+    Un meme mot n'apparait qu'une fois par plan.    Une partie mobile d'un objet (couvercle, battant, volet, tiroir, cadre) reste attachee a son corps
+    (charniere, pivot, glissiere) ; un objet tenu touche la main qui le tient ; un objet retire est pose
+    (sol, mur, main) et n'apparait ni ne disparait en l'air. Une plaque, une etiquette ou une enseigne ne
+    recouvre jamais un autre objet (tableau, visage, texte) : garde >= 30 px autour, et une enseigne par lieu.
   - **Verification obligatoire** : lis en pleine resolution 8 a 10 stills couvrant **chaque plan**
     (dont les moments d'action : chute, geste, transition). Corrige chaque membre casse, tete
     flottante, figure blanche, cadrage qui coupe, puis relis. Voir 4.3.
@@ -131,7 +134,9 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
 ## 2. Contraintes de format
 
 - **Vertical 1080x1920, {{FPS}} fps** (si `STYLE.md` impose 30 fps, garde 24 ou 30 : les deux sont acceptes).
-- **Duree finale entre {{DURATION_MIN}} et {{DURATION_MAX}} s** (vise {{DURATION_TARGET}} s).
+- **Duree finale entre {{DURATION_MIN}} et {{DURATION_MAX}} s** (vise {{DURATION_TARGET}} s).  Vise 53–60 s, pas le minimum accepte : si le total calcule sur `dur.json` fait moins de 53 s, ajoute
+  des lignes (16 max) ou des `pause_before` / `pause_after` de 0,4–0,6 s aux moments utiles (jamais de
+  silence gratuit).
 
 ### 2.1 Narration et voix (Qwen3-TTS : ryan, vivian)
 - **Narration francaise, fluide et naturelle** avec Qwen3-TTS (`{{VOICE_MODEL}}`, langue `fr`,
@@ -401,7 +406,14 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
    par-dessus un personnage, aucune main ni animal laisse blanc/contour vide (mains pleines et colorees, animal
    lave comme un personnage), aucun plan large avec plus de ~25–30 % de papier vide, aucun objet ni decor coupe
    par le bord (maisons, piste d'empreintes), sous-titre jamais pose sur un objet cle (ex. piste d'empreintes),
-   et **pertinence** (ce que la voix dit = ce que l'image montre).
+   et **pertinence** (ce que la voix dit = ce que l'image montre).   **Objets et cadres (defauts vus au run 11, assembly-line-diagram)** : une partie mobile (couvercle,
+   battant, volet, tiroir, cadre) reste attachee a son objet ; un objet tenu touche la main qui le tient ;
+   rien ne flotte ni ne disparait en l'air ; aucune plaque/etiquette ne recouvre un autre tableau ni un
+   visage ; aucun personnage a moitie cache derriere une caisse ou un meuble ; un accessoire de temps
+   (calendrier, horloge) ne recule jamais d'un plan a l'autre ; aucun pan de papier nu > 0,3 s, surtout
+   pendant un pullback ou un panoramique ; sur la carte finale, la carte reste entiere au-dessus de la
+   zone du sous-titre ; la coupe ne tombe pas au milieu d'une phrase (le plan du nouvel evenement demarre
+   avec sa ligne).
 
    **Test du spectateur (obligatoire, a la fin de `REVIEW.md`)** : un tableau ou tu te mets a la place de
    quelqu'un qui ne connait ni le sujet ni le style, pour au moins 6 images cles (les plus chargees) :
@@ -850,3 +862,28 @@ Exemples reels de runs precedents, tous refuses maintenant :
   sur un ruban flottant (S15) ; la Sicile etait un oeuf en S09, une ellipse a pointes en S02, une forme a trois pointes
   dans le traitement. Un mot une seule fois par plan ; un lieu recurrent garde la meme silhouette d'un plan a l'autre et
   chaque carte porte ses etiquettes COLLEES a leur forme.
+- **Objets articules qui flottent** (run 11, assembly-line-diagram) : le couvercle de la malle (S09) etait
+  une planche detachee en l'air au-dessus de la malle ; le cadre vide (S04) flottait au-dessus du palier
+  puis disparaissait ; la vitre (S12) flottait sans toucher la main du vitrier et passait sur le tableau
+  voisin ; la feuille du gendarme (S07) sortait de la cellule dans la marge. Une partie mobile reste
+  attachee (charniere, pivot) ; un objet tenu touche la main ; un objet retire est pose quelque part.
+- **Plaques qui recouvrent, enseignes en reste** (run 11) : la plaque « LA VITRE / LE VITRIER » (S12)
+  recouvrait le tableau voisin de gauche et sa ligne traversait la Joconde ; l'enseigne « ANTIQUITÉS »
+  restait au-dessus de la station Uffizi (S16), qui n'avait pas d'enseigne a son nom. Laisse >= 30 px
+  autour des autres objets, place la plaque dans un espace libre, une enseigne par lieu.
+- **Pans de papier nu et pullback vide** (run 11) : S07 et S12 avaient la moitie du cadre vide (marge
+  gauche, escalier nu en bas), S04 un grand mur nu en haut ; S17 s'ouvrait sur ~0,8–1 s de papier nu
+  (seul le tuyau jaune) pendant le pullback ; S13 finissait sur 20 % de papier nu a droite avec la
+  locomotive coupee par le bord du bandeau. Remplis chaque cadre (>= 2/3 utile), teste des images au
+  milieu des mouvements de camera, et garde les objets entiers (train, vehicule) dans leur bandeau.
+- **Carte finale cachee par le sous-titre** (run 11, S18) : le ticket a 2 lignes masquait toute la station
+  Florence pendant les 3,3 s de la carte, et les pins 1 et 6 etaient dans la meme piece (le 6 sur un
+  tableau). Compose la carte dans les ~70 % hauts du cadre (ou reduis-la) pour que le sous-titre ne pose
+  que sur une bande decorative ; un pin par station, jamais sur un tableau.
+- **Personnage a moitie cache et temps qui recule** (run 11) : la caisse sur le comptoir (S14) cachait
+  l'antiquaire, seule sa tete depassait ; le calendrier de S11 affichait 1911 apres 1912 puis 1913 en S10.
+  Un personnage est entier ou franchement derriere l'objet ; un accessoire de temps ne recule jamais.
+- **Coupe au milieu d'une phrase et film trop court** (run 11) : S16 arrivait a 38,76 s alors que la ligne
+  « L'antiquaire previent la police » courait jusqu'a 39,41 s ; le film faisait 49,75 s pour une cible de
+  58 s (15 lignes, 109 mots). Coupe au debut d'une ligne : le plan du nouvel evenement demarre avec sa
+  phrase, et vise 53–60 s.

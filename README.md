@@ -186,6 +186,9 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   la voix - 6 dB (`shot` dans `events.json`, `voice_peak_db` + `foley_events` dans `mix_report.json`,
   verifies par `audio_qc.py` et le validateur). Verifie en reel au run 10 (spy-titles) : 5 bruitages sur
   15 transitions, 5 types differents, RMS −32 dBFS (musique des pauses −33), pics <= −10,7 dBFS (voix −1,5).
+  Verifie en reel au run 11 (assembly-line-diagram) : 4 bruitages sur 18 transitions, 4 types differents,
+  RMS −29,4 dBFS (musique des pauses −30,1), pics <= −12,2 dBFS (voix −3,0) ; voix >= 11,8 dB au-dessus
+  de la musique, pauses a −10,9 dB, foley −6,4 dB sous la musique.
 - **Voix vive** : `qwen_tts.py` cale chaque ligne sur ~4,8 syllabes/s (`--rate`, accelere seulement,
   jamais de ligne ralentie) ; le validateur refuse une voix trop lente (debit median < 4,2 syll/s,
   ligne < 3,5 syll/s ou > 5,4 s). **Une seule phrase courte par ligne** (pas de point ni de virgule a
@@ -202,6 +205,17 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   complete (corps + poignee + attaches) et reste lisible sur fond sombre (support papier clair ou liseré
   >= 6 px) ; aucun element cle coupe par le bord (marge >= 60 px, zoom max compris) ; un lieu recurrent
   garde la meme silhouette ; un mot une seule fois par plan.
+- **Rien dans le vide, rien en morceaux (defauts run 11, assembly-line-diagram)** : couvercle de malle
+  et cadre vide flottant en l'air (S09, S04), vitre flottante qui passait sur le tableau voisin (S12),
+  feuille du gendarme hors de la cellule (S07), plaque « LA VITRE » sur le tableau voisin, enseigne
+  « ANTIQUITÉS » restant au-dessus de l'Uffizi (S16), antiquaire a moitie cache par une caisse (S14),
+  calendrier 1911 apres 1913 (S11), pans de papier nu (S04, S07, S12), pullback de S17 sur ~1 s de papier
+  nu, carte finale S18 masquee par le sous-titre, locomotive coupee par le bord du bandeau (S13), coupe
+  au milieu de la ligne l13 (S16), film a 49,75 s pour une cible de 58 s. Regles ajoutees au brief :
+  partie mobile attachee (charniere/pivot), objet tenu qui touche la main, rien qui flotte ni ne disparait
+  en l'air, plaque >= 30 px des autres objets, un personnage entier ou franchement derriere, accessoire
+  de temps monotone, pas de papier nu > 0,3 s (surtout en pullback), carte finale entiere au-dessus du
+  sous-titre, coupe au debut d'une ligne, vise 53–60 s.
 - **Meme process qu'en local (revue visuelle)** : `TREATMENT.md` d'abord, puis look (3 images de style
   ou planche de modele regardees), puis images cles `film/out/keys/passe1/` (>= 8 jpg) regardees avec
   l'outil de lecture d'images, defauts notes dans `film/out/REVIEW.md`, corriges, `film/out/keys/passe2/`
