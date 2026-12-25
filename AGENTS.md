@@ -50,16 +50,17 @@ suit les regles ci-dessous.
   invente pas), mot actif par couleur ou fin trait (jamais de boite translucide), >= 44 px, position
   adaptee au plan, jamais sur un objet cle ni un visage, dans la zone sure (x 80–1000, y 1050–1620),
   chaque replique visible >= 1,8 s.
-- **Voix** : Qwen3-TTS (`ryan` narrateur ; `vivian` femme, 1 a 2 repliques courtes max ;
-  pas d'autre voix, `aiden` donne un accent et des pauses), francais fluide et vif : **une seule phrase
-  courte par ligne** (pas de point ni de virgule a l'interieur), debit cale automatiquement sur ~4,8 syllabes/s
-  (`--rate`, jamais ralenti, `--max-speed` 1.28 max — au-dela de x1.35 le validateur refuse car voix robotique),
-  lignes de 1,5 a 4,5 s. Chaque ligne porte un `delivery` varie (au moins 3–4 tons distincts par film :
-  narration, murmure, cri, urgence, peur, suspense, grave, doux, triste, colere, moqueur), un `speed`
-  optionnel (1.0–1.25) et des `pause_before` / `pause_after`. `qwen_tts.py` genere jusqu'a 3 prises (`--takes 3`),
-  normalise le francais parle (`prepare_french_tts_text`), garde la prise la plus naturelle (proche de x1.0),
-  mieux notee par ASR et sans trou de parole >= 0,38 s (`film/voice/pause_report.json` ; toute ligne `choppy`
-  est coupee en deux).
+- **Voix** : Qwen3-TTS (`ryan` narrateur ; `vivian` femme, 2 a 4 repliques courtes quand une femme parle ;
+  jamais `aiden` ni d'autre voix), francais naturel et expressif : **une phrase ou deux phrases courtes par
+  ligne** (1,5–5 s, max 6 s), **virgules et points conserves** (pauses naturelles de 0,2–0,8 s, style des
+  echantillons valides), pas de calage force (`--rate 0`), `--max-speed` 1.28 max (refus au-dela de x1.35).
+  Alterne voix et tons selon le contexte (au moins 3–4 tons distincts par film : murmure pour un lieu calme
+  ou un secret, cri pour un eclat, urgence, peur, suspense, grave, doux, triste, colere, moqueur, normal).
+  Chaque ligne porte un `delivery` (les tons poses ralentissent seuls : grave x0.94, suspense/murmure/doux
+  x0.96), un `speed` optionnel (0.9–1.25) et des `pause_before` / `pause_after`. `qwen_tts.py` genere jusqu'a
+  3 prises (`--takes 3`), normalise le francais parle (`prepare_french_tts_text`), garde la prise la plus
+  naturelle (proche du preset), mieux notee par ASR et sans trou de parole >= 1,5 s
+  (`film/voice/pause_report.json` ; toute ligne `choppy` est coupee en deux).
 - **Son** : voix > musique > foley (musique >= 12 dB sous la voix pendant les lignes, <= voix - 9 dB
   dans les pauses, foley >= 5 dB sous la musique), jamais de coupure totale, fin 1,5–2,5 s apres la
   derniere ligne. **Bruitages de transition : rares et varies** (au plus 1 transition sur 3 avec un

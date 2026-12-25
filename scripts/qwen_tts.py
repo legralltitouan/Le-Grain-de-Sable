@@ -11,16 +11,19 @@ lines.json : [{"id": "l01", "text": "...", "say": "texte prononce (optionnel)",
                "voice": "aiden", "delivery": "murmure", "speed": 0.95,
                "pause_before": 0.0, "pause_after": 0.4, "instruct": "...", "seed": 7}]
 
-- `voice` : aiden, dylan, eric, ono_anna, ryan, serena, sohee, uncle_fu, vivian (defaut --voice).
-  Surchargeable ligne par ligne.
+- `voice` : ryan (narrateur) et vivian (femme) ; les autres voix Qwen existent mais sont deconseillees
+  en francais (aiden = accent anglais). Surchargeable ligne par ligne.
 - `delivery` : ton de la ligne (preset ci-dessous : narration, normal, murmure, cri, urgence, peur,
   suspense, grave, doux, triste, colere, moqueur). Ajoute sa direction de jeu a l'instruction de
-  base et donne une vitesse par defaut.
-- `speed` : vitesse demandee (atempo ffmpeg, hauteur conservee ; jamais < 1.0). Surcharge la vitesse
+  base et donne une vitesse par defaut (les tons poses ralentissent legerement : 0.94-0.96).
+- `speed` : vitesse demandee (atempo ffmpeg, hauteur conservee ; de 0.9 a 2.0). Surcharge la vitesse
   du preset ; `--speed` multiplie celle des presets.
-- Debit calibre automatiquement : chaque ligne est ramenee vers `--rate` syllabes/s (defaut 4.8) en
-  accelerant seulement (jamais ralenti) ; une ligne deja dans la tolerance (~10 %) garde sa vitesse.
-  `--rate 0` desactive ce calage. Evite les lignes molles generees par le modele.
+- Debit : par defaut `--rate 0` = pas de calage force ; le modele garde son rythme naturel et les
+  pauses des virgules et des points (style des echantillons de voix valides : narration, grave,
+  suspense, murmure). Mettre `--rate 4.8` (ou autre) pour ramener les lignes vers ce debit en
+  accelerant seulement (jamais ralenti).
+- Texte : `prepare_french_tts_text` met nombres, symboles et abreviations en toutes lettres et retire
+  guillemets/parentheses, mais CONSERVE virgules, points et points d'interrogation (pauses naturelles).
 - `pause_before` / `pause_after` : blancs en secondes autour de la ligne dans la piste concatenee
   (--concat) et dans <concat>.json.
 - `instruct` : precision de jeu supplementaire (en anglais), ajoutee a l'instruction de base.
@@ -30,10 +33,11 @@ Sortie : <out>/<id>.wav (mono 16-bit, silences de debut/fin coupes, vitesse appl
 (duree de chaque ligne), et avec --concat la piste <concat> + <concat>.json (debut/fin de chaque
 ligne, blancs compris) pour caler la timeline et les sous-titres.
 
-- `--takes N` (defaut 2) : chaque ligne est generee en N prises au plus ; le script garde la prise
-  la mieux notee par Qwen3-ASR (similarite >= `--min-asr`, defaut 0.93) et sans trou de parole
-  >= `--max-pause` (defaut 0.42 s). Ecrit aussi <out>/pause_report.json (trous internes par ligne,
-  liste `choppy` : lignes a couper en deux).
+- `--takes N` (defaut 3) : chaque ligne est generee en N prises au plus ; le script garde la prise
+  la mieux notee par Qwen3-ASR (similarite >= `--min-asr`, defaut 0.93), la plus proche du preset et
+  sans trou de parole >= `--max-pause` (defaut 1.5 s : en dessous, ce sont les pauses naturelles des
+  virgules et des points). Ecrit aussi <out>/pause_report.json (trous internes par ligne, liste
+  `choppy` : lignes a couper en deux).
 """
 from __future__ import annotations
 
@@ -56,33 +60,34 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audio_qc import count_syllables  # noqa: E402
 
 DEFAULT_MODEL = "qwen3-tts-1.7b"
-DEFAULT_RATE = 4.8  # syllabes/s visees (voix de short dynamique : ~4,5-5,2)
+DEFAULT_RATE = 0.0  # 0 = pas de calage force : rythme naturel du modele et pauses des virgules
 DEFAULT_VOICE = "ryan"
 DEFAULT_LANG = "fr"
 SAMPLE_RATE = 24000
 DEFAULT_BASE_INSTRUCT = (
-    "Native French speaker from France, clear and fluid narration, natural French prosody, "
-    "steady continuous flow."
+    "Speak fluent standard French with a natural French accent, clear articulation, "
+    "expressive film narration. Never speak English."
 )
 
 QWEN_VOICES = ("aiden", "dylan", "eric", "ono_anna", "ryan", "serena", "sohee", "uncle_fu", "vivian")
 
 # Preset de jeu : nom -> (direction de jeu ajoutee a l'instruction de base, vitesse par defaut)
-# NB : pas de mots comme "slow" dans les directions de jeu (Qwen3-TTS etire alors enormement la
-# duree) ; le tempo est gere par la vitesse par defaut et par `speed` (atempo).
+# Ces directions sont celles des echantillons de voix valides (base 2d4abf1 + "dramatic pauses" pour
+# les tons poses). Le tempo naturel vient du modele (`--rate 0`) ; les tons poses ralentissent
+# legerement via atempo ; les pauses viennent des virgules et des points conserves dans le texte.
 DELIVERIES: dict[str, tuple[str, float]] = {
-    "narration": ("Engaging documentary narrator, vivid, confident and clear.", 1.0),
-    "normal": ("Natural conversational French, relaxed and clear.", 1.0),
-    "murmure": ("Intimate soft whisper, quiet, breathy and secretive.", 1.0),
-    "cri": ("Loud urgent shout, intense and alarmed, full vocal projection.", 1.05),
-    "urgence": ("Fast, tense and urgent, driving forward with high energy.", 1.06),
-    "peur": ("Trembling, breathless and frightened, tense quiet panic.", 1.03),
-    "suspense": ("Low, tense and mysterious, holding the listener on edge.", 1.0),
-    "grave": ("Deep, solemn and serious, weighty verdict.", 1.0),
-    "doux": ("Warm, gentle and tender, soft intimacy.", 1.0),
-    "triste": ("Heavy-hearted, sorrowful and subdued.", 1.0),
-    "colere": ("Sharp, fierce anger, controlled fury.", 1.05),
-    "moqueur": ("Light, teasing and ironic, sly smile in the voice.", 1.02),
+    "narration": ("Natural, engaging storytelling delivery, steady, vivid and clear.", 1.0),
+    "normal": ("Natural conversational delivery, clear and relaxed.", 1.0),
+    "murmure": ("Whispered softly, breathy, secretive and intimate. Dramatic pauses between sentences.", 0.96),
+    "cri": ("Shout this line loud and alarmed, at full voice, with raw urgency.", 1.04),
+    "urgence": ("Urgent and pressing, driving the words forward with tense energy.", 1.08),
+    "peur": ("Frightened and breathless, the voice trembling with fear, steady and continuous.", 1.04),
+    "suspense": ("Low, hushed and tense, dark and mysterious, dramatic weight.", 0.96),
+    "grave": ("Deep, grave and solemn, weighty, like delivering a verdict. Dramatic pauses between sentences.", 0.94),
+    "doux": ("Soft, warm and gentle, tender and intimate.", 0.96),
+    "triste": ("Sad and heavy-hearted, subdued and mournful.", 0.95),
+    "colere": ("Angry and forceful, sharp and intense, barely contained fury.", 1.05),
+    "moqueur": ("Smug and mocking, light and teasing, with a sly smile in the voice.", 1.02),
 }
 
 DELIVERY_ALIASES = {
@@ -98,7 +103,12 @@ def strip_accents(text: str) -> str:
 
 
 def prepare_french_tts_text(text: str) -> str:
-    """Normalise un texte pour une prononciation francaise fluide sans pauses parasites."""
+    """Normalise un texte pour une prononciation francaise propre, sans casser le rythme.
+
+    Nombres, symboles et abreviations passent en toutes lettres ; guillemets, parentheses et tirets
+    sont retires ; les virgules, points et points d'interrogation sont CONSERVES : le modele y place
+    des pauses naturelles (style des echantillons de voix valides).
+    """
     t = str(text or "").strip()
     if not t:
         return t
@@ -119,10 +129,9 @@ def prepare_french_tts_text(text: str) -> str:
     ]
     for pat, rep in replacements:
         t = re.sub(pat, rep, t, flags=re.IGNORECASE)
-    # Supprime les signes qui provoquent des pauses de 0.4-0.7s chez Qwen3-TTS
-    t = re.sub(r"[—–…]+", " ", t)
-    t = re.sub(r"\s*[;:]\s*", " ", t)
-    t = re.sub(r"\s*,\s*", " ", t)
+    # Retire seulement guillemets, parentheses et tirets ; virgules, points et deux-points restent
+    t = re.sub(r"[—–]+", " ", t)
+    t = re.sub(r"…+", ".", t)
     t = re.sub(r"[()\[\]«»\"]", " ", t)
     # Convertit les nombres restants en toutes lettres pour eviter une lecture anglaise
     try:
@@ -130,7 +139,10 @@ def prepare_french_tts_text(text: str) -> str:
         t = digits_to_words(t)
     except Exception:
         pass
-    t = re.sub(r"\s+", " ", t).strip()
+    t = re.sub(r"\s+", " ", t)
+    t = re.sub(r"\s+([,.;:!?])", r"\1", t)
+    t = re.sub(r"([,.;:!?])(?=\S)", r"\1 ", t)
+    t = t.strip()
     if t and t[-1] not in ".!?":
         t += "."
     return t
@@ -351,12 +363,12 @@ def main() -> int:
     ap.add_argument("--speed", type=float, default=float(os.environ.get("TTS_SPEED", "1.0")),
                     help="multiplicateur de vitesse des presets (>= 1.0 ; 1.0 = rythme du modele)")
     ap.add_argument("--rate", type=float, default=float(os.environ.get("TTS_RATE", str(DEFAULT_RATE))),
-                    help="debit vise en syllabes/s (defaut 4.8 ; 0 = pas de calage)")
+                    help="debit vise en syllabes/s (defaut 0 = rythme naturel du modele ; >0 = calage)")
     ap.add_argument("--rate-tol", type=float, default=0.10,
                     help="tolerance autour du debit vise avant d'accelerer une ligne (defaut 0.10)")
     ap.add_argument("--max-speed", type=float, default=1.28, help="vitesse totale maximale (defaut 1.28 ; au-dela, reecrire la ligne plus courte)")
-    ap.add_argument("--min-speed", type=float, default=1.0,
-                    help="vitesse totale minimale (defaut 1.0 : on ne ralentit jamais une ligne)")
+    ap.add_argument("--min-speed", type=float, default=0.9,
+                    help="vitesse totale minimale (defaut 0.9 : les presets poses ralentissent jusqu'a 0.9)")
     ap.add_argument("--gap", type=float, default=0.28, help="silence de base entre deux lignes pour --concat (s)")
     ap.add_argument("--concat", default="", help="ecrit aussi la piste concatenee vers ce WAV (+ <concat>.json)")
     ap.add_argument("--seed", type=int, default=int(os.environ.get("QWEN_TTS_SEED", "42")))
@@ -368,8 +380,8 @@ def main() -> int:
                     help="prises par ligne (defaut 3) : garde la mieux notee par ASR et sans trou de parole")
     ap.add_argument("--min-asr", type=float, default=float(os.environ.get("TTS_MIN_ASR", "0.93")),
                     help="similarite ASR minimale pour accepter une prise (defaut 0.93)")
-    ap.add_argument("--max-pause", type=float, default=float(os.environ.get("TTS_MAX_PAUSE", "0.38")),
-                    help="trou de parole interne tolere en secondes (defaut 0.38)")
+    ap.add_argument("--max-pause", type=float, default=float(os.environ.get("TTS_MAX_PAUSE", "1.5")),
+                    help="trou de parole interne tolere en secondes (defaut 1.5 : pauses des virgules/points naturelles)")
     ap.add_argument("--asr-model", default=os.environ.get("ASR_MODEL", "qwen3-asr-0.6b"),
                     help="modele ASR pour choisir entre les prises (defaut qwen3-asr-0.6b)")
     args = ap.parse_args()
@@ -524,8 +536,8 @@ def main() -> int:
             print(f"[ok] {lid} {d:.2f}s (voix {line_voice}, {delivery}, x{total_speed:.2f}, {syll} syl, {rate_sps:.2f} syl/s{extra_txt}) "
                   f"({time.time() - t_line:.1f}s) {str(ln.get('text', ''))[:70]}", flush=True)
             if choppy:
-                print(f"[trou] {lid} : pause interne de {max_pause:.2f}s ({pauses}) — coupe la ligne en deux phrases courtes "
-                      f"(une phrase = une ligne, sans virgule) puis relance avec --force", flush=True)
+                print(f"[trou] {lid} : pause interne de {max_pause:.2f}s ({pauses}) — coupe la ligne en deux lignes "
+                      f"plus courtes puis relance avec --force", flush=True)
             # sauvegarde incrementale
             dur_path.write_text(json.dumps(durations, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
@@ -546,13 +558,13 @@ def main() -> int:
     (out / "pause_report.json").write_text(json.dumps(pause_report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     if rushed_ids:
         print(f"[voix] ATTENTION lignes trop accelerees (> x1.26) : {', '.join(rushed_ids)} — "
-              f"raccourcis ces phrases (ou change seed) pour garder un timbre naturel humain", flush=True)
+              f"raccourcis ces phrases (ou change delivery/seed), ne force pas speed", flush=True)
     if len(used_deliveries) < 3 and len(lines) >= 6:
         print(f"[voix] conseil : seulement {len(used_deliveries)} ton(s) utilise(s) ({', '.join(used_deliveries)}) — "
               f"varie delivery (narration, suspense, murmure, grave, urgence, cri...) pour plus de vie", flush=True)
     if choppy_ids:
         print(f"[voix] trous de parole >= {args.max_pause:.2f}s sur : {', '.join(choppy_ids)} — coupe ces lignes en deux "
-              f"(une phrase = une ligne) et relance qwen_tts.py --force", flush=True)
+              f"lignes plus courtes et relance qwen_tts.py --force", flush=True)
     else:
         print(f"[voix] aucun trou de parole >= {args.max_pause:.2f}s ; rapport {out / 'pause_report.json'}", flush=True)
 

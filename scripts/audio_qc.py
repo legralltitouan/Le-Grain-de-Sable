@@ -36,11 +36,12 @@ TAIL_TOLERANCE_S = 0.6    # on ignore une extinction naturelle dans les derniers
 MIN_GAP_DROP_DB = 5.5     # niveau des pauses au moins 5,5 dB sous le niveau moyen de la voix
 MIN_PAUSE_S = 0.35        # on ne mesure que les pauses d'au moins 0,35 s
 
-# Debit de parole (syllabes par seconde) : une voix de short dynamique tourne autour de 4,5-5,2.
-VOICE_MIN_MEDIAN_SPS = 4.2   # debit median minimal accepte
-VOICE_MIN_LINE_SPS = 3.5     # aucune ligne sous ce debit
+# Debit de parole (syllabes par seconde) : voix naturelle et expressive (echantillons valides) :
+# narration ~4,2-5,0, tons poses (grave, suspense, murmure) ~2,8-4,2, pauses des virgules comprises.
+VOICE_MIN_MEDIAN_SPS = 3.0   # debit median minimal accepte
+VOICE_MIN_LINE_SPS = 1.6     # aucune ligne sous ce debit
 VOICE_MAX_LINE_SPS = 6.4     # au-dela : trop rapide
-VOICE_MAX_LINE_S = 5.4       # aucune ligne de plus de 5,4 s
+VOICE_MAX_LINE_S = 6.0       # aucune ligne de plus de 6,0 s
 
 # Bruitages de transition (run 8 : la meme raclette + whoosh sur les 14 transitions du film, RMS au
 # niveau de la voix et +8 dB au-dessus de la musique des pauses). Regles du brief 2.3 / 4.4.

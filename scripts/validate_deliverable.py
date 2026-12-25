@@ -206,7 +206,7 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
     if pace.get("available"):
         info["voice_pace"] = {k: pace[k] for k in ("median_sps", "min_sps", "max_sps", "slow_lines", "fast_lines", "long_lines")}
         if pace["median_sps"] < audio_qc.VOICE_MIN_MEDIAN_SPS:
-            err(f"voix trop lente : debit median {pace['median_sps']} syll/s (< {audio_qc.VOICE_MIN_MEDIAN_SPS}) — regenere la voix (qwen_tts.py cale le debit sur ~4,8 syll/s)")
+            err(f"voix trop lente : debit median {pace['median_sps']} syll/s (< {audio_qc.VOICE_MIN_MEDIAN_SPS}) — raccourcis les lignes trop longues, varie delivery/seed et regenere avec --force")
         for r in pace["lines"]:
             if r["sps"] < audio_qc.VOICE_MIN_LINE_SPS:
                 err(f"ligne {r['id']} trop lente : {r['sps']} syll/s ({r['syllables']} syll. en {r['dur']} s, min {audio_qc.VOICE_MIN_LINE_SPS})")
@@ -260,8 +260,9 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                 err(f"voice/asr_report.json illisible : {exc}")
 
     # --- 2c-ter. trous de parole dans les lignes (voix sacadee, voir 4.2) ----------------
-    # qwen_tts.py mesure les silences internes de chaque ligne : un trou >= 0.38 s coupe la phrase
-    # en deux et donne une voix hachee (« mot par mot »). Rapport obligatoire.
+    # qwen_tts.py mesure les silences internes de chaque ligne : les pauses de 0,2-0,8 s aux virgules
+    # et aux points sont normales (style des echantillons de voix) ; un trou >= 1,5 s coupe la phrase
+    # en deux et donne une voix hachee. Rapport obligatoire.
     pause_rep_path = film / "voice" / "pause_report.json"
     if film.is_dir():
         if not pause_rep_path.is_file():
@@ -273,7 +274,7 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                 if not isinstance(plines, list) or not plines:
                     err("voice/pause_report.json : liste 'lines' manquante ou vide")
                 else:
-                    thr = float(pr.get("threshold_s") or 0.38)
+                    thr = float(pr.get("threshold_s") or 1.5)
                     choppy = [r for r in plines
                               if r.get("choppy") or float(r.get("max_pause_s") or 0.0) >= thr]
                     info["voice_pauses"] = {"threshold_s": thr, "lines": len(plines),
@@ -281,13 +282,13 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
                     if choppy:
                         detail = ", ".join(f"{r.get('id')} ({r.get('max_pause_s')} s)" for r in choppy[:6])
                         err(f"voix sacadee : trou de parole interne >= {thr} s sur {len(choppy)} ligne(s) : {detail} — "
-                            "coupe chaque ligne en deux phrases courtes (une phrase = une ligne, sans virgule), "
+                            "coupe chaque ligne en deux lignes plus courtes (une a deux phrases courtes par ligne), "
                             "regenere avec --force puis relance voice_check.py")
                     rushed_err = [str(r.get("id")) for r in plines if float(r.get("speed") or 1.0) > 1.35]
                     rushed_warn = [str(r.get("id")) for r in plines if 1.26 < float(r.get("speed") or 1.0) <= 1.35]
                     if rushed_err:
                         err(f"voix trop acceleree (risque robotique, > x1.35) sur : {', '.join(rushed_err[:6])} — "
-                            "raccourcis ces phrases et regenere avec --force (max x1.28 recommande)")
+                            "raccourcis ces phrases, ne force pas speed, et regenere avec --force (max x1.28 recommande)")
                     elif rushed_warn:
                         warn(f"voix legerement acceleree (> x1.26) sur : {', '.join(rushed_warn[:6])} — preferer des phrases plus courtes")
                     deliv_used = pr.get("deliveries_used")

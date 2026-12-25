@@ -89,10 +89,10 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
   tout ecart (diaporama, video etrangere, sous-titres figes) = echec de validation. Si le rendu est trop lent,
   on allege le moteur (voir 4.3, budget de rendu) — on ne remplace JAMAIS l'animation par des images fixes.
 - **Qualite de voix niveau studio (type ElevenLabs avec Qwen3-TTS)** :
-  - Utilise **`{{SPEAKER}}`** (`ryan`) en narrateur principal, et **`vivian`** uniquement pour 1–2 repliques feminines courtes si le recit le justifie. **N'utilise jamais `aiden`**.
-  - **Ne force JAMAIS `speed > 1.25` ni `--max-speed > 1.32`** (sinon `validate_deliverable.py` refuse : voix robotique acceleree !). Si une ligne s'etire trop, **raccourcis la phrase** ou change `seed` au lieu d'accelerer.
+  - Utilise **`{{SPEAKER}}`** (`ryan`) en narrateur principal et voix des personnages masculins, et **`vivian`** pour 2 a 4 repliques feminines courtes quand une femme parle (temoin, epouse, journaliste...). **N'utilise jamais `aiden`** (accent anglais) ni aucune autre voix.
+  - **Alterne les voix et les tons selon le contexte** (au moins 4 tons distincts par film) : un endroit calme, un secret, une confidence = `murmure` (chuchote) ; un eclat, une alarme, un ordre = `cri` (plus fort) ; une action = `urgence` ; l'effroi = `peur` ; un verdict = `grave` ; la tendresse = `doux` ; la tristesse = `triste` ; la colere = `colere` ; l'ironie = `moqueur` ; le recit = `narration` ; une replique parlée = `normal`. Un cri ou un murmure doit etre justifie par la scene.
+  - **Ne force JAMAIS `speed > 1.25` ni `--max-speed > 1.32`** (sinon `validate_deliverable.py` refuse : voix robotique acceleree !). Les presets poses ralentissent seuls (grave x0.94, suspense/murmure/doux x0.96) : ne compense pas en accelerant. Si une ligne s'etire trop, **raccourcis la phrase** ou change `seed`.
   - **Noms propres et mots etrangers dans `say`** : ecris-les phonetiquement en francais si besoin (ex. « Mary Celeste » -> « Mari Celeste », mais verifie l'ASR ; « Dei Gratia » -> « Déi Gratsia » si Qwen lit les lettres « D I »). Relis toujours le champ `heard` de `asr_report.json` !
-  - **Varie vraiment le jeu (`delivery`)** : au moins 4 tons distincts par film (`narration`, `suspense`, `murmure` pour un secret, `grave` pour un verdict, `urgence` pour une acceleration, `cri` si alerte justifiee, `doux` / `triste`).
   - **Chaine vocale dans `mix.py`** : applique un passe-haut ~80 Hz, une legere compression douce (ratio ~2.5:1) et un EQ de presence chaleureux (+2 dB vers 3 kHz) pour un rendu proche d'un micro studio podcast/ElevenLabs.
 - **Grain & poids du mp4** : pour les styles plats, vectoriels, halftone ou dossier, utilise un grain **faible (0–2)** dans `mux.sh` (un grain trop fort gonfle le short a > 200 Mo pour 55 s ! Vise **15–50 Mo** nets en `yuv420p` / `bt709`).
 - **Miniature (pas d'image de transition)** : extrais `frame.jpg` **directement depuis `short.mp4`** au
@@ -115,8 +115,11 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
   - **Transitions** : la derniere image d'une transition (wipe, page tournee, glissement) = premiere
     image du plan suivant (pas de saut de zoom, de cadrage ni de couleur a la fin du wipe).
   - **Sujets visibles** : aucun personnage/objet cle coupe par le bord du cadre (titre, carton, etiquette,
-    objet-cle : marge >= 60 px avec le bord a tous les instants du plan, zoom et deplacement max compris),
-    aucun texte hors de sa bande, aucune ligne de decor qui traverse un visage.
+    objet-cle, phare, ile, barque, escalier, vehicule, meuble : marge >= 60 px avec le bord a tous les
+    instants du plan, zoom et deplacement max compris), aucun texte hors de sa bande, aucune ligne de decor
+    qui traverse un visage. Un bateau a sa coque posee SUR la ligne d'eau : jamais au-dessus de l'horizon
+    ni devant la falaise (run 13, S08). Rien d'important (barque, objet-cle, personnage) sous la bande de
+    sous-titre.
   - **Rien dans le vide, rien en morceaux** : chaque objet est pose (sol, table, eau, carte), accroche
     (cadre, corde) ou tenu par un personnage. Pas de meuble sans plateau, de personnage les pieds dans le
     vide, de bateau au-dessus de la ligne d'eau, de rayon qui ne part pas de sa lampe, de forme coloree
@@ -129,7 +132,12 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
     recouvre jamais un autre objet (tableau, visage, texte) : garde >= 30 px autour, et une enseigne par lieu.
     Un bras, un tuyau ou une jambe sort par le bord du cadre ou reste entierement cache derriere un
     decor ou la plaque de sous-titre : jamais de bout arrondi qui depasse sous le sous-titre ni de
-    membre qui s'arrete en l'air.
+    membre qui s'arrete en l'air. Une etiquette est posee a moins de ~250 px de l'objet qu'elle designe ;
+    sa fleche est courte (<= ~300 px), directe, ne traverse ni nuage, ni visage, ni personnage, ni autre
+    objet, et sa pointe touche l'element exact (run 13 : « FEU ÉTEINT » visait la hotte au lieu de l'âtre ;
+    « RAMBARDES TORDEES » et « ≈ 1 TONNE » avaient une fleche de 700 px a travers le ciel). Une note de
+    sources se pose sur un carton papier lisible (encre foncee >= 30 px, toutes les sources listees),
+    jamais a meme la mer ni sur l'horizon (run 13, S16).
   - **Verification obligatoire** : lis en pleine resolution 8 a 10 stills couvrant **chaque plan**
     (dont les moments d'action : chute, geste, transition). Corrige chaque membre casse, tete
     flottante, figure blanche, cadrage qui coupe, puis relis. Voir 4.3.
@@ -157,36 +165,43 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
   silence gratuit).
 
 ### 2.1 Narration et voix (Qwen3-TTS : ryan, vivian)
-- **Narration francaise, fluide et naturelle** avec Qwen3-TTS (`{{VOICE_MODEL}}`, langue `fr`,
-  instruction de base qui impose un francais standard sans accent etranger). **8 a 16 lignes**,
-  **90 a 110 mots au total** : phrases courtes, vives, **une seule phrase par ligne** (un seul point
-  a la fin, pas de point au milieu) ; **evite les virgules** : une virgule ou un point amene souvent une
-  pause de 0,4–0,7 s au milieu de la ligne (voix sacadee) — coupe plutot en deux lignes plus courtes. Vise **40–48 s de parole**
-  (calibre sur `narration.json` / `dur.json` : la duree varie ; resserre les lignes ou ajuste `speed`).
-  La derniere ligne se termine **1,5 a 2,5 s avant la fin du film** (3 s maximum) : pas de longue
-  plage muette a la fin.
-- **Debit : vif et regulier (jamais mou)**. `qwen_tts.py` cale automatiquement chaque ligne sur
-  **{{VOICE_RATE}} syllabes/s** (`--rate {{VOICE_RATE}}`) : il accelere les lignes que le modele a
-  etirees (jamais de ralentissement). Resultat attendu : **entre 4,4 et 5,4 syllabes/s par ligne**,
-  aucune ligne de plus de **5 s**. Une ligne qui depasse 4,5–5 s a l'ecrit est trop longue : coupe-la
-  en deux lignes plus courtes. Garde `speed` entre **1.0 et 1.25** (jamais en dessous de 1.0).
-- **Voix** (change de voix seulement quand le recit le justifie, 2 lignes max, sinon on perd le fil) :
-  - `{{SPEAKER}}` (`ryan` par defaut : homme, voix dynamique au rythme soutenu) = narrateur, pour
-    presque tout le film ;
-  - `vivian` (femme) = replique d'un personnage feminin uniquement, 1 a 2 lignes courtes maximum ;
+- **Narration francaise, fluide et expressive** avec Qwen3-TTS (`{{VOICE_MODEL}}`, langue `fr`,
+  instruction de base qui impose un francais standard sans accent anglais). **8 a 15 lignes**,
+  **75 a 100 mots au total** : phrases courtes (une a deux par ligne), une idee par ligne. Les
+  **virgules et les points sont bienvenus** : le modele y place une pause naturelle de 0,2–0,8 s,
+  comme dans les echantillons de voix valides (grave, suspense, murmure). Evite les phrases a trois
+  virgules. Vise **34–44 s de parole** (calibre sur `narration.json` / `dur.json`) pour un film de
+  53–60 s. La derniere ligne se termine **1,5 a 2,5 s avant la fin du film** (3 s maximum) : pas de
+  longue plage muette a la fin.
+- **Debit : naturel et expressif, jamais presse**. Par defaut `--rate {{VOICE_RATE}}` (= 0) : aucun
+  calage force, le modele garde son rythme et ses respirations. Le ton donne le tempo : narration
+  ~4,2–5,0 syll/s, `grave` / `suspense` / `murmure` ~2,8–4,2 syll/s. Resultat attendu au log
+  `[done] ... debit median` : **entre 3,0 et 5,4 syll/s**, aucune ligne sous 1,6 ni au-dessus de 6,4.
+  Une ligne dure **1,5 a 5 s** (jamais plus de 6 s). Une ligne trop longue (ou trop lente) se
+  **raccourcit ou se coupe en deux** ; on ne force jamais `speed` pour la faire tenir.
+- **Voix et alternance selon le contexte** :
+  - `{{SPEAKER}}` (`ryan` par defaut : homme) = narrateur principal (`narration`, `suspense`, `grave`,
+    `urgence`, `triste`...) et voix des personnages masculins ;
+  - `vivian` (femme) = **2 a 4 repliques courtes** quand une femme parle (temoin, epouse, journaliste,
+    voix de l'epoque...) : `normal`, `doux`, `murmure`, `triste`, `peur`, `cri` si elle alerte ;
   - pas d'autre voix : `aiden` (voix anglaise) donne un accent et des pauses longues, ne l'utilise pas.
-- **Jouer chaque ligne** : le narrateur ne lit pas un texte, il raconte. Chaque ligne recoit un
-  `delivery` (ton) pertinent :
-  `narration` (defaut), `normal`, `murmure` (secret, confidence), `cri` (panique, ordre),
-  `urgence` (action, poursuite), `peur` (effroi, souffle court), `suspense` (bas, tenu, tendu),
-  `grave` (solennel, verdict), `doux` (tendre, intime), `triste` (abattu), `colere` (rage froide),
-  `moqueur` (suffisant, ironique).
-  Exemple : la confession d'un temoin en `murmure`, l'alerte d'un marin en `cri`, le retournement
+  - **Alterne vraiment voix et tons** (au moins 4 tons distincts par film) : un endroit calme, un
+    secret, une confidence = `murmure` (chuchote, souffle) ; un eclat, une alarme, un ordre = `cri`
+    (plus fort, projete) ; une poursuite = `urgence` ; l'effroi = `peur` ; un verdict solennel =
+    `grave` ; la tendresse = `doux` ; l'abattement = `triste` ; la rage = `colere` ; l'ironie =
+    `moqueur` ; une replique parlée = `normal`.
+- **Jouer chaque ligne** : le narrateur ne lit pas un texte, il raconte. Le preset `delivery` ajoute
+  sa direction de jeu et son tempo :
+  `narration` (recit vivant, x1.0), `normal` (conversation, x1.0), `murmure` (chuchote, pauses, x0.96),
+  `cri` (hurle, plein voix, x1.04), `urgence` (presse, x1.08), `peur` (tremblant, x1.04),
+  `suspense` (bas, tenu, x0.96), `grave` (solennel, pauses dramatiques, x0.94),
+  `doux` (tendre, x0.96), `triste` (abattu, x0.95), `colere` (rage froide, x1.05),
+  `moqueur` (suffisant, x1.02).
+  Exemple : la confidence d'un temoin en `murmure`, l'alerte d'un marin en `cri`, le retournement
   en `suspense`, la chute en `grave`. Un cri ou un murmure doit etre justifie par la scene.
-- **Vitesse** : `speed` (1.0 = rythme du modele, 1.05–1.25 pour accelerer un peu) est applique
-  automatiquement (atempo, hauteur conservee) ; chaque preset `delivery` a une vitesse par defaut
-  (>= 1.0) ; `speed` la surcharge ligne par ligne. **Jamais de ligne ralentie** (speed < 1.0 refuse) :
-  le ton fait le rythme, pas la lenteur. Accelere legerement dans l'action.
+- **Vitesse** : `speed` (optionnel, **0.9 a 1.25**) surcharge la vitesse du preset ligne par ligne
+  (atempo, hauteur conservee). Les tons poses ralentissent seuls (0.94–0.96) : ne les compense pas.
+  Au-dessus de 1.25 la voix devient robotique ; au-dela de 1.35 le validateur refuse.
 - **Blancs** : `pause_before` / `pause_after` en secondes (0 a 0.8 s) pour marquer un silence
   dramatique avant ou apres une ligne (ex. 0.45 s avant une revelation). Entre deux lignes, le
   silence de base est `gap_s` ({{GAP_S}} s). Jamais plus de 1 s sans voix ni mouvement.
@@ -342,9 +357,9 @@ visuelle liee a la phrase est un plan a revoir avant de coder.
 1. Ecris `{{RUN_DIR}}/voice/lines.json` : liste d'objets
    `{"id":"l01","text":"...","say":"...","voice":"ryan","delivery":"narration","speed":1.0,"pause_after":0.25}`.
    - `text` = sous-titre affiche (chiffres en chiffres). `say` = texte prononce (nombres ecrits en toutes lettres, noms propres simplifies pour une prononciation francaise propre).
-   - `voice` : `{{SPEAKER}}` (narrateur), `vivian` (femme, 1–2 repliques courtes) ; jamais `aiden`. `delivery` : ton (tableau 2.1). `speed` : optionnel, entre 1.0 et 1.25 (jamais < 1.0). `pause_before` / `pause_after` : optionnels, en secondes. `instruct` : optionnel, precision de jeu en anglais. `seed` : optionnel, pour rejouer une prise identique.
-   - Une ligne = **une seule phrase courte** (1,5–4,5 s, jamais plus de 5 s), sans point ni virgule a l'interieur. Deux phrases dans la meme ligne = deux lignes separees (sinon le modele marque une pause de 0,5–0,7 s et la voix devient sacadee). Ordonne les lignes dans l'ordre de narration.
-   - Le script cale chaque ligne sur **{{VOICE_RATE}} syllabes/s** (`--rate {{VOICE_RATE}}`) : il accelere seulement si le modele a etire la ligne. Verifie a la fin du log `[done] ... debit median` : il doit etre entre **4,4 et 5,4 syl/s**, sans ligne sous 3,8. Sinon, raccourcis les lignes trop longues et regenere avec `--force`.
+   - `voice` : `{{SPEAKER}}` (narrateur, personnages masculins), `vivian` (femme, 2–4 repliques courtes quand une femme parle) ; jamais `aiden`. `delivery` : ton (tableau 2.1). `speed` : optionnel, entre 0.9 et 1.25 (par defaut celui du preset : grave x0.94, suspense/murmure/doux x0.96). `pause_before` / `pause_after` : optionnels, en secondes. `instruct` : optionnel, precision de jeu en anglais. `seed` : optionnel, pour rejouer une prise identique.
+   - Une ligne = **une phrase ou deux phrases courtes**, 1,5–5 s (jamais plus de 6 s). Les virgules et les points **restent dans le texte** : le modele y place une pause naturelle de 0,2–0,8 s (style des echantillons valides). Evite d'entasser trois phrases ou trois virgules dans une meme ligne ; au-dela de 6 s ou d'un trou de 1,5 s, coupe-la en deux. Ordonne les lignes dans l'ordre de narration.
+   - Par defaut `--rate {{VOICE_RATE}}` (= 0) : **aucun calage force**, le modele garde son rythme naturel (le calage n'accelere jamais au-dela de x1.28 et le validateur refuse au-dela de x1.35). Verifie a la fin du log `[done] ... debit median` : il doit etre entre **3,0 et 5,4 syl/s**, sans ligne sous 1,6 ni au-dessus de 6,4. Les lignes trop longues se raccourcissent (ou se coupent en deux), on n'accelere pas.
    - Plan de voix : note dans `TREATMENT.md`, pour chaque ligne, la voix, le ton, la vitesse et les blancs choisis (et pourquoi).
 2. Genere la voix :
    ```sh
@@ -356,8 +371,8 @@ visuelle liee a la phrase est un plan a revoir avant de coder.
    sur la piste concatenee : utilise-le pour caler la timeline et les sous-titres) et `pause_report.json`
    (trous de parole internes de chaque ligne, liste `choppy_lines`).
    Chaque ligne est generee en **3 prises** (`--takes 3`, defaut) : le script garde la prise la plus
-   naturelle (vitesse proche de x1.0, acceleration > x1.25 penalisee), la mieux notee par Qwen3-ASR
-   (similarite >= 0,93) et sans trou de parole >= 0,38 s (`--max-pause`).
+   naturelle (vitesse proche du preset, acceleration > x1.25 penalisee), la mieux notee par Qwen3-ASR
+   (similarite >= 0,93) et sans trou de parole >= 1,5 s (`--max-pause`).
    Les presets `delivery` ajoutent leur direction de jeu a l'instruction de base ; `instruct` par ligne ajoute une precision.
 3. **Verifie la voix (obligatoire, bloquant, meme si le temps manque)** :
    ```sh
@@ -369,13 +384,14 @@ visuelle liee a la phrase est un plan a revoir avant de coder.
    `delivery`, raccourcis la phrase si besoin, puis relance qwen_tts avec `--force` et relance `voice_check.py`
    jusqu'a PASS. Le validateur **refuse** l'absence de `voice/asr_report.json`, un rapport `ok: false` ou une
    ligne KO : sans rapport ASR propre, pas de DONE. Ne saute jamais ce controle.
-   **Trous de parole (voix sacadee « mot par mot »)** : a la fin de qwen_tts.py, lis la ligne `[voix] trous de parole`
-   et `voice/pause_report.json`. Toute ligne `choppy` (trou >= 0,38 s entre deux mots) est coupee en deux lignes
-   plus courtes (une phrase = une ligne, sans virgule), puis regeneree avec `--force` (et `voice_check.py` relance).
-   Le validateur **refuse** `pause_report.json` absent ou une ligne `choppy`.
+   **Trous de parole** : a la fin de qwen_tts.py, lis la ligne `[voix] trous de parole` et
+   `voice/pause_report.json`. Les pauses de 0,2–0,8 s aux virgules et aux points sont normales (elles font
+   le style des echantillons valides). Toute ligne `choppy` (trou >= 1,5 s) est coupee en deux lignes plus
+   courtes, puis regeneree avec `--force` (et `voice_check.py` relance). Le validateur **refuse**
+   `pause_report.json` absent ou une ligne `choppy`.
    Le script plafonne l'acceleration a x1.28 (`--max-speed 1.28`, plafond dur 1.32) : au-dela de x1.35 le
-   validateur refuse la ligne (x1.26–1.35 = avertissement). Une ligne qui a besoin de plus est trop longue :
-   reecris-la plus courte (une acceleration forte deforme la voix et donne un accent bizarre).
+   validateur refuse la ligne (x1.26–1.35 = avertissement). Avec `--rate 0`, aucune ligne ne doit etre
+   acceleree (`rushed_lines` vide) : une ligne trop longue se reecrit plus courte, on ne l'accelere pas.
 4. **Construis la timeline a partir des durees reelles** (`dur.json` + `narration.json`) : la voix dicte le rythme des plans. Les blancs de `pause_before` / `pause_after` sont des respirations : l'image continue de bouger. Aucun temps mort : les plans se coupent sur les accents de la voix, pas apres.
 
 ### 4.3 Image (100 % code)
@@ -447,6 +463,16 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
    pensee (ligne de sol, gouttes) reste dans son contour ; les pages volantes ne passent jamais
    devant un carton date ou une enseigne ; les meubles et decors du fond ne sont pas coupes par le
    bord.
+
+   **Composition, eau et etiquettes (defauts vus au run 13, urban-sketch)** : un bateau a sa coque posee
+   sur la ligne d'eau (reflet/ride dessous), jamais au-dessus de l'horizon ni devant la falaise (S08) ;
+   une ile, un phare, un escalier, une barque ou un meuble restent entiers dans le cadre, marge >= 60 px
+   sur tous les bords a chaque instant (S06, S13, S14) ; rien d'important dans la bande du sous-titre
+   (barque de Moore cachee, S08) ; etiquette a <= ~250 px de l'objet, fleche <= ~300 px qui ne traverse
+   ni nuage ni personnage, pointe sur l'element exact (FEU ÉTEINT -> l'ouverture de l'âtre, pas la hotte,
+   S10) ; note de sources sur un carton papier (encre foncee >= 30 px), complete, jamais a meme la mer
+   (S16) ; pas de tiers inferieur vide (sol nu) sous l'action : remonte l'action ou baisse le cadrage
+   (S10, S11, S12).
 
    **Test du spectateur (obligatoire, a la fin de `REVIEW.md`)** : un tableau ou tu te mets a la place de
    quelqu'un qui ne connait ni le sujet ni le style, pour au moins 6 images cles (les plus chargees) :
@@ -830,12 +856,18 @@ Exemples reels de runs precedents, tous refuses maintenant :
   on ne le deplace pas au milieu du cadre (defaut run 12, S08).
 - **Voix jamais verifiee par ASR** (run 6) : l'agent a saute `voice_check.py`, des lignes gardaient un accent
   etranger. Le controle ASR est maintenant obligatoire et bloquant (voir 4.2.3).
-- **Voix sacadee « mot par mot »** (run 7) : plusieurs lignes contenaient deux ou trois phrases (points et virgules
-  a l'interieur) ; le modele marquait 0,45–0,7 s de silence entre les groupes de mots (l07 : trois trous de 0,50/0,69/0,54 s ;
-  l10 : 0,72 s ; l06 : 0,52 et 0,47 s). Une ligne = une seule phrase courte, sans virgule ; le script garde desormais la
-  prise sans trou >= 0,42 s et `pause_report.json` liste les lignes `choppy` a couper.
+- **Lignes a trois phrases / trous de 0,7 s** (run 7) : plusieurs lignes entassaient deux ou trois phrases
+  (l07 : trois trous de 0,50/0,69/0,54 s ; l10 : 0,72 s). Depuis le run 13, une ligne = une phrase ou deux
+  phrases courtes (1,5–5 s, max 6 s) ; les pauses naturelles de 0,2–0,8 s aux virgules et aux points sont
+  voulues (style des echantillons de voix), seuls les trous >= 1,5 s sont refuses (`choppy_lines`).
+  Au-dela, coupe la ligne en deux.
 - **Accent sur une voix secondaire** (run 7) : la replique en `aiden` (voix anglaise) etait la plus hachee. Reste sur
-  `{{SPEAKER}}` (ryan) ; `vivian` seulement pour 1 a 2 repliques feminines courtes, jamais `aiden`.
+  `{{SPEAKER}}` (ryan) et `vivian` (2 a 4 repliques feminines courtes, quand une femme parle) ; jamais `aiden`.
+- **Voix pressee et plate** (run 13, urban-sketch) : 6 lignes accelerees a x1.28 pour tenir un calage force a
+  4,8 syll/s, virgules supprimees, voix sans respiration ni relief — moins bonne que les echantillons de
+  reference (plus lents, plus graves, avec de vraies pauses). Depuis : `--rate 0` (pas de calage force),
+  presets poses ralentis (grave x0.94, suspense/murmure/doux x0.96), virgules et points conserves ; ne force
+  pas `speed` pour tenir la duree, raccourcis le texte.
 - **Fleche/etiquette a cote de l'objet** (paper-lantern, run 7) : l'etiquette « ≈ 1 tonne » pointait la mer vide, pas la
   pierre. Chaque fleche doit toucher l'objet qu'elle designe : verifie son point d'arrivee sur l'image, pas seulement sa presence.
 - **Personnages en contour seul** (run 7) : les trois gardiens du dernier plan etaient remplis de noir avec un simple liseré
@@ -957,3 +989,19 @@ Exemples reels de runs precedents, tous refuses maintenant :
 - **Details decoratifs qui se lisent comme un symbole** (run 12) : le filament zigzag des phares de S04
   formait un « M » dans chaque phare, et le manteau de S05 restait un amas blanc sur le capot. Un motif
   decoratif ne doit pas ressembler a une lettre ou a un logo ; verifie l'objet-cle en gros plan.
+- **Bateau qui flotte au-dessus de l'eau, barque sous le sous-titre** (run 13, urban-sketch S08) : la coque
+  du Hesperus flottait au-dessus de la ligne d'eau, devant la falaise de l'ile, et la barque de Moore
+  disparaissait sous la bande de sous-titre. Une coque est posee sur la ligne d'eau (reflet/ride dessous),
+  l'ile est derriere le bateau, et la barque reste au-dessus de la zone de sous-titre.
+- **Ile, phare ou escalier coupes au bord** (run 13, S06, S13, S14) : l'ile-phare etait rognee au bord gauche
+  en S06 et S14, les marches de S13 sortaient a gauche. Cadre large : l'ile, le phare, l'escalier et la
+  barque entiers, marge >= 60 px a tous les instants (zoom et pan compris).
+- **Fleche de 700 px et pointe a cote** (run 13, S10, S11, S12) : « FEU ÉTEINT » pointait la hotte de la
+  cheminee au lieu de l'ouverture de l'âtre ; « RAMBARDES TORDEES » et « ≈ 1 TONNE » avaient une fleche de
+  ~700 px qui traversait le ciel et un nuage. Etiquette a <= ~250 px de l'objet, fleche <= ~300 px, sans
+  traverser nuage, visage ni personnage ; la pointe touche l'element exact.
+- **Note de sources illisible** (run 13, S16) : « SOURCES : NLB · NRS · HES · BBC » etait posee a meme la mer,
+  en gris clair sur bleu, et USLHS manquait. Pose-la sur un carton papier (encre foncee >= 30 px), au calme,
+  et liste toutes les sources.
+- **Tiers inferieur vide** (run 13, S10, S11, S12) : le sol nu occupait 30–40 % du cadre sous l'action.
+  Remonte l'action ou baisse le cadrage : pas plus de ~25–30 % de surface sans rien d'utile.

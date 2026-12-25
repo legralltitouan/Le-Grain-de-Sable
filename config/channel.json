@@ -35,9 +35,9 @@
     "voice": "ryan",
     "language": "fr",
     "speed": 1.0,
-    "rate": 4.8,
-    "gap_s": 0.25,
-    "instruct": "Native French speaker from France, clear and fluid narration, natural French prosody, steady continuous flow.",
+    "rate": 0,
+    "gap_s": 0.3,
+    "instruct": "Speak fluent standard French with a natural French accent, clear articulation, expressive film narration. Never speak English.",
     "cast": {
       "narrateur": "ryan",
       "femme": "vivian"

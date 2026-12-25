@@ -121,13 +121,14 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 ## Etape 7 — Voix
 
 - Voix par defaut : **Qwen3-TTS** (`qwen3-tts-1.7b` via speech.cpp), langue `fr`, instruction de
-  base qui impose un francais fluide. Deux voix : `ryan` (narrateur), `vivian` (femme, 1–2 repliques
-  courtes) ; `aiden` est ecarte. Reglages dans `config/channel.json` -> `voice` (`speed` 1.0, `rate`
-  4.8 syllabes/s ; `--takes 3`, `--max-pause 0.38`, `--max-speed 1.28`) ;
-  jeu par ligne dans `voice/lines.json` (`delivery`, `speed` entre 1.0 et 1.25, `pause_before` /
-  `pause_after`). `qwen_tts.py` cale chaque ligne sur ~4,8 syllabes/s en accelerant seulement (jamais
-  de ligne ralentie) ; le validateur refuse une voix trop lente (debit median < 4,2 syll/s, ligne
-  < 3,5 syll/s ou > 5,4 s).
+  base qui impose un francais standard sans accent anglais (`Speak fluent standard French with a natural
+  French accent, clear articulation, expressive film narration. Never speak English.`). Deux voix :
+  `ryan` (narrateur), `vivian` (femme, 2–4 repliques courtes quand une femme parle) ; `aiden` est ecarte.
+  Reglages dans `config/channel.json` -> `voice` (`speed` 1.0, `rate` 0 = rythme naturel, `gap_s` 0.3 ;
+  `--takes 3`, `--max-pause 1.5`, `--max-speed 1.28`) ; jeu par ligne dans `voice/lines.json`
+  (`delivery`, `speed` entre 0.9 et 1.25, `pause_before` / `pause_after`). Les presets posés ralentissent
+  seuls (grave x0.94, suspense/murmure/doux x0.96) et les virgules/points donnent des pauses naturelles ;
+  le validateur refuse une voix trop lente (debit median < 3,0 syll/s, ligne < 1,6 syll/s ou > 6,0 s).
 - Les modeles Qwen sont telecharges par `scripts/install_speechcpp.sh --pull "qwen3-tts-1.7b qwen3-asr-0.6b"`
   et mis en cache (`~/.cache/speech.cpp`).
 

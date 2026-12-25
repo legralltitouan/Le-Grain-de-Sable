@@ -15,7 +15,7 @@ GitHub Actions (cron 07:00 / 11:00 / 14:00 UTC ~ 8h/12h/15h Paris + workflow_dis
 ├─ 3. Production   scripts/agent_run.sh → Freebuff CLI pilote dans tmux (raisonnement Max)
 │                    └─ l'agent realise le film avec Lemo-Opuscar :
 │                       sujet neuf → recherche → TREATMENT.md → animation code 1080x1920
-│                       → voix Qwen3-TTS (ryan / vivian ; ton varie, max x1.28, sans trous >= 0,38 s)
+│                       → voix Qwen3-TTS (ryan / vivian ; tons varies, pauses des virgules, sans trous >= 1,5 s)
 │                       → musique/foley → rendu headless → mix/mux -14 LUFS (grain adapte)
 │                       → miniature verticale 1080x1920 (5 layouts, hors transition) → meta.json → DONE
 ├─ 4. publish      scripts/validate_deliverable.py (format, duree, son, voix, miniature, meta, doublons)
@@ -37,7 +37,7 @@ GitHub Actions (cron 07:00 / 11:00 / 14:00 UTC ~ 8h/12h/15h Paris + workflow_dis
 | `scripts/agent_run.sh` | lance l'agent : Freebuff (tmux) par defaut, OpenCode / Kilo en option |
 | `scripts/freebuff_ci.py` | pilote tmux du CLI Freebuff : boot, `/reasoning` Max (ou le plus haut niveau du modele), consigne courte vers `TASK.md`, boites d'admission (texte journalise, attente + nouvel essai), reprise `--continue`, arret net si quota Freebuff epuise (0:00 heures restantes), journal + captures, DONE |
 | `scripts/seed_freebuff_ci.py` | installe les identifiants Freebuff depuis les secrets GitHub |
-| `scripts/qwen_tts.py` | voix hors-ligne Qwen3-TTS (`ryan`, `vivian`) : prétraitement français parlé, `delivery` varié, 3 prises (ASR + naturelle proche de x1.0 + sans trou >= 0,38 s), `--max-speed 1.28` |
+| `scripts/qwen_tts.py` | voix hors-ligne Qwen3-TTS (`ryan`, `vivian`) : prétraitement français parlé (virgules conservées), `delivery` varié (tons posés ralentis), 3 prises (ASR + naturelle proche du preset + sans trou >= 1,5 s), `--rate 0`, `--max-speed 1.28` |
 | `scripts/schedule_helper.py` | calcul du créneau YouTube **demain 16:00 Europe/Paris** et vérification du filet quotidien (crons 8h / 12h / 15h) |
 | `scripts/voice_check.py` | controle de la voix avec Qwen3-ASR (similarite texte/transcription) |
 | `scripts/review_sheets.py` | revue de la video rendue : planches contact horodatees (toutes les 0,5 s), arrets en pleine resolution, alertes images quasi vides et plans fixes (passe 3 du `REVIEW.md`) |
@@ -112,8 +112,8 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
 
 - **Moteur : [Qwen3-TTS](https://github.com/nyosegawa/speech.cpp)** (`qwen3-tts-1.7b`, hors-ligne,
   GPU Vulkan si present, sinon CPU). Neuf voix disponibles ; le canal en utilise deux :
-  - `ryan` : narrateur par defaut (homme, voix dynamique au rythme soutenu) ;
-  - `vivian` : personnage feminin, 1 a 2 repliques courtes.
+  - `ryan` : narrateur par defaut (homme) et voix des personnages masculins ;
+  - `vivian` : voix feminine, 2 a 4 repliques courtes quand une femme parle.
   - `aiden` est ecarte (accent anglais et pauses longues).
 - **Francais fluide** : chaque ligne est generee avec `--language fr` et une instruction de base
   (`voice.instruct` dans `config/channel.json`) qui impose un francais standard naturel.
@@ -121,8 +121,8 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   - `delivery` : `narration`, `normal`, `murmure`, `cri`, `urgence`, `peur`, `suspense`, `grave`,
     `doux`, `triste`, `colere`, `moqueur`. Chaque preset ajoute une direction de jeu a l'instruction
     et donne une vitesse par defaut ;
-  - `speed` : vitesse appliquee apres generation par `atempo` ffmpeg (1.0 = normal, 1.10 = 10 %
-    plus rapide, 0.92 = plus lent ; hauteur conservee) ;
+  - `speed` : vitesse appliquee apres generation par `atempo` ffmpeg (0.9 a 1.25 ; 1.0 = rythme
+    du modele, 0.94–0.96 = tons poses, 1.04–1.08 = action ; hauteur conservee) ;
   - `pause_before` / `pause_after` : blancs en secondes autour de la ligne (0 a 0.8 s), ajoutes a
     `narration.wav` et reportes dans `narration.json` ;
   - `voice`, `instruct`, `seed` : surcharges optionnelles.
@@ -194,14 +194,15 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   Verifie en reel au run 12 (rubber-hose) : 3 bruitages sur 14 transitions, 3 types differents,
   RMS −38,3 dBFS (musique des pauses −25,9), pics <= −21,8 dBFS (voix +3,6 dBFS) ; voix >= 13,0 dB
   au-dessus de la musique, pauses a −10,2 dB, foley tres discret.
-- **Voix vive** : `qwen_tts.py` cale chaque ligne sur ~4,8 syllabes/s (`--rate`, accelere seulement,
-  jamais de ligne ralentie) ; le validateur refuse une voix trop lente (debit median < 4,2 syll/s,
-  ligne < 3,5 syll/s ou > 5,4 s). **Une seule phrase courte par ligne** (pas de point ni de virgule a
-  l'interieur) ; chaque ligne est generee en 3 prises et le script garde la prise la plus naturelle
-  (vitesse proche de x1.0, acceleration > x1.25 penalisee), la mieux notee par Qwen3-ASR (>= 0,93) et
-  sans trou de parole >= 0,38 s (`film/voice/pause_report.json`, bloquant : toute ligne `choppy` est
-  coupee en deux ; acceleration plafonnee a x1.28, refus au-dela de x1.35). Voix : `ryan` narrateur,
-  `vivian` pour 1 a 2 repliques feminines courtes (`aiden` ecarte : accent et pauses).
+- **Voix naturelle et expressive (echantillons valides du 21/12)** : `--rate 0` (pas de calage force),
+  instruction de base `Speak fluent standard French with a natural French accent... Never speak English`
+  et presets `delivery` repris des echantillons (narration, normal, murmure, cri, urgence, peur, suspense,
+  grave, doux, triste, colere, moqueur ; tons poses ralentis x0.94–0.96). Les virgules et les points sont
+  conserves : le modele y place ses pauses naturelles (0,2–0,8 s). Le validateur refuse une voix trop lente
+  (debit median < 3,0 syll/s, ligne < 1,6 syll/s ou > 6,0 s) ou un trou interne >= 1,5 s
+  (`film/voice/pause_report.json`, bloquant : toute ligne `choppy` est coupee en deux). Chaque ligne est
+  generee en 3 prises ; acceleration plafonnee a x1.28, refus au-dela de x1.35. Voix : `ryan` narrateur,
+  `vivian` pour 2 a 4 repliques feminines courtes quand une femme parle (`aiden` ecarte : accent anglais).
 - **Animation sans bug** : personnages complets et colores des le premier plan, poses credibles
   (chute = pose au sol dediee), figurants dessines proprement (jamais de batons/blobs), transitions
   qui atterrissent sur la premiere image du plan suivant ; 8 a 10 stills relus avant DONE.
