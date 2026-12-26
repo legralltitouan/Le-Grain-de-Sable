@@ -111,9 +111,11 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
   - **Noms propres et mots etrangers dans `say`** : ecris-les phonetiquement en francais si besoin (ex. « Mary Celeste » -> « Mari Celeste », mais verifie l'ASR ; « Dei Gratia » -> « Déi Gratsia » si Qwen lit les lettres « D I »). Relis toujours le champ `heard` de `asr_report.json` !
   - **Chaine vocale dans `mix.py`** : applique un passe-haut ~80 Hz, une legere compression douce (ratio ~2.5:1) et un EQ de presence chaleureux (+2 dB vers 3 kHz) pour un rendu proche d'un micro studio podcast/ElevenLabs.
 - **Grain & poids du mp4** : pour les styles plats, vectoriels, halftone ou dossier, utilise un grain **faible (0–2)** dans `mux.sh` (un grain trop fort gonfle le short a > 200 Mo pour 55 s ! Vise **15–50 Mo** nets en `yuv420p` / `bt709`).
-- **Miniature (pas d'image de transition)** : extrais `frame.jpg` **directement depuis `short.mp4`** au
-  **milieu d'un plan stable** (pas dans `film/out/look/` : le validateur le signale ; jamais a moins de
-  0,35 s d'une coupe `shot` : `validate_deliverable.py` refuse une frame en pleine transition !).
+- **Miniature = image peinte du sujet, sans texte ni assombrissement (non negociable, retour du 26/12)** :
+  une seule image, soignee comme une affiche : le sujet du short peint en 1080x1920 dans le style du film
+  (ex. impasto : l'ile-prison d'Alcatraz sur la mer au crepuscule, phare allume, reflets et vagues peintes),
+  pas une capture du film. **Interdit** : tout texte (titre, kicker, badge, accroche, tampon), tout filtre
+  qui assombrit (voile, vignette, degrade sombre), sous-titre ou carton du film. Voir 4.6.
 - **Interdits son (non negociables)** : aucun bruit continu ou repete (grattement de plume en
   boucle, **meme bruit de transition a chaque coupe**), aucun son plus fort que la musique ou la voix,
   aucune coupure totale du son (voix + musique + bruitages a zero), aucune longue fin sans voix,
@@ -717,26 +719,38 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
 | Fichier | Contenu |
 |---|---|
 | `short.mp4` | le film final masterise (copie exacte de `film/final.mp4`) |
-| `thumbnail.jpg` | miniature **verticale 9:16 — 1080x1920** JPEG < 2 Mo, design dedie (voir 4.6) |
-| `thumbnail.json` | la specification passee a `make_thumbnail.py` |
+| `thumbnail.jpg` | miniature **verticale 9:16 — 1080x1920** JPEG < 2 Mo : image peinte du sujet dans le style, **sans texte ni assombrissement** (voir 4.6) |
+| `thumbnail.json` | description de l'image peinte : `art`, `style`, `subject`, `scene`, `tool` |
 | `meta.json` | metadonnees YouTube (voir 4.7) |
-| `film/` | projet source complet : `index.html`, `build.sh`, `events.json`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `subtitles_fr.srt`, `final.mp4`, `poster.jpg`, `out/` (video, mix, `mix_report.json`, `REVIEW.md`, `keys/`, `revue_video/`, `look/`), `voice/` (lines.json, dur.json, wavs, narration.wav, narration.json, `asr_report.json`, `pause_report.json`) |
+| `film/` | projet source complet : `index.html`, `build.sh`, `events.json`, `TREATMENT.md`, `CREDITS`, `FACTS.md`, `subtitles_fr.srt`, `final.mp4`, `poster.jpg`, `thumb/` (source de la miniature : `thumb.js`/`thumb.html` + `thumbnail_art.png`), `out/` (video, mix, `mix_report.json`, `REVIEW.md`, `keys/`, `revue_video/`, `look/`), `voice/` (lines.json, dur.json, wavs, narration.wav, narration.json, `asr_report.json`, `pause_report.json`) |
 
-### 4.6 Miniature verticale 9:16 (design dedie, varie et captivant)
-1. Extrais 2–3 images fortes du film **sans texte incruste ni sous-titre** si possible (`ffmpeg -ss <t> -i short.mp4 -frames:v 1 -q:v 2 frame.jpg`).
-2. Choisis celle qui raconte l'histoire au premier regard (gros plan, contraste, regard/silhouette/objet).
-3. Compose la miniature 1080x1920 avec le generateur fourni (5 mises en page disponibles : `cinema`, `dossier`, `poster`, `split`, `spotlight`, ou `auto` selon le style `{{STYLE}}`) :
+### 4.6 Miniature : une image peinte du sujet, sans texte (retour du 26/12)
+La miniature est une **image peinte dediee** au sujet, comme une affiche : pour Alcatraz en impasto, l'ile-prison
+sur la mer au crepuscule, phare allume, reflets et vagues peints. On n'en genere qu'une : elle doit etre aussi
+soignee que le plan le plus fort du film.
+- **Interdits** : aucun texte (ni titre, ni kicker, ni badge, ni accroche, ni tampon, ni etiquette), aucun filtre
+  d'assombrissement (voile, vignette, degrade sombre), aucun sous-titre ni carton du film, aucune capture
+  d'ecran du film.
+1. Choisis LA scene iconique du sujet (le lieu, l'objet ou la silhouette qui raconte tout au premier regard) et
+   compose-la en 1080x1920 : sujet principal large et identifiable (au moins 40 % du cadre), premier plan /
+   plan moyen / arriere-plan, lumiere dramatique (crepuscule, contre-jour, nuit eclairee), matiere et texture
+   du style (coups de couteau et lumiere rasante pour impasto, trame d'imprimerie et encre pour halftone-dossier).
+2. Peins-la avec le moteur du style dans un fichier dedie garde dans `film/thumb/` (`thumb.html` / `thumb.js`
+   + image source `thumb/thumbnail_art.png` en 1080x1920) : kit `assets/kits/impasto/` pour impasto, sinon le
+   moteur du demo du style (`$HOME/lemo-opuscar/styles/<style>/demo/`), rendu avec Chromium comme les images
+   cles (`core/render/still.mjs` ou ton propre script). Aucune couche de texte dans cette image.
+3. Finalise en JPEG 1080x1920 (< 2 Mo) avec l'outil du depot — il ne pose aucun texte et ne retouche pas les
+   couleurs (recadrage 9:16 + conversion JPEG seulement) :
    ```sh
    {{PY}} scripts/make_thumbnail.py --spec {{RUN_DIR}}/deliverable/thumbnail.json --out {{RUN_DIR}}/deliverable/thumbnail.jpg
    ```
-   Spec : `{"frame":"<image verticale 1080x1920>","style":"{{STYLE}}","layout":"auto","kicker":"1872 · ATLANTIQUE","badge":"AFFAIRE CLASSEE","title":"LIGNE 1\nLIGNE 2","highlight":"MOT","footline":"phrase de 3 a 7 mots","focus":[0.5,0.42],"zoom":1.06}`.
-   - `style`: `"{{STYLE}}"` (applique automatiquement la palette du style si `accent` n'est pas force).
-   - `layout`: `"auto"` ou choisis le plus adapte a ton cadrage : `poster` place le titre en HAUT si le sujet principal est en bas ; `spotlight` ajoute un cercle d'indice (`"callout": [x, y, rayon]`) ; `dossier` ajoute un tampon incline et un cadre enquete ; `split` met un cartouche editorial net ; `cinema` centre le titre en bas.
-   - `kicker`: court et specifique au sujet (ex. lieu + annee `"1872 · ATLANTIQUE"`, `"PARIS · 1888"`) — ne repete jamais un slogan generique identique.
-   - `title` : 2 a 5 mots maximum, enormes, lisibles en tout petit. `highlight` = un mot du titre mis en valeur dans un bandeau d'accent.
-   - `footline` : une promesse courte (ex. "10 disparus. Aucune trace."). Pas de mensonge ni de clique-bait vulgaire.
-   - La zone sure basse (260 px) est automatiquement preservee pour l'interface YouTube Shorts.
-4. **Regarde l'image** (lis le JPEG) et verifie : format 1080x1920, contraste, texte dans le cadre, rien de coupe, visage/objet cle visible, pas de texte parasite du film derriere le titre (un nom, un tampon ou un mot du film a moitie cache par le titre = choisir une autre image, un autre `layout` comme `poster` ou `split`, ou recadrer), pas de bande vide ou hors sujet. Itere si besoin.
+   `thumbnail.json` : `{"art":"thumb/thumbnail_art.png","style":"{{STYLE}}","subject":"ile-prison d'Alcatraz","scene":"Alcatraz au crepuscule sur la mer, phare allume, reflets sur l'eau, radeau au premier plan","tool":"kit impasto + thumb/thumb.js"}`.
+   `art` (relatif au dossier `film/`) est obligatoire ; le validateur refuse toute cle de texte ou d'assombrissement
+   (`title`, `kicker`, `badge`, `footline`, `highlight`, `callout`, `layout`, `shade`, `frame`) et une image quasi unie.
+4. **Regarde l'image en pleine resolution** (lis le JPEG) et compare-la au poster du demo du style : lisible en
+   petit, sujet net et beau, couleurs riches, aucun texte ni sous-titre, aucune zone vide, style reconnaissable.
+   Corrige et re-rends jusqu'a une image dont tu es fier (images intermediaires dans `film/thumb/iter/`), puis
+   note le verdict dans `REVIEW.md` (section `## Miniature` : ce que tu as vu, defauts corriges).
 
 ### 4.7 `meta.json` (contrat strict — tout en francais, sans balises HTML)
 ```json
@@ -748,7 +762,6 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
   "tags": ["fait divers", "mystere", "histoire vraie", "enquete", "..."],
   "hashtags": ["#Shorts", "#FaitDivers", "#Mystere"],
   "hook": "la phrase d'accroche des 2 premieres secondes",
-  "thumbnail_text": "le texte principal de la miniature",
   "language": "fr",
   "duration_s": 58.2,
   "style": "{{STYLE}}",
@@ -760,6 +773,7 @@ Meme methode que les demos en local (TECHNIQUE.md §8, DIRECTOR.md §11) :
 Regles : `title` <= 100 caracteres ; `description` <= 4900 caracteres et contient au moins 3 hashtags dont `#Shorts` ;
 `tags` <= 500 caracteres au total (virgules comprises) ; `sources` >= 3 URLs http(s) ; `topic_key` en minuscules,
 chiffres et tirets uniquement. Ajoute `#Shorts` en premiere position des hashtags de la description.
+Pas de `thumbnail_text` : la miniature ne porte aucun texte.
 
 ### 4.8 Validation finale (obligatoire)
 ```sh
@@ -868,9 +882,10 @@ Exemples reels de runs precedents, tous refuses maintenant :
   (dessine seulement quand le lavis arrive) et les decorations restent a >= 30 px des lettres.
 - **Dernier plan vide** : 40 % de papier blanc en bas du dernier plan. Termine sur une image pleine ou un carton,
   pas sur une grande zone vide.
-- **Miniature** : fond avec « CARL WEBB » a moitie cache par le titre et bande de sol verte en haut du cadre.
-  Choisis un fond sans texte du film, ou recadre/zoome sur la zone utile (focus + zoom) et verifie la miniature
-  entiere avant de valider.
+- **Miniature** (retour du 26/12) : plus de texte ni de filtre sombre sur une capture du film (l'ancien
+  generateur posait un titre geant, un voile sombre et prenait une tete de platre ratee du plan 11). La
+  miniature est une image peinte du sujet dans le style, sans aucun texte ni assombrissement ; regarde-la
+  en entier avant de valider.
 - **Annotations qui restent sur la page** (crayon-book, run 6) : la fleche rouge « 10 cm » du plan 3, dessinee
   une fois pour toutes, resurgissait en haut du cadre des plans 4 a 7 quand la camera montait. Efface chaque
   annotation (fleche de mesure, callout, cerne, etiquette) a la fin de son plan ; aucun reste d'un plan ne doit

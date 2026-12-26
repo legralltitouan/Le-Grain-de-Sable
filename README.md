@@ -17,7 +17,7 @@ GitHub Actions (cron 07:00 / 11:00 / 14:00 UTC ~ 8h/12h/15h Paris + workflow_dis
 │                       sujet neuf → recherche → TREATMENT.md → animation code 1080x1920
 │                       → voix Qwen3-TTS (ryan / vivian ; tons varies, pauses des virgules, sans trous >= 1,5 s)
 │                       → musique/foley → rendu headless → mix/mux -14 LUFS (grain adapte)
-│                       → miniature verticale 1080x1920 (5 layouts, hors transition) → meta.json → DONE
+│                       → miniature verticale 1080x1920 (image peinte du sujet, sans texte) → meta.json → DONE
 ├─ 4. publish      scripts/validate_deliverable.py (format, duree, son, voix, miniature, meta, doublons)
 │                    → scripts/upload_youtube.py (YouTube Data API v3, upload programme J+1 16h + miniature)
 │                    → scripts/registry.py : state/published.json + state/published.txt
@@ -41,7 +41,7 @@ GitHub Actions (cron 07:00 / 11:00 / 14:00 UTC ~ 8h/12h/15h Paris + workflow_dis
 | `scripts/schedule_helper.py` | calcul du créneau YouTube **demain 16:00 Europe/Paris** et vérification du filet quotidien (crons 8h / 12h / 15h) |
 | `scripts/voice_check.py` | controle de la voix avec Qwen3-ASR (similarite texte/transcription) |
 | `scripts/review_sheets.py` | revue de la video rendue : planches contact horodatees (toutes les 0,5 s), arrets en pleine resolution, alertes images quasi vides et plans fixes (passe 3 du `REVIEW.md`) ; `audit_motion()` = audit dur du validateur (mouvement par plan, plages fixes, images quasi unies) |
-| `scripts/make_thumbnail.py` | miniature verticale 1080x1920 : 5 mises en page (`cinema`, `dossier`, `poster`, `split`, `spotlight`), palettes par style, zone sure basse 260 px |
+| `scripts/make_thumbnail.py` | miniature verticale 1080x1920 : finalise l'image peinte du sujet (sans texte ni assombrissement) en JPEG < 2 Mo ; refuse une source plus petite que 1080x1920 |
 | `scripts/validate_deliverable.py` | controle final bloquant avant publication (format, duree, son, meta, doublons, conformite du rendu) |
 | `scripts/audio_qc.py` | controle du son : coupures totales, fin trop longue sans voix, niveau des pauses, debit de la voix, bruitages de transition (repetes, identiques ou trop forts) |
 | `scripts/video_qc.py` | controle anti-diaporama : compare 5 images du mp4 au rendu HTML (`window.render(t)`) aux memes instants |
@@ -147,8 +147,9 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
 
 - `short.mp4` : H.264/yuv420p, 1080x1920, 24 ou 30 fps, AAC, 48–63 s, ~-14 LUFS, pas de noir >= 1 s,
   aucune coupure totale du son (>= 0,3 s sous -50 dB), derniere ligne de voix <= 3,8 s avant la fin.
-- `thumbnail.jpg` : **1080x1920 (9:16)** JPEG < 2 Mo, + `thumbnail.json` (spec du design). Si l'API
-  YouTube refuse une miniature verticale, l'upload fabrique une version 16:9 de secours.
+- `thumbnail.jpg` : **1080x1920 (9:16)** JPEG < 2 Mo : image peinte du sujet dans le style du film, **sans
+  texte ni assombrissement** (retour du run 15), + `thumbnail.json` (`art`, `style`, `subject`, `scene`).
+  Si l'API YouTube refuse une miniature verticale, l'upload fabrique une version 16:9 de secours.
 - `meta.json` : `topic_key`, `topic_title`, `title` (<= 100 c.), `description` (<= 4900 c., >= 3
   hashtags dont `#Shorts`), `tags` (<= 500 c.), `sources` (>= 2 URL), `credits`, `duration_s`...
 - `film/` : projet source Lemo-Opuscar (`index.html`, `build.sh`, `events.json`, `TREATMENT.md`, `CREDITS`,

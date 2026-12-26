@@ -21,8 +21,8 @@ installees par le workflow. Ne relance pas l'installation.
 4. Outils du depot : `scripts/qwen_tts.py` (voix Qwen3-TTS : `ryan` narrateur, `vivian` femme 2–4 repliques ;
    jamais `aiden` ; avec `ryan`, jamais `grave`, `murmure`, `peur` ni `urgence` ; `--takes 3`, `--max-pause 1.5`,
    `--max-speed 1.28`, `--rate 0`), `scripts/voice_check.py`,
-   `scripts/make_thumbnail.py` (5 layouts : `cinema`, `dossier`, `poster`, `split`, `spotlight`,
-   image source extraite de `short.mp4` hors transition), `scripts/schedule_helper.py`,
+   `scripts/make_thumbnail.py` (miniature = image peinte dediee du sujet dans le style, 1080x1920, sans
+   texte ni assombrissement : `--spec thumbnail.json` avec `art`), `scripts/schedule_helper.py`,
    `scripts/validate_deliverable.py`, `scripts/render_budget.py`.
 5. **Meme process qu'en local** : `TREATMENT.md` d'abord, puis look (3 images de style / planche de modele
    regardees), puis images cles `film/out/keys/passe1/` (>= 12) > regardees > `film/out/REVIEW.md` > corrigees >

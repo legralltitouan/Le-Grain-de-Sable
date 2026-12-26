@@ -112,9 +112,11 @@ suit les regles ci-dessous.
   une fois (cache) ; style impasto : `assets/kits/impasto/` (planches bakees). Lancer le rendu complet en
   arriere-plan des T+100 min (budget agent 5 h, job 6 h ; CI publique = 4 vCPU, 16 Go RAM, pas de GPU).
   Pendant le rendu, le pilote affiche la progression de `logs/video.log` dans le journal du run.
-- **Miniature** : 1080x1920 (9:16), 5 mises en page (`cinema`, `dossier`, `poster`, `split`, `spotlight`)
-  avec palette adaptee au style, mot-cle surligne, zone sure basse 260 px. L'image source (`frame`) doit
-  etre extraite de `short.mp4` au milieu d'un plan stable (jamais en pleine transition `< 0,35 s` d'une coupe).
+- **Miniature** (retour du run 15, 26/12) : **image peinte dediee du sujet dans le style**, 1080x1920 (9:16),
+  **sans aucun texte ni assombrissement** (pas de titre, pas de voile/vignette, pas de capture du film).
+  Source gardee dans `film/thumb/` (`thumbnail_art.png` + `thumb.js`), finalisee par `scripts/make_thumbnail.py` ;
+  `thumbnail.json` = `art`, `style`, `subject`, `scene` (le validateur refuse texte, filtre sombre, art absent
+  ou trop petit, miniature quasi unie).
 - **Styles en rotation (11 styles 100 % code)** :
   `urban-sketch`, `impasto`, `halftone-dossier`, `flat-space-explainer`, `crayon-book`, `paper-lantern`,
   `silkscreen-poster`, `vintage-collage`, `spy-titles`, `assembly-line-diagram`, `rubber-hose`.
@@ -133,7 +135,9 @@ suit les regles ci-dessous.
   plans fixes (`report.json`). Base de la passe 3 du `REVIEW.md`. `audit_motion()` : audit dur appele par
   `validate_deliverable.py` (mouvement debut/fin de chaque plan, plages fixes, images quasi unies).
 - `scripts/voice_check.py` : verification de la voix (Qwen3-ASR) et rapport de similarite.
-- `scripts/make_thumbnail.py` : miniature verticale 1080x1920 a partir d'une image du film + textes.
+- `scripts/make_thumbnail.py` : miniature verticale 1080x1920 : finalise l'image peinte du sujet (art
+  1080x1920, sans texte ni assombrissement) en JPEG < 2 Mo ; le validateur refuse texte, filtre sombre,
+  image peinte trop petite ou absente.
 - `scripts/validate_deliverable.py` : controle final (format, duree, son, meta, miniature, doublons,
   conformite du mp4 au film HTML via `scripts/video_qc.py`).
 - `scripts/render_budget.py` : estime le temps de rendu en mode CI (SwiftShader) : image seule +

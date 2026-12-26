@@ -518,23 +518,72 @@ def validate(run_dir: Path, root: Path | None = None, check_registry_flag: bool 
         except Exception as exc:  # noqa: BLE001
             err(f"analyse miniature impossible : {exc}")
 
-    # --- 3b. garde-fou anti-transition sur l'image source de la miniature -----
+    # --- 3b. miniature = image peinte du sujet, sans texte ni assombrissement (26/12) ----
+    from PIL import Image
+    FORBIDDEN_THUMB_KEYS = {
+        "title": "texte", "kicker": "texte", "badge": "texte", "footline": "texte", "highlight": "texte",
+        "callout": "texte/forme", "layout": "ancien layout avec texte", "shade": "assombrissement",
+        "shade_color": "assombrissement", "frame": "capture du film (ancienne methode)",
+    }
     thumb_spec_path = deliver / "thumbnail.json"
-    if thumb_spec_path.is_file() and (film / "events.json").is_file():
+    tspec: dict = {}
+    if not thumb_spec_path.is_file():
+        err("fichier manquant : deliverable/thumbnail.json (decrit l'image peinte : art, style, subject, scene)")
+    else:
         try:
-            tspec = json.loads(thumb_spec_path.read_text(encoding="utf-8"))
-            fref = str(tspec.get("frame") or "")
-            if "/look/" in fref.replace("\\", "/"):
-                warn("thumbnail.json : 'frame' pointe vers film/out/look/ — prefere une image stable extraite de short.mp4")
-            tm = re.search(r"t_(\d+(?:\.\d+)?)\.(?:jpg|jpeg|png)$", fref, re.IGNORECASE)
-            if tm:
-                ft = float(tm.group(1))
-                for st in audio_qc.shot_starts(film / "events.json"):
-                    if abs(ft - st) < 0.35:
-                        err(f"miniature prise en pleine transition : frame t={ft:.2f}s trop proche de la coupe t={st:.2f}s (< 0,35 s) — choisis un instant stable au milieu d'un plan")
-                        break
-        except Exception:  # noqa: BLE001
-            pass
+            loaded = json.loads(thumb_spec_path.read_text(encoding="utf-8"))
+            tspec = loaded if isinstance(loaded, dict) else {}
+            if not tspec:
+                err("thumbnail.json vide ou invalide (objet JSON attendu : art, style, subject, scene)")
+        except Exception as exc:  # noqa: BLE001
+            err(f"thumbnail.json invalide : {exc}")
+    if tspec:
+        bad = sorted(k for k in FORBIDDEN_THUMB_KEYS if tspec.get(k) not in (None, "", [], {}))
+        if bad:
+            err("thumbnail : miniature avec texte/assombrissement interdite (retire "
+                + ", ".join(f"'{k}' ({FORBIDDEN_THUMB_KEYS[k]})" for k in bad)
+                + ") — image peinte du sujet, sans texte ni filtre")
+        art_ref = str(tspec.get("art") or "").strip()
+        if not art_ref:
+            err("thumbnail.json : 'art' manquant (chemin de l'image peinte 1080x1920, ex. \"thumb/thumbnail_art.png\")")
+        else:
+            ap = Path(art_ref)
+            cands = [ap] if ap.is_absolute() else [deliver / ap, film / ap, root / ap]
+            art_path = next((c for c in cands if c.is_file()), None)
+            if art_path is None:
+                err(f"thumbnail.json : image peinte 'art' introuvable ({art_ref})")
+            else:
+                try:
+                    with Image.open(art_path) as aim:
+                        aw, ah = aim.size
+                    info["thumbnail_art"] = {"path": str(art_path), "width": aw, "height": ah}
+                    if aw < thumb_w or ah < thumb_h:
+                        err(f"miniature : image peinte trop petite ({aw}x{ah}, {thumb_w}x{thumb_h} attendu)")
+                except Exception as exc:  # noqa: BLE001
+                    err(f"miniature : image peinte illisible ({art_ref}) : {exc}")
+        tstyle = str(tspec.get("style") or "").strip()
+        mstyle = ""
+        if meta_path.is_file():
+            try:
+                mstyle = str(json.loads(meta_path.read_text(encoding="utf-8")).get("style") or "").strip()
+            except Exception:  # noqa: BLE001
+                mstyle = ""
+        if not tstyle:
+            err("thumbnail.json : 'style' manquant")
+        elif mstyle and tstyle != mstyle:
+            err(f"thumbnail.json : style '{tstyle}' != style du run '{mstyle}'")
+        if not (str(tspec.get("scene") or "").strip() or str(tspec.get("subject") or "").strip()):
+            err("thumbnail.json : 'scene' ou 'subject' manquant (decris l'image peinte)")
+        if thumb.is_file():
+            try:
+                import review_sheets as _rs
+                with Image.open(thumb) as tim:
+                    tsd, tdom = _rs.frame_stats(tim.convert("RGB"))
+                if tsd < _rs.EMPTY_HARD_STD or tdom >= _rs.EMPTY_HARD_DOM:
+                    err(f"miniature quasi unie ou trop sombre (ecart-type {tsd:.1f}, pixels colles {tdom:.0%}) : "
+                        "image peinte du sujet attendue")
+            except Exception:  # noqa: BLE001
+                pass
 
     # --- 4. metadonnees -------------------------------------------------------
     meta: dict = {}
