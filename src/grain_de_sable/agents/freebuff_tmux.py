@@ -308,6 +308,66 @@ def model_match(text: str, prefer: str) -> bool:
     return bool(rx.search(text))
 
 
+RESUME_NEW_CHAT_MARK = "Chat: New chat"
+RESUME_READY_TIMEOUT_S = 15.0
+RESUME_SETTLE_S = 3.0
+_FAST_SUFFIX_RE = re.compile(r"\s+Fast\s*$", re.IGNORECASE)
+
+
+def canonical_model(name: str) -> str:
+    """Nom de modele sans le suffixe de variante 'Fast' (Flash Fast == Flash pendant la restauration)."""
+    return _FAST_SUFFIX_RE.sub("", (name or "").strip()).strip()
+
+
+def same_model(a: str, b: str) -> bool:
+    """Vrai si deux libelles designent le meme modele (ex. 'DeepSeek V4.1 Flash' et '... Flash Fast')."""
+    ca, cb = canonical_model(a), canonical_model(b)
+    return bool(ca and cb and ca.casefold() == cb.casefold())
+
+
+def wait_resume_ready(
+    tui: TUI,
+    log: Log,
+    timeout: float = RESUME_READY_TIMEOUT_S,
+    settle: float = RESUME_SETTLE_S,
+    interval: float = 0.5,
+) -> str:
+    """Apres `freebuff --continue`, attend la fin de restauration avant de lire le modele actif.
+
+    Pendant la restauration d'une conversation existante, le pied de page passe par l'onglet
+    transitoire `Chat: New chat (...)` avec le modele/effort par defaut (`DeepSeek V4.1 Flash -> High`)
+    avant d'afficher le vrai chat (`Chat: <titre> (...)`) et le modele courant de la session
+    (`DeepSeek V4.1 Flash Fast -> Max`). Lire le modele pendant cet etat transitoire fait croire a
+    un changement de modele au reglage du raisonnement. On attend donc que le pied de page quitte
+    `Chat: New chat` ; s'il y reste apres `timeout` (session sans titre), on attend encore `settle`
+    secondes qu'il se stabilise avant de poursuivre.
+    """
+    deadline = time.time() + max(0.0, timeout)
+    pane = tui.capture()
+    while time.time() < deadline:
+        raw = footer_line(pane)
+        if raw and RESUME_NEW_CHAT_MARK not in raw:
+            log(f"reprise : pied de page restaure ({raw})")
+            return pane
+        time.sleep(interval)
+        pane = tui.capture()
+    raw = footer_line(pane)
+    if raw and RESUME_NEW_CHAT_MARK not in raw:
+        log(f"reprise : pied de page restaure ({raw})")
+        return pane
+    log(f"reprise : pied de page encore sur 'New chat' apres {timeout:g}s, stabilisation ({settle:g}s)")
+    end = time.time() + max(0.0, settle)
+    while time.time() < end:
+        time.sleep(interval)
+        pane = tui.capture()
+        raw = footer_line(pane)
+        if raw and RESUME_NEW_CHAT_MARK not in raw:
+            log(f"reprise : pied de page restaure ({raw})")
+            return pane
+    log(f"reprise : pied de page stabilise : {raw or '(introuvable)'}")
+    return pane
+
+
 def verify_model(tui: TUI, log: Log, prefer_model: str, require_model: bool, when: str) -> dict:
     """Verifie le modele actif dans le pied de page, le journalise, et echoue si ce n'est pas le bon."""
     foot = chat_footer(tui.capture())
@@ -566,7 +626,7 @@ def force_effort(
             shown = _wait_for(tui, lambda p: bool(rx.search(footer_line(p))), timeout=4.0, interval=0.5)
             foot = chat_footer(tui.capture())
             log(f"pied de page : {foot['raw'] or '(introuvable)'}")
-            if before_model and foot["model"] and foot["model"] != before_model:
+            if before_model and foot["model"] and not same_model(before_model, foot["model"]):
                 raise RuntimeError(
                     f"le choix du raisonnement a change le modele ({before_model} -> {foot['model']}) — arret"
                 )
@@ -1063,6 +1123,9 @@ def main() -> int:
                 do_continue = False
                 launch_and_boot(False)
             if do_continue:
+                # Attendre la fin de la restauration (pied de page hors 'Chat: New chat') avant de
+                # capturer le modele actif et de verifier que /reasoning ne l'a pas change.
+                wait_resume_ready(tui, log)
                 log("conversation precedente restauree (freebuff --continue)")
             foot = chat_footer(tui.capture())
             log(f"pied de page : {foot['raw'] or '(introuvable)'}")

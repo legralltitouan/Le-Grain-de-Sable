@@ -227,6 +227,135 @@ def test_submit_prompt_tries_direct_typing_first_then_paste(tmp_path: Path, monk
     assert "soumission essai 2 (collage) : texte visible dans la saisie" in text_log
 
 
+RESUME_NEW_CHAT_PANE = (
+    "Resumed conversation (--continue)\n"
+    "DeepSeek V4.1 Flash • High · ~/repo · /model to change · Chat: New chat (10/17 • High)\n"
+)
+RESUME_RESTORED_PANE = (
+    "Resumed conversation (--continue)\n"
+    "DeepSeek V4.1 Flash Fast • Max · ~/repo · /model to change · Chat: Exécution Et Validation Du Task (Flash Fast • Max)\n"
+)
+RESUME_REASONING_PANE = (
+    "╭────────────────────────╮\n│ • Reasoning            │\n│ › Max                  │\n╰────────────────────────╯\n"
+)
+
+
+def test_resume_waits_for_restored_footer_before_reading_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(freebuff_tmux.time, "sleep", lambda _s: None)
+    tui = FakeTUI([RESUME_NEW_CHAT_PANE, RESUME_NEW_CHAT_PANE, RESUME_RESTORED_PANE])
+    log = freebuff_tmux.Log(tmp_path / "resume.log", verbose=False)
+    try:
+        pane = freebuff_tmux.wait_resume_ready(cast(freebuff_tmux.TUI, tui), log, timeout=5.0, settle=1.0)
+        assert tui.i >= 3  # a attendu le pied de page restaure (plus de 'Chat: New chat')
+        assert "Chat: New chat" not in freebuff_tmux.footer_line(pane)
+        assert "Exécution Et Validation Du Task" in freebuff_tmux.footer_line(pane)
+        assert "Flash Fast • Max" in freebuff_tmux.footer_line(pane)
+
+        # Apres l'attente, force_effort lit le modele deja restaure (Fast + Max) : aucun faux arret.
+        tui_restored = FakeTUI([RESUME_RESTORED_PANE])
+        freebuff_tmux.force_effort(
+            cast(freebuff_tmux.TUI, tui_restored),
+            log,
+            require=False,
+            prefer_model=freebuff_tmux.DEFAULT_MODEL_PREFER,
+            target="Max",
+            require_model=True,
+        )
+        assert [kind for kind, _ in tui_restored.sent] == []  # ni /model ni /reasoning deja au niveau Max
+    finally:
+        log.close()
+    text = (tmp_path / "resume.log").read_text(encoding="utf-8")
+    assert "modele actif (avant reglage) : DeepSeek V4.1 Flash Fast • Max" in text
+    assert "le choix du raisonnement a change le modele" not in text
+
+
+def test_resume_wait_settles_when_still_new_chat_after_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Session sans titre : apres le court timeout, attend la stabilisation puis poursuit."""
+    clock = {"t": 100.0}
+
+    def fake_sleep(sec: float) -> None:
+        clock["t"] += max(0.1, sec)
+
+    monkeypatch.setattr(freebuff_tmux.time, "sleep", fake_sleep)
+    monkeypatch.setattr(freebuff_tmux.time, "time", lambda: clock["t"])
+    tui = FakeTUI([RESUME_NEW_CHAT_PANE])
+    log = freebuff_tmux.Log(tmp_path / "settle.log", verbose=False)
+    try:
+        pane = freebuff_tmux.wait_resume_ready(cast(freebuff_tmux.TUI, tui), log, timeout=2.0, settle=1.0, interval=0.5)
+    finally:
+        log.close()
+    assert "Chat: New chat (10/17 • High)" in freebuff_tmux.footer_line(pane)
+    text = (tmp_path / "settle.log").read_text(encoding="utf-8")
+    assert "encore sur 'New chat' apres 2s, stabilisation (1s)" in text
+    assert "pied de page stabilise" in text
+    assert clock["t"] >= 103.0
+
+
+class ReasoningTUI:
+    """Simule la transition du run reel : New chat (Flash High) -> /reasoning Max -> Flash Fast Max."""
+
+    def __init__(self) -> None:
+        self.phase = "new_chat"
+        self.sent: list[tuple[str, Any]] = []
+
+    def capture(self) -> str:
+        if self.phase == "picker":
+            return RESUME_REASONING_PANE
+        if self.phase == "restored":
+            return RESUME_RESTORED_PANE
+        return RESUME_NEW_CHAT_PANE
+
+    def keys(self, *keys: str) -> None:
+        self.sent.append(("keys", keys))
+        if keys == ("Enter",) and self.phase == "picker":
+            self.phase = "restored"
+
+    def send_line(self, text: str) -> None:
+        self.sent.append(("line", text))
+        if text == "/reasoning":
+            self.phase = "picker"
+
+    def paste(self, text: str, buf: str = "fb") -> None:
+        self.sent.append(("paste", text))
+
+    def type_literal(self, text: str, **kwargs: Any) -> None:
+        self.sent.append(("type", text))
+
+
+def test_reasoning_switch_during_resume_does_not_false_stop_flash_to_flash_fast(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(freebuff_tmux.time, "sleep", lambda _s: None)
+    tui = ReasoningTUI()
+    log = freebuff_tmux.Log(tmp_path / "reasoning.log", verbose=False)
+    try:
+        # Meme si le pied de page est encore transitoirement 'New chat' (timeout court), le
+        # changement Flash -> Flash Fast au reglage du raisonnement ne doit pas declencher d'arret.
+        freebuff_tmux.force_effort(
+            cast(freebuff_tmux.TUI, tui),
+            log,
+            require=False,
+            prefer_model=freebuff_tmux.DEFAULT_MODEL_PREFER,
+            target="Max",
+            require_model=True,
+        )
+    finally:
+        log.close()
+    text = (tmp_path / "reasoning.log").read_text(encoding="utf-8")
+    assert (
+        "modele actif (avant reglage) : DeepSeek V4.1 Flash • High · ~/repo · /model to change · Chat: New chat (10/17 • High)"
+        in text
+    )
+    assert "raisonnement force : Max" in text
+    assert "le choix du raisonnement a change le modele" not in text
+    assert ("line", "/reasoning") in tui.sent
+    assert ("keys", ("Enter",)) in tui.sent
+    # La comparaison reste tolerante uniquement au suffixe 'Fast' (meme modele).
+    assert freebuff_tmux.same_model("DeepSeek V4.1 Flash", "DeepSeek V4.1 Flash Fast")
+    assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash", "Beam 1.0")
+    assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash", "DeepSeek V4.1 Flash Efficient")
+
+
 def test_exit_codes_distincts() -> None:
     assert (base.EXIT_DONE, base.EXIT_FAILED, base.EXIT_QUOTA, base.EXIT_TIMEOUT) == (0, 1, 42, 43)
     assert base.QuotaExhaustedError("x").exit_code == 42
