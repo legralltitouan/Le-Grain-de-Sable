@@ -24,3 +24,6 @@ tests/tmp/
 .DS_Store
 Thumbs.db
 *.log
+
+# Analytics (artefact local/CI, jamais commité)
+state/analytics/

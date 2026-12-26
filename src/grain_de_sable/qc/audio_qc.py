@@ -12,11 +12,11 @@ Detecte les defauts qui ont deja gache des shorts :
     pic <= pic de la voix - 6 dB (lit `shot` dans events.json et `foley_events` dans mix_report.json).
 
 Fournit aussi count_syllables() (estimation du nombre de syllabes d'un texte francais) et le
-controle du debit de parole voice_pace() utilise par validate_deliverable.py.
+controle du debit de parole voice_pace() utilise par le validateur (qc.deliverable).
 
 Usage :
-  python3 scripts/audio_qc.py --run-dir work/<run_id>
-  python3 scripts/audio_qc.py --audio deliverable/film/out/mix.wav --events deliverable/film/events.json
+  python3 -m grain_de_sable.qc.audio_qc --run-dir work/<run_id>
+  python3 -m grain_de_sable.qc.audio_qc --audio deliverable/film/out/mix.wav --events deliverable/film/events.json
 Code 0 = PASS, code 1 = au moins un defaut.
 """
 

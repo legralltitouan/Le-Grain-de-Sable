@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Controle qualite du livrable d'un run avant publication.
 
-Usage : python3 scripts/validate_deliverable.py --run-dir work/<run_id> [--no-registry]
+Usage : gds qc --run-dir work/<run_id> [--no-registry] [--skip-conformance]
+        (ou python3 -m grain_de_sable.qc.deliverable --run-dir work/<run_id>)
 Code 0 = PASS, code 1 = au moins un echec (liste dans la sortie et dans deliverable/validation.json).
 """
 
@@ -143,7 +144,7 @@ def check_asr_report(asr_path: Path, lines_path: Path, voice_dir: Path) -> dict:
     info: dict = {}
     if not asr_path.is_file():
         errors.append(
-            "controle ASR de la voix manquant : film/voice/asr_report.json (lance scripts/voice_check.py, voir 4.2.3)"
+            "controle ASR de la voix manquant : film/voice/asr_report.json (lance python -m grain_de_sable.voice.asr_check, voir 4.2.3)"
         )
         return {"errors": errors, "warnings": [], "info": info}
     try:
@@ -178,7 +179,7 @@ def check_asr_report(asr_path: Path, lines_path: Path, voice_dir: Path) -> dict:
         )
         errors.append(
             f"voix : controle ASR en echec sur {len(bad_asr)} ligne(s) : {detail or 'ok=false'} — regenere "
-            "ces lignes (seed / say / delivery) avec --force puis relance scripts/voice_check.py"
+            "ces lignes (seed / say / delivery) avec --force puis relance python -m grain_de_sable.voice.asr_check"
         )
     expected_ids = _lines_ids(lines_path) if lines_path.is_file() else None
     report_ids = [str(r.get("id")) for r in alines if isinstance(r, dict) and r.get("id") is not None]
@@ -189,12 +190,12 @@ def check_asr_report(asr_path: Path, lines_path: Path, voice_dir: Path) -> dict:
             msg = (
                 "voice/asr_report.json : ids differents de lines.json "
                 f"(manquants: {', '.join(missing[:6]) or '-'} ; en trop: {', '.join(extra[:6]) or '-'}) "
-                "— relance voice_check.py"
+                "— relance python -m grain_de_sable.voice.asr_check"
             )
             if len(alines) < len(expected_ids):
                 msg = (
                     f"voice/asr_report.json : {len(alines)} ligne(s) verifiee(s) sur {len(expected_ids)} — relance "
-                    "voice_check.py apres toute regeneration de ligne"
+                    "python -m grain_de_sable.voice.asr_check apres toute regeneration de ligne"
                 )
             errors.append(msg)
     for r in alines:
@@ -208,12 +209,12 @@ def check_asr_report(asr_path: Path, lines_path: Path, voice_dir: Path) -> dict:
         recorded = r.get("wav_sha256")
         if not recorded:
             errors.append(
-                f"voice/asr_report.json : wav_sha256 absent pour {lid} (rapport perime) — relance scripts/voice_check.py"
+                f"voice/asr_report.json : wav_sha256 absent pour {lid} (rapport perime) — relance python -m grain_de_sable.voice.asr_check"
             )
             continue
         if str(recorded) != sha256_file(wav):
             errors.append(
-                f"voice/asr_report.json perime pour {lid} : hash WAV different — relance scripts/voice_check.py"
+                f"voice/asr_report.json perime pour {lid} : hash WAV different — relance python -m grain_de_sable.voice.asr_check"
             )
     return {"errors": errors, "warnings": [], "info": info}
 
@@ -225,7 +226,7 @@ def check_pause_report(pause_path: Path, lines_path: Path, voice_dir: Path) -> d
     info: dict = {}
     if not pause_path.is_file():
         errors.append(
-            "controle des trous de parole manquant : film/voice/pause_report.json (ecrit par qwen_tts.py, voir 4.2)"
+            "controle des trous de parole manquant : film/voice/pause_report.json (ecrit par gds voice, voir 4.2)"
         )
         return {"errors": errors, "warnings": warnings, "info": info}
     try:
@@ -253,7 +254,7 @@ def check_pause_report(pause_path: Path, lines_path: Path, voice_dir: Path) -> d
         errors.append(
             f"voix sacadee : trou de parole interne >= {thr} s sur {len(choppy)} ligne(s) : {detail} — "
             "coupe chaque ligne en deux lignes plus courtes (une a deux phrases courtes par ligne), "
-            "regenere avec --force puis relance voice_check.py"
+            "regenere avec --force puis relance python -m grain_de_sable.voice.asr_check"
         )
     rushed_err = [str(r.get("id")) for r in plines if isinstance(r, dict) and float(r.get("speed") or 1.0) > SPEED_FAIL]
     rushed_warn = [
@@ -286,7 +287,7 @@ def check_pause_report(pause_path: Path, lines_path: Path, voice_dir: Path) -> d
             errors.append(
                 f"voice/pause_report.json : {len(plines)} ligne(s) sur {len(expected_ids)} "
                 f"(ids manquants: {', '.join(missing[:6]) or '-'} ; en trop: {', '.join(extra[:6]) or '-'}) — "
-                "relance qwen_tts.py pour mettre le rapport a jour"
+                "relance gds voice pour mettre le rapport a jour"
             )
     if lines_path.is_file():
         try:
@@ -307,7 +308,7 @@ def check_pause_report(pause_path: Path, lines_path: Path, voice_dir: Path) -> d
                 "tons interdits dans voice/lines.json : "
                 + ", ".join(bad_deliv[:6])
                 + " — jamais grave/murmure/peur/urgence avec ryan (murmure/peur = vivian seulement ; "
-                "grave/urgence retires) ; remplace ces tons (voir 2.1), puis relance qwen_tts.py --force et voice_check.py"
+                "grave/urgence retires) ; remplace ces tons (voir 2.1), puis relance gds voice --force et python -m grain_de_sable.voice.asr_check"
             )
     # Fraicheur : le rapport doit etre plus recent que lines.json, dur.json et les WAV.
     dep_paths: list[Path] = [p for p in (lines_path, voice_dir / "dur.json") if p.is_file()]
@@ -320,7 +321,7 @@ def check_pause_report(pause_path: Path, lines_path: Path, voice_dir: Path) -> d
             newest = max(p.stat().st_mtime for p in dep_paths)
             if pause_path.stat().st_mtime + 1.0 < newest:
                 errors.append(
-                    "voice/pause_report.json perime (anterieur a lines.json/dur.json/WAV) — relance qwen_tts.py "
+                    "voice/pause_report.json perime (anterieur a lines.json/dur.json/WAV) — relance gds voice "
                     "pour le regenerer"
                 )
         except OSError:
@@ -481,7 +482,7 @@ def validate(
     else:
         warn("film/voice/lines.json ou durees introuvables : debit de la voix non verifie")
 
-    # --- 2c-bis. controle ASR de la voix (voice_check.py, voir 4.2.3) --------------------
+    # --- 2c-bis. controle ASR de la voix (asr_check, voir 4.2.3) --------------------
     # Chaque ligne est transcrite par Qwen3-ASR et comparee au texte attendu : les lignes mal
     # prononcees (mot avale, accent etranger) sont regenerees avant DONE. Rapport obligatoire.
     asr_path = film / "voice" / "asr_report.json"
@@ -493,7 +494,7 @@ def validate(
             info["voice_asr"] = asr_res["info"]
 
     # --- 2c-ter. trous de parole dans les lignes (voix sacadee, voir 4.2) ----------------
-    # qwen_tts.py mesure les silences internes de chaque ligne : les pauses de 0,2-0,8 s aux virgules
+    # gds voice mesure les silences internes de chaque ligne : les pauses de 0,2-0,8 s aux virgules
     # et aux points sont normales (style des echantillons de voix) ; un trou >= 1,5 s coupe la phrase
     # en deux et donne une voix hachee. Rapport obligatoire.
     pause_rep_path = film / "voice" / "pause_report.json"
@@ -713,7 +714,7 @@ def validate(
         if len(sheets) < 3:
             err(
                 f"revue video : {len(sheets)} planche(s) contact dans deliverable/film/out/revue_video/ "
-                "(minimum 3, generees par scripts/review_sheets.py, voir 4.3b)"
+                "(minimum 3, generees par python -m grain_de_sable.qc.review_sheets, voir 4.3b)"
             )
         journal = run_dir / "JOURNAL.md"
         if not journal.is_file():

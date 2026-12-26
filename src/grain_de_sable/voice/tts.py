@@ -2,7 +2,8 @@
 """Voix hors-ligne Qwen3-TTS via speech.cpp (voix aiden, ryan, vivian, ...).
 
 Usage :
-  python3 scripts/qwen_tts.py --lines voice/lines.json --out voice \
+  gds voice --lines voice/lines.json --out voice \
+  (ou python3 -m grain_de_sable.voice.tts --lines voice/lines.json --out voice)
       [--voice ryan] [--model qwen3-tts-1.7b] [--language fr] [--instruct "..."] \
       [--speed 1.0] [--gap 0.28] [--concat voice/narration.wav] \
       [--seed 42] [--threads 4] [--force]
@@ -99,7 +100,7 @@ def find_ffmpeg() -> str:
     try:
         return find_bin("ffmpeg", "ffmpeg.exe", env_var="FFMPEG")
     except MissingBinaryError:
-        sys.exit("qwen_tts: ffmpeg introuvable (necessaire pour changer la vitesse d'une ligne).")
+        sys.exit("gds voice: ffmpeg introuvable (necessaire pour changer la vitesse d'une ligne).")
 
 
 def read_wav(path: Path) -> tuple[array, int, int]:
@@ -337,35 +338,35 @@ def main() -> int:
 
     voice_default = str(args.voice).strip().lower()
     if voice_default not in QWEN_VOICES:
-        sys.exit(f"qwen_tts: voix '{args.voice}' inconnue (connues : {', '.join(QWEN_VOICES)})")
+        sys.exit(f"gds voice: voix '{args.voice}' inconnue (connues : {', '.join(QWEN_VOICES)})")
     if not SPEED_MIN <= args.speed <= SPEED_MAX:
-        sys.exit(f"qwen_tts: --speed doit etre entre {SPEED_MIN} et {SPEED_MAX}")
+        sys.exit(f"gds voice: --speed doit etre entre {SPEED_MIN} et {SPEED_MAX}")
     if args.max_speed > SPEED_FAIL:
         print(
-            f"qwen_tts: --max-speed {args.max_speed} trop eleve (risque de voix robotique), plafonne a {SPEED_FAIL}",
+            f"gds voice: --max-speed {args.max_speed} trop eleve (risque de voix robotique), plafonne a {SPEED_FAIL}",
             flush=True,
         )
         args.max_speed = SPEED_FAIL
     if args.max_speed < args.min_speed:
-        sys.exit("qwen_tts: --max-speed doit etre >= --min-speed")
+        sys.exit("gds voice: --max-speed doit etre >= --min-speed")
     if args.takes < 1:
-        sys.exit("qwen_tts: --takes doit etre >= 1")
+        sys.exit("gds voice: --takes doit etre >= 1")
     if not 0.0 < args.max_pause <= 2.0:
-        sys.exit("qwen_tts: --max-pause doit etre entre 0 et 2 s")
+        sys.exit("gds voice: --max-pause doit etre entre 0 et 2 s")
 
     lines_path = Path(args.lines)
     lines = json.loads(lines_path.read_text(encoding="utf-8"))
     if not isinstance(lines, list) or not lines:
-        sys.exit("qwen_tts: lines.json doit etre une liste non vide")
+        sys.exit("gds voice: lines.json doit etre une liste non vide")
     for i, ln in enumerate(lines):
         if not isinstance(ln, dict) or "id" not in ln or ("text" not in ln and "say" not in ln):
-            sys.exit(f"qwen_tts: ligne {i} invalide (id + text requis)")
+            sys.exit(f"gds voice: ligne {i} invalide (id + text requis)")
 
     # modes retires ou interdits avec la voix : refus avant toute synthese
     for ln in lines:
         problem = delivery_problem(ln.get("voice") or voice_default, ln.get("delivery"))
         if problem:
-            sys.exit(f"qwen_tts: ligne {ln.get('id')} : {problem}")
+            sys.exit(f"gds voice: ligne {ln.get('id')} : {problem}")
 
     speech = find_speech_bin(args.speech_bin or None)
     base_instruct = str(args.instruct or DEFAULT_BASE_INSTRUCT).strip()
@@ -407,26 +408,26 @@ def main() -> int:
         device=args.device or None,
         threads=args.threads,
     )
-    with tempfile.TemporaryDirectory(prefix="qwen_tts_") as td, session:
+    with tempfile.TemporaryDirectory(prefix="gds_voice_") as td, session:
         for i, ln in enumerate(lines):
             lid = str(ln["id"])
             raw_text = str(ln.get("say") or ln.get("text"))
             line_voice = str(ln.get("voice") or voice_default).strip().lower()
             if line_voice not in QWEN_VOICES:
-                sys.exit(f"qwen_tts: ligne {lid} : voix '{line_voice}' inconnue (connues : {', '.join(QWEN_VOICES)})")
+                sys.exit(f"gds voice: ligne {lid} : voix '{line_voice}' inconnue (connues : {', '.join(QWEN_VOICES)})")
             problem = delivery_problem(line_voice, ln.get("delivery"))
             if problem:
-                sys.exit(f"qwen_tts: ligne {lid} : {problem}")
+                sys.exit(f"gds voice: ligne {lid} : {problem}")
             delivery = normalize_delivery(ln.get("delivery"))
             preset_instruct, preset_speed = DELIVERIES[delivery]
             speed_req = float(ln.get("speed", preset_speed * args.speed))
             if "speed" in ln:
                 sp_problem = speed_problem(speed_req, explicit=True)
                 if sp_problem:
-                    sys.exit(f"qwen_tts: ligne {lid} : {sp_problem}")
+                    sys.exit(f"gds voice: ligne {lid} : {sp_problem}")
                 sp_warn = speed_warning(speed_req)
                 if sp_warn:
-                    print(f"qwen_tts: ligne {lid} : {sp_warn}", flush=True)
+                    print(f"gds voice: ligne {lid} : {sp_warn}", flush=True)
             elif speed_req < SPEED_MIN:
                 speed_req = SPEED_MIN
             line_lang = str(ln.get("language") or args.language)
@@ -657,7 +658,7 @@ def main() -> int:
     if choppy_ids:
         print(
             f"[voix] trous de parole >= {args.max_pause:.2f}s sur : {', '.join(choppy_ids)} — coupe ces lignes en deux "
-            f"lignes plus courtes et relance qwen_tts.py --force",
+            f"lignes plus courtes et relance gds voice --force",
             flush=True,
         )
     else:

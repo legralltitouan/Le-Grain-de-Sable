@@ -7,7 +7,7 @@ Prerequis (Google Cloud Console) :
   3. Identifiants -> Creer des identifiants -> ID client OAuth -> type "Application de bureau",
      puis telecharger le JSON.
   4. Lancer :
-       python scripts/youtube_oauth.py --client-secrets chemin/vers/client_secret_xxx.json
+       python -m grain_de_sable.publish.oauth --client-secrets chemin/vers/client_secret_xxx.json
      Une page navigateur s'ouvre, connecte-toi avec la chaine YouTube cible.
      Le script ecrit .secrets/youtube.env (gitignore) avec les 3 secrets a copier dans GitHub.
 
@@ -48,7 +48,7 @@ def main() -> int:
     try:
         from google_auth_oauthlib.flow import InstalledAppFlow
     except ImportError:
-        sys.exit("Installe les dependances : pip install -r requirements.txt")
+        sys.exit("Installe les dependances : pip install -e . (ou pip install -r requirements.lock)")
     secrets_path = Path(args.client_secrets)
     if not secrets_path.is_file():
         sys.exit(f"fichier introuvable : {secrets_path}")

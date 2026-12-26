@@ -1,6 +1,6 @@
 """Dispatch des fournisseurs d'agent (freebuff / opencode / kilo / auto) et `gds produce`.
 
-Remplace la logique de `scripts/agent_run.sh` :
+Remplace l'ancien lanceur shell unique :
   - consigne courte vers TASK.md pour TOUS les providers (jamais 40 Ko en argv) ;
   - arret immediat si l'agent ecrit FAILED (pas de fallback auto apres un echec explicite) ;
   - codes de sortie distincts : 0 DONE, 1 echec, 42 quota, 43 timeout.

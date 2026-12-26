@@ -10,7 +10,7 @@ ne collent pas et sont refuses.
 La comparaison est normalisee (moyenne/contraste de chaque image) : un simple ecart
 d'etalonnage ou de compression entre le mp4 et le HTML ne declenche pas d'alerte.
 
-Usage : python3 scripts/video_qc.py --run-dir work/<run_id> [--lib ~/lemo-opuscar] [--samples 5]
+Usage : python3 -m grain_de_sable.qc.video_qc --run-dir work/<run_id> [--lib ~/lemo-opuscar] [--samples 5]
 Code 0 = PASS (ou controle impossible hors CI), code 1 = ecart trop grand.
 """
 

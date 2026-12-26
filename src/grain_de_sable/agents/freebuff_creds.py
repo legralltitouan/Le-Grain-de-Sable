@@ -66,7 +66,7 @@ def seed_main() -> int:
             sys.exit(
                 "seed_freebuff: aucun identifiant Freebuff fourni.\n"
                 "  Ajoute le secret GitHub FREEBUFF_CREDENTIALS_JSON (recommande) ou FREEBUFF_AUTH_TOKEN.\n"
-                "  En local : python scripts/export_freebuff_creds.py pour generer le JSON depuis ton compte Freebuff."
+                "  En local : python -m grain_de_sable.agents.freebuff_creds export pour generer le JSON."
             )
         default = {
             "id": os.environ.get("FREEBUFF_USER_ID", "github-actions"),
@@ -83,7 +83,7 @@ def seed_main() -> int:
     if default.get("tokenStore") == "keychain" and not default.get("authToken"):
         print(
             "seed_freebuff: le profil fourni pointe vers le trousseau (tokenStore=keychain) sans authToken.\n"
-            "  Exporte-le avec : python scripts/export_freebuff_creds.py (ajoute le jeton).",
+            "  Exporte-le avec : python -m grain_de_sable.agents.freebuff_creds export (ajoute le jeton).",
             file=sys.stderr,
         )
         return 1

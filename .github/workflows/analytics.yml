@@ -1,0 +1,80 @@
+name: Analytics YouTube (lecture seule)
+
+# Collecte hebdomadaire des statistiques YouTube Analytics, strictement en lecture seule :
+#   - scope unique https://www.googleapis.com/auth/yt-analytics.readonly (aucune ecriture YouTube) ;
+#   - permissions GitHub contents: read (aucun commit, aucun push, aucune issue) ;
+#   - non bloquant : si le refresh token n'a pas encore le scope Analytics, le job reste vert,
+#     ecrit status=scope_missing dans state/analytics/latest.json et l'indique dans le resume.
+# Le resultat (state/analytics/latest.json + tableau Markdown) est publie dans le resume du run
+# et en artefact ; il n'est jamais commite (etat local / artefact seulement).
+
+on:
+  schedule:
+    # Chaque lundi 06:00 UTC (07:00 Paris en hiver, 08:00 Paris en ete).
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Fenetre d'analyse en jours (defaut 7)"
+        required: false
+        default: "7"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: youtube-analytics
+  cancel-in-progress: false
+
+jobs:
+  analytics:
+    name: "📊 Collecte analytics (lecture seule)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pipeline Python deps
+        run: |
+          python -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock
+          python -m pip install --quiet --no-deps -e .
+
+      - name: Collecter YouTube Analytics (lecture seule, non bloquant)
+        continue-on-error: true
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          DAYS: ${{ inputs.days || '7' }}
+        run: |
+          python -m grain_de_sable.publish.analytics --days "${DAYS:-7}" \
+            --out state/analytics/latest.json --summary-out state/analytics/latest.md || true
+
+      - name: Tableau de bord (GitHub Step Summary)
+        if: always()
+        run: |
+          {
+            if [ -f state/analytics/latest.md ]; then
+              cat state/analytics/latest.md
+            else
+              echo "## Analytics YouTube"
+              echo "- Collecte indisponible (scope \`yt-analytics.readonly\` non active ou erreur d'execution)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload etat analytics (artefact, sans commit)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: analytics-${{ github.run_id }}
+          path: state/analytics/
+          retention-days: 30
+          if-no-files-found: ignore

@@ -12,7 +12,7 @@ L'audit dur du mouvement (plans fixes, images vides, masque sous-titre y > 0.72 
 dans ``motion_audit.py`` ; ce module ne produit que les planches et les stills.
 
 Usage :
-  python3 scripts/review_sheets.py --video film/out/video.mp4 --out film/out/revue_video \\
+  python3 -m grain_de_sable.qc.review_sheets --video film/out/video.mp4 --out film/out/revue_video \\
       [--every 0.5] [--cols 4] [--rows 4] [--width 360] [--prefix sheet] \\
       [--stills "1.5,3.0,18.9"] [--stills-dir film/out/keys/passe3]
 

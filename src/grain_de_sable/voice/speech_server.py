@@ -49,7 +49,7 @@ def find_speech_bin(explicit: str | None = None) -> str:
         )
     except MissingBinaryError:
         sys.exit(
-            "qwen_tts: binaire `speech` introuvable.\n"
+            "gds voice: binaire `speech` introuvable.\n"
             "  Linux/macOS : bash scripts/install_speechcpp.sh\n"
             "  Windows     : telecharger speech-<version>-windows-x64-vulkan.zip (github.com/nyosegawa/speech.cpp/releases)\n"
             "  ou definir SPEECH_BIN=/chemin/vers/speech"

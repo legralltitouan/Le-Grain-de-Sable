@@ -51,7 +51,7 @@ DELIVERY_ALIASES: dict[str, str] = {
 SPEED_MIN = 0.9
 SPEED_MAX = 1.25
 SPEED_WARN = 1.26  # au-dela : avertissement
-SPEED_HARD_MAX = 1.28  # plafond par defaut de qwen_tts (--max-speed)
+SPEED_HARD_MAX = 1.28  # plafond par defaut de gds voice (--max-speed)
 SPEED_FAIL = 1.32  # au-dela : refus (voix robotique)
 
 

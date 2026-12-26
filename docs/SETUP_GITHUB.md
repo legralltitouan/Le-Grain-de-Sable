@@ -44,10 +44,10 @@ A creer un par un avec **New repository secret** :
 
 | Secret | Comment l'obtenir |
 |---|---|
-| `FREEBUFF_CREDENTIALS_JSON` | copie le contenu de `.secrets/freebuff-credentials.json` (deja genere : `python scripts/export_freebuff_creds.py`) |
+| `FREEBUFF_CREDENTIALS_JSON` | copie le contenu de `.secrets/freebuff-credentials.json` (déjà généré : `python -m grain_de_sable.agents.freebuff_creds export`) |
 | `YOUTUBE_CLIENT_ID` | voir `docs/SETUP_YOUTUBE.md` |
 | `YOUTUBE_CLIENT_SECRET` | voir `docs/SETUP_YOUTUBE.md` |
-| `YOUTUBE_REFRESH_TOKEN` | `python scripts/youtube_oauth.py --client-secrets client_secret.json` |
+| `YOUTUBE_REFRESH_TOKEN` | `python scripts/cli/youtube_oauth.py --client-secrets client_secret.json` (ajouter `--with-readonly` pour `youtube.readonly` + `yt-analytics.readonly`) |
 
 Avec [GitHub CLI](https://cli.github.com/) (`winget install --id GitHub.cli -e`, puis `gh auth login`) :
 
@@ -75,17 +75,27 @@ Alternative a `FREEBUFF_CREDENTIALS_JSON` : `FREEBUFF_AUTH_TOKEN` (le jeton seul
 
 Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 
-## Etape 5 — Activer et tester le cron
+## Etape 5 — Tester le workflow (crons suspendus)
 
-- Le workflow `.github/workflows/shorts.yml` tourne chaque jour à **07:00, 11:00 et 14:00 UTC** (~08h, 12h et 15h Paris en hiver ; les deux derniers sont des **filets de sécurité** qui s'arrêtent immédiatement si un short a déjà été publié/programmé dans la journée).
-- La publication YouTube cible toujours **demain à 16:00 Europe/Paris** (calculé exactement avec `ZoneInfo("Europe/Paris")` par `scripts/schedule_helper.py`).
+- **État actuel** : les crons sont **suspendus** dans `.github/workflows/shorts.yml` depuis l'essai du 25/12/2026 ; le workflow se lance uniquement en `workflow_dispatch` (`Run workflow`).
+- **Crons prévus (UTC) quand ils seront réactivés**, après 3 runs consécutifs validés (dont un style lourd) :
+
+  | Cron UTC | Paris hiver (CET, UTC+1) | Paris été (CEST, UTC+2) | Rôle |
+  |---|---|---|---|
+  | `0 7 * * *` | 08:00 | 09:00 | lancement principal → publication J+1 16:00 Paris |
+  | `0 11 * * *` | 12:00 | 13:00 | filet de sécurité n°1 (s'arrête si un short est déjà publié/programmé aujourd'hui) |
+  | `0 14 * * *` | 15:00 | 16:00 | filet de sécurité n°2 |
+
+  GitHub Actions cron est en UTC : l'heure de Paris décale d'une heure entre l'hiver et l'été (DST).
+- La publication YouTube cible toujours **demain à 16:00 Europe/Paris** (calculé exactement avec `ZoneInfo("Europe/Paris")` par `python -m grain_de_sable.orchestration.schedule`, sans décalage DST).
 - Onglet **Actions** -> **Shorts Factory** -> **Run workflow** :
   1. `style` : `auto` (prochain style de la rotation) ou choix dans la liste des **11 styles** ;
   2. `dry_run = true` (simulation : genere, valide, ne publie pas, registre inchange) ;
   3. `schedule_mode` : `demain-16h` ou `immediat` ;
   4. `force_run` : forcer le run même si une vidéo existe déjà pour aujourd'hui.
-- Le run depose un artefact `short-<run_id>` (video, miniature, meta, sources, logs, transcript Freebuff).
-- Quand le resultat te plait : relance avec `dry_run = false`, ou laisse le cron travailler.
+- Le run dépose un artefact `short-<run_id>` (vidéo, miniature, méta, sources, logs ; transcript Freebuff brut exclu, journal expurgé).
+- Les codes de sortie de `gds produce` sont distingués dans `$GITHUB_STEP_SUMMARY` et l'issue `pipeline-alert` : `42` = quota Freebuff épuisé, `43` = timeout agent, `1` = échec/validation.
+- Quand le résultat te plaît : relance avec `dry_run = false`.
 
 ## Etape 6 — Rotation des styles
 
@@ -104,9 +114,9 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
   `halftone-dossier` -> ... -> `rubber-hose` -> retour au debut).
 - Un run echoue avant validation ne fait pas avancer le curseur. Le registre anti-doublon
   (`state/published.*`), lui, n'enregistre que les videos reellement publiees (pas les `dry_run`).
-- Le workflow commite `state/rotation.json` (et `state/published.*` si publication) a la fin de
-  chaque run valide. En local : `python scripts/pipeline.py publish --run-dir work/<id> --dry-run`
-  met aussi le curseur a jour.
+- Le workflow commite `state/rotation.json` (et `state/published.json` si publication) à la fin de
+  chaque run validé (jamais en `dry_run`). En local : `gds publish --run-dir work/<id> --dry-run`
+  valide sans avancer le curseur (`--advance-rotation` pour l'avancer explicitement).
 - Pour rejouer un style deja fait : champ `style` du workflow ou `--style <slug>` (le curseur se
   place ensuite apres ce style).
 - Tous ces styles existent dans la bibliotheque Lemo-Opuscar
@@ -114,10 +124,10 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
   `paper-lantern` demande 30 fps (le format accepte 24 ou 30 fps).
 - Pour ajouter un style plus tard : ajoute son slug au tableau (verifie que
   `LEMO_LIB/styles/<slug>/STYLE.md` existe). Pour forcer un style sur un run : champ `style` du
-  workflow, ou `python scripts/pipeline.py prepare --style <slug>`.
-- `python scripts/pipeline.py status` affiche la rotation et le prochain style.
-- Apercus : `docs/style-previews/` (planches des 4 pilotes, bandes demo verticales des 7 autres styles
-  `demo-<slug>.jpg`, affiches des 11 styles).
+  workflow, ou `gds prepare --style <slug>`.
+- `gds status` affiche la rotation et le prochain style.
+- Aperçus : `docs/style-previews/INDEX.md` — `current/style-<slug>.jpg` (affiches des 11 styles) et
+  `archive/` (planches des pilotes, bandes démo verticales, planches d'exploration).
 
 ## Etape 7 — Voix
 
@@ -142,7 +152,16 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 - Si le push echoue (protection de branche, concurrence), la video est deja en ligne : relance le job
   ou commite `state/published.json` depuis l'artefact.
 
-## Couts et limites
+## Analytics (lecture seule)
+
+- `.github/workflows/analytics.yml` tourne chaque lundi 06:00 UTC (07:00 Paris en hiver, 08:00 en été) et en
+  `workflow_dispatch`. Il utilise uniquement `yt-analytics.readonly` (aucune écriture YouTube, aucun commit)
+  et écrit `state/analytics/latest.json` + un tableau dans `$GITHUB_STEP_SUMMARY` (artefact 30 jours).
+- **Non bloquant** : sans scope Analytics sur le refresh token, le job reste vert avec `status: scope_missing`.
+  Pour l'activer : `python scripts/cli/youtube_oauth.py --client-secrets ... --with-readonly` puis mettre à jour
+  `YOUTUBE_REFRESH_TOKEN`.
+
+## Coûts et limites
 
 - GitHub Actions : ~40–70 min par run (agent inclus). Depot prive = quota de minutes mensuel ;
   depot public = minutes illimitees (mais ne mets jamais de secret dans le code, seulement dans Secrets).

@@ -1,4 +1,4 @@
-"""Audit dur du mouvement du film rendu (extrait de review_sheets.py, Lot 6).
+"""Audit dur du mouvement du film rendu (extrait du module qc.review_sheets, Lot 6).
 
 Corrections :
   - si events.json n'a aucun ``shot``, l'audit ECHOUE (plus de saut silencieux) ;

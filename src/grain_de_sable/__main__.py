@@ -13,11 +13,12 @@ Commandes:
   prepare   prepare un run (work/<run_id>/TASK.md, run.json, published_summary.txt)
   produce   prepare (optionnel) puis lance l'agent freebuff/opencode/kilo/auto
   publish   valide le livrable puis publie sur YouTube (ou simule avec --dry-run)
-  qc        valide un livrable (equivalent de scripts/validate_deliverable.py)
-  voice     genere la voix Qwen3-TTS (equivalent de scripts/qwen_tts.py)
-  thumb     finalise la miniature (equivalent de scripts/make_thumbnail.py)
+  qc        valide un livrable (format, duree, son, voix, revue, mouvement, meta, miniature)
+  voice     genere la voix Qwen3-TTS (3 prises, ASR, pause_report)
+  thumb     finalise la miniature 1080x1920 depuis l'image peinte
   status    affiche le registre, la rotation et les derniers runs
   doctor    preflight : config, schema, state JSON, binaires, Lemo-Opuscar
+  analytics collecte YouTube Analytics en lecture seule (agrege par style/voix/duree)
 
 Aide d'une commande : gds <commande> --help
 """
@@ -60,6 +61,10 @@ def main(argv: list[str] | None = None) -> int:
 
         sys.argv = [prog, *rest]
         return tts.main()
+    if cmd == "analytics":
+        from .publish import analytics
+
+        return analytics.main(rest)
     print(f"gds: commande inconnue '{cmd}' (voir gds --help)", file=sys.stderr)
     return 2
 

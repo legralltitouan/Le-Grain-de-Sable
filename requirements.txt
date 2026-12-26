@@ -1,4 +1,0 @@
-# Outils du pipeline (hors Lemo-Opuscar, qui vit dans son propre venv)
-Pillow>=10.0
-google-api-python-client>=2.150.0
-google-auth-oauthlib>=1.2.0

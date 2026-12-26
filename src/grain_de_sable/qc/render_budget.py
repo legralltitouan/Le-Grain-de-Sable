@@ -11,7 +11,7 @@
 3. Estime le rendu complet = chargement + min(cout image seul, cout image parallele / workers)
    avec 5 % de marge, et recommande le nombre de workers.
 
-Usage : python3 scripts/render_budget.py --film work/<run>/deliverable/film
+Usage : python3 -m grain_de_sable.qc.render_budget --film work/<run>/deliverable/film
         [--dur 58] [--fps 24] [--workers 4] [--max-min 45] [--size 1080x1920] [--times 6 26 44]
 Code 0 = budget OK, code 1 = trop lent (optimiser avant de lancer), code 2 = mesure impossible.
 """

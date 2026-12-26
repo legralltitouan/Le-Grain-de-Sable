@@ -12,8 +12,8 @@ Ce script ne fait que la finalisation, sans retouche :
   - ne pose aucun texte, aucun degrade, aucune vignette, aucun filtre de couleur.
 
 Usage :
-  python3 scripts/make_thumbnail.py --spec work/<run>/deliverable/thumbnail.json --out work/<run>/deliverable/thumbnail.jpg
-  python3 scripts/make_thumbnail.py --art work/<run>/deliverable/film/thumb/thumbnail_art.png --out work/<run>/deliverable/thumbnail.jpg
+  gds thumb --spec work/<run>/deliverable/thumbnail.json --out work/<run>/deliverable/thumbnail.jpg
+  gds thumb --art work/<run>/deliverable/film/thumb/thumbnail_art.png --out work/<run>/deliverable/thumbnail.jpg
 
 Spec JSON (thumbnail.json) :
 {

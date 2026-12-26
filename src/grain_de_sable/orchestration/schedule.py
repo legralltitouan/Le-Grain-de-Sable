@@ -11,8 +11,8 @@ gerees par ZoneInfo : les creneaux a 16:00 locales ne tombent jamais dans l'heur
 (02:00–03:00) ; ``fold`` reste donc a 0 (valeur par defaut documentee ici).
 
 Usage :
-  python3 scripts/schedule_helper.py publish-at [--hour 16] [--minute 0] [--days 1] [--tz Europe/Paris]
-  python3 scripts/schedule_helper.py check-today [--tz Europe/Paris] [--require-published]
+  python3 -m grain_de_sable.orchestration.schedule publish-at [--hour 16] [--minute 0] [--days 1] [--tz Europe/Paris]
+  python3 -m grain_de_sable.orchestration.schedule check-today [--tz Europe/Paris] [--require-published]
 """
 
 from __future__ import annotations
@@ -97,7 +97,7 @@ def check_already_done_today(
                             f"({video.get('topic_key')}, {video.get('youtube_url')})"
                         )
         except Exception as exc:  # noqa: BLE001
-            print(f"schedule_helper: lecture published.json ignoree ({exc})", file=sys.stderr)
+            print(f"schedule: lecture published.json ignoree ({exc})", file=sys.stderr)
 
     if not require_published:
         rot_path = base / "state" / "rotation.json"
@@ -114,7 +114,7 @@ def check_already_done_today(
                     if when == today_local and (result == "published" or (count_dry_run and result == "dry-run")):
                         return True, f"run {result} aujourd'hui ({item.get('run_id')} / {item.get('style')})"
             except Exception as exc:  # noqa: BLE001
-                print(f"schedule_helper: lecture rotation.json ignoree ({exc})", file=sys.stderr)
+                print(f"schedule: lecture rotation.json ignoree ({exc})", file=sys.stderr)
 
     return False, f"aucune publication enregistree le {today_local.isoformat()} ({tz_name})"
 
@@ -149,7 +149,7 @@ def main() -> int:
 
         done, reason = check_already_done_today(args.tz, args.require_published, args.count_dry_run)
     except TimezoneDataError as exc:
-        print(f"schedule_helper: {exc}", file=sys.stderr)
+        print(f"schedule: {exc}", file=sys.stderr)
         return 1
     print(f"ALREADY_DONE={'true' if done else 'false'}")
     print(f"REASON={reason}")

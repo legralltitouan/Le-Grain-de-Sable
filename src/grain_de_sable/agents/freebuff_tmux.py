@@ -36,7 +36,7 @@ capture du terminal toutes les FREEBUFF_SNAPSHOT_SEC sont ecrits dans
 Budget : AGENT_TIMEOUT_SEC=18000 (5 h) par defaut ; le job GitHub Actions peut durer 6 h.
 
 Usage :
-  python3 scripts/freebuff_ci.py --repo . --run-dir work/<run_id> --task work/<run_id>/TASK.md
+  python3 -m grain_de_sable.agents.freebuff_tmux --repo . --run-dir work/<run_id> --task work/<run_id>/TASK.md
 
 Variables utiles :
   FREEBUFF_BIN (defaut: freebuff)        FREEBUFF_EXTRA_ARGS (defaut: vide)
@@ -819,9 +819,11 @@ def submit_prompt(tui: TUI, log: Log, prompt: str) -> None:
     """Saisit un message court, verifie qu'il est dans la saisie, puis l'envoie.
 
     Un collage trop gros est ignore sans message par le CLI : on n'envoie qu'une consigne
-    courte. Si le collage entre crochets n'apparait pas dans la saisie, on retape le texte
-    avec send-keys -l. Apres Entree, on attend un signe de demarrage (barre de statut
-    occupee, question, admission) ou une saisie videe pour ne pas attendre DONE dans le vide.
+    courte. Sur le runner CI reel (freebuff@0.2.39), le collage tmux echoue en essai 1 et la
+    frappe directe (send-keys -l) reussit en essai 2 : on tente donc la frappe directe en
+    essai 1, puis le collage en essai 2. Si le texte n'apparait pas dans la saisie, l'essai
+    suivant utilise l'autre methode. Apres Entree, on attend un signe de demarrage (barre de
+    statut occupee, question, admission) ou une saisie videe pour ne pas attendre DONE dans le vide.
     """
     marker = prompt_marker(prompt)
     for attempt in range(1, 5):
@@ -832,11 +834,11 @@ def submit_prompt(tui: TUI, log: Log, prompt: str) -> None:
         tui.keys("C-u")
         time.sleep(0.3)
         if attempt % 2 == 1:
-            tui.paste(prompt)
-            mode = "collage"
-        else:
             tui.type_literal(prompt)
             mode = "frappe"
+        else:
+            tui.paste(prompt)
+            mode = "collage"
 
         def in_input(p: str) -> bool:
             return pane_contains(p, marker) and not pane_input_empty(p)

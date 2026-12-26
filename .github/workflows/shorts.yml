@@ -1,15 +1,15 @@
 name: Shorts Factory
 
-# Pipeline quotidien automatise :
-#   - 08:00 Paris (07:00 UTC hiver / 06:00 UTC ete) : lancement principal -> programme J+1 a 16:00 Paris
-#   - 12:00 Paris (11:00 UTC hiver / 10:00 UTC ete) : filet de securite n°1 (relance si rien publie aujourd'hui)
-#   - 15:00 Paris (14:00 UTC hiver / 13:00 UTC ete) : filet de securite n°2 (relance si rien publie aujourd'hui)
-# Note : GitHub Actions cron est en UTC ; on utilise 07:00, 11:00 et 14:00 UTC (heure d'hiver Paris).
-# En ete (CEST, UTC+2), cela correspond a 09:00, 13:00 et 16:00 Paris — la programmation J+1 16:00 Paris
-# est toujours calculee exactement avec le fuseau Europe/Paris par scripts/schedule_helper.py.
+# Pipeline quotidien automatise (crons UTC ; Paris = Europe/Paris avec heure d'ete/hiver) :
+#   - 0 7 * * *  -> 08:00 Paris en hiver (CET, UTC+1) / 09:00 Paris en ete (CEST, UTC+2)
+#                  lancement principal -> programme J+1 a 16:00 Paris
+#   - 0 11 * * * -> 12:00 Paris en hiver / 13:00 Paris en ete : filet de securite n°1
+#   - 0 14 * * * -> 15:00 Paris en hiver / 16:00 Paris en ete : filet de securite n°2
+# La programmation J+1 16:00 Paris est calculee exactement avec ZoneInfo("Europe/Paris") par
+# `python -m grain_de_sable.orchestration.schedule` (les crons GitHub Actions restent en UTC).
 
-# ESSAI (25/12/2026) : crons suspendus le temps de l'essai de la branche je_veux_que_tu et de la decision.
-# A reactiver ensuite : 0 7 * * * (~08h Paris), 0 11 * * * (~12h Paris), 0 14 * * * (~15h Paris).
+# ESSAI (25/12/2026) : crons SUSPENDUS (non reactives) le temps de l'essai et de la decision.
+# A reactiver plus tard, de facon controlee : 0 7 * * *, 0 11 * * *, 0 14 * * * (voir README).
 on:
   workflow_dispatch:
     inputs:
@@ -105,7 +105,7 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ]; then
             ARGS+=(--count-dry-run)   # en mode simulation (SHORTS_DRY_RUN=1), un dry-run du jour compte comme fait
           fi
-          OUT="$(python3 scripts/schedule_helper.py "${ARGS[@]}")"
+          OUT="$(PYTHONPATH=src python3 -m grain_de_sable.orchestration.schedule "${ARGS[@]}")"
           echo "$OUT"
           ALREADY="$(printf '%s\n' "$OUT" | grep -q 'ALREADY_DONE=true' && echo true || echo false)"
           if [ "${{ github.event_name }}" = "schedule" ] && [ "$ALREADY" = "true" ]; then
@@ -122,7 +122,7 @@ jobs:
         id: slot
         run: |
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.schedule_mode || 'demain-16h' }}" = "demain-16h" ]; then
-            python3 scripts/schedule_helper.py publish-at --hour 16 --minute 0 --days 1 --tz Europe/Paris
+            PYTHONPATH=src python3 -m grain_de_sable.orchestration.schedule publish-at --hour 16 --minute 0 --days 1 --tz Europe/Paris
           else
             echo "publish_at=" >> "$GITHUB_OUTPUT"
             echo "publish_at_local=immediat" >> "$GITHUB_OUTPUT"
@@ -143,6 +143,8 @@ jobs:
     needs: guard
     if: ${{ needs.guard.outputs.should_run == 'true' }}
     runs-on: ubuntu-latest
+    outputs:
+      produce_rc: ${{ steps.produce.outputs.exit_code }}
     # Le job ecrit state/ (commit chore(state)) : seule permission en ecriture du workflow.
     permissions:
       contents: write
@@ -226,7 +228,9 @@ jobs:
           tmux -V
 
       - name: Install pipeline Python deps
-        run: python3 -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock
+          python3 -m pip install --quiet --no-deps -e .
 
       - name: Cache Lemo-Opuscar (bibliotheque + venv + Chromium)
         uses: actions/cache@v4
@@ -272,7 +276,7 @@ jobs:
           FREEBUFF_FINGERPRINT_ID: ${{ secrets.FREEBUFF_FINGERPRINT_ID }}
           FREEBUFF_FINGERPRINT_HASH: ${{ secrets.FREEBUFF_FINGERPRINT_HASH }}
           FREEBUFF_PRESET_EFFORTS: ${{ vars.FREEBUFF_PRESET_EFFORTS }}
-        run: python3 scripts/seed_freebuff_ci.py
+        run: python3 -m grain_de_sable.agents.freebuff_creds seed
 
       - name: Prepare production run (TASK.md)
         id: prep
@@ -283,9 +287,10 @@ jobs:
           args=(prepare --mode ci)
           if [ -n "${TOPIC:-}" ]; then args+=(--topic "$TOPIC"); fi
           if [ -n "${STYLE:-}" ] && [ "${STYLE:-}" != "auto" ]; then args+=(--style "$STYLE"); fi
-          python3 scripts/pipeline.py "${args[@]}"
+          gds prepare "${args[@]}"
 
       - name: Production (agent + Qwen TTS + Lemo-Opuscar)
+        id: produce
         env:
           AGENT_PROVIDER: ${{ inputs.agent_provider || (vars.AGENT_PROVIDER || 'freebuff') }}
           FREEBUFF_EFFORT: ${{ vars.FREEBUFF_EFFORT || 'Max' }}
@@ -299,8 +304,22 @@ jobs:
           FREEBUFF_CONTINUE: "1"
           FREEBUFF_MAX_RESUMES: "12"
         run: |
-          chmod +x scripts/agent_run.sh
-          bash scripts/agent_run.sh "${{ steps.prep.outputs.run_dir }}"
+          set +e
+          gds produce --run-dir "${{ steps.prep.outputs.run_dir }}" --provider "${AGENT_PROVIDER:-freebuff}"
+          rc=$?
+          set -e
+          echo "exit_code=${rc}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Production (gds produce)"
+            case "$rc" in
+              0) echo "- **Resultat** : \`DONE\` (code 0) — livrable produit." ;;
+              42) echo "- **Resultat** : \`QUOTA\` (code 42) — quota Freebuff epuise : renouveler le quota puis relancer." ;;
+              43) echo "- **Resultat** : \`TIMEOUT\` (code 43) — timeout de l'agent : verifier JOURNAL.md et relancer." ;;
+              1) echo "- **Resultat** : \`ECHEC\` (code 1) — echec agent (FAILED explicite) ou livrable refuse." ;;
+              *) echo "- **Resultat** : \`ECHEC\` (code ${rc}) — erreur inattendue." ;;
+            esac
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
 
       - name: Validate + publish to YouTube
         id: publish
@@ -319,13 +338,14 @@ jobs:
           elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ -n "${INPUT_PRIVACY:-}" ]; then
             args+=(--privacy "$INPUT_PRIVACY")
           fi
-          python3 scripts/pipeline.py "${args[@]}"
+          gds publish "${args[@]}"
 
       - name: Resume de production (GitHub Step Summary)
         if: always()
         env:
           RUN_DIR: ${{ steps.prep.outputs.run_dir }}
           STYLE: ${{ steps.prep.outputs.style }}
+          PRODUCE_RC: ${{ steps.produce.outputs.exit_code }}
           PUB_URL: ${{ steps.publish.outputs.video_url }}
           PUB_TITLE: ${{ steps.publish.outputs.title }}
           PUBLISH_AT_LOCAL: ${{ needs.guard.outputs.publish_at_local }}
@@ -339,6 +359,10 @@ jobs:
               run_dir = Path(os.environ.get("RUN_DIR") or ".")
               print("## Bilan Shorts Factory")
               print(f"- **Run** : `{run_dir}`")
+              produce_rc = os.environ.get("PRODUCE_RC", "")
+              if produce_rc:
+                  labels = {"0": "DONE", "42": "QUOTA (quota Freebuff epuise)", "43": "TIMEOUT (timeout agent)"}
+                  print(f"- **Production** : `{labels.get(produce_rc, 'ECHEC')}` (code {produce_rc})")
               print(f"- **Style** : `{os.environ.get('STYLE', '?')}`")
               print(f"- **Creneau cible** : `{os.environ.get('PUBLISH_AT_LOCAL', '?')}`")
               if os.environ.get("PUB_URL"):
@@ -445,12 +469,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PRODUCE_RESULT: ${{ needs.produce.result }}
+          PRODUCE_RC: ${{ needs.produce.outputs.produce_rc }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search 'pipeline-alert in:title' --json number,title --jq '.[] | select(.title == "pipeline-alert") | .number' | head -1)"
           if [ "$PRODUCE_RESULT" != "success" ]; then
-            body="Le run ${RUN_URL} a echoue (resultat : ${PRODUCE_RESULT}). Verifier les logs : quota Freebuff epuise, modele refuse, validation en echec ou erreur d'infrastructure."
+            case "${PRODUCE_RC:-}" in
+              42) body="Le run ${RUN_URL} a echoue sur **quota Freebuff epuise** (code 42, resultat : ${PRODUCE_RESULT}). Renouveler le quota Freebuff puis relancer." ;;
+              43) body="Le run ${RUN_URL} a echoue sur **timeout agent** (code 43, resultat : ${PRODUCE_RESULT}). Verifier JOURNAL.md et logs/video.log, puis relancer." ;;
+              *) body="Le run ${RUN_URL} a echoue (code ${PRODUCE_RC:-?}, resultat : ${PRODUCE_RESULT}). Verifier les logs : quota Freebuff epuise (42), timeout agent (43), modele refuse, validation en echec ou erreur d'infrastructure." ;;
+            esac
             if [ -n "$existing" ]; then
               gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
             else

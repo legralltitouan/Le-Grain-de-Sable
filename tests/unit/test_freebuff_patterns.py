@@ -156,6 +156,77 @@ def test_prompts_point_to_gds_qc(tmp_path: Path) -> None:
     assert "BRIEF-SECRET-CONTENT" not in kickoff and len(kickoff) < 900
 
 
+class SubmitTUI:
+    """Faux terminal : accepte la frappe (type_literal) et/ou le collage (paste) selon les modes donnes."""
+
+    def __init__(self, accepted: set[str]) -> None:
+        self.accepted = accepted
+        self.pane = "Freebuff\nEnter a coding task\n"
+        self.sent: list[tuple[str, Any]] = []
+
+    def capture(self) -> str:
+        return self.pane
+
+    def keys(self, *keys: str) -> None:
+        self.sent.append(("keys", keys))
+        if keys == ("Enter",) and "Add to the current task" not in self.pane:
+            self.pane = "Freebuff\n■ Esc to interrupt\nDeepSeek V4.1 Flash • Max · Chat: 2 messages\n"
+
+    def _fill(self, mode: str, text: str) -> None:
+        if mode in self.accepted:
+            # La saisie affiche le texte (plus de placeholder) : le marqueur de fin est visible.
+            self.pane = "Freebuff\n" + text + "\n"
+
+    def type_literal(self, text: str, **kwargs: Any) -> None:
+        self.sent.append(("type", text))
+        self._fill("type", text)
+
+    def paste(self, text: str, buf: str = "fb") -> None:
+        self.sent.append(("paste", text))
+        self._fill("paste", text)
+
+
+def test_submit_prompt_tries_direct_typing_first_then_paste(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(freebuff_tmux.time, "sleep", lambda _s: None)
+    # Sauter l'attente de 8 s / 20 s : un seul capture par verification.
+    monkeypatch.setattr(
+        freebuff_tmux, "_wait_for", lambda tui, predicate, timeout, interval=0.5: bool(predicate(tui.capture()))
+    )
+    prompt = "Lis work/r1/TASK.md et poursuis la mission jusqu'au bout (DONE)."
+
+    # Essai 1 : la frappe directe est acceptee, aucun collage n'est tente.
+    tui_type = SubmitTUI(accepted={"type"})
+    log = freebuff_tmux.Log(tmp_path / "type.log", verbose=False)
+    try:
+        freebuff_tmux.submit_prompt(cast(freebuff_tmux.TUI, tui_type), log, prompt)
+    finally:
+        log.close()
+    assert [kind for kind, _ in tui_type.sent] == ["keys", "type", "keys"]
+    assert tui_type.sent[0] == ("keys", ("C-u",))
+    assert tui_type.sent[1] == ("type", prompt)
+    assert tui_type.sent[2] == ("keys", ("Enter",))
+    assert "soumission essai 1 (frappe)" in (tmp_path / "type.log").read_text(encoding="utf-8")
+
+    # Runner reel : la frappe est ignoree -> essai 2 en collage, qui reussit.
+    tui_paste = SubmitTUI(accepted={"paste"})
+    log2 = freebuff_tmux.Log(tmp_path / "paste.log", verbose=False)
+    try:
+        freebuff_tmux.submit_prompt(cast(freebuff_tmux.TUI, tui_paste), log2, prompt)
+    finally:
+        log2.close()
+    seq = [(kind, value if kind != "type" and kind != "paste" else value) for kind, value in tui_paste.sent]
+    assert seq[:4] == [
+        ("keys", ("C-u",)),
+        ("type", prompt),
+        ("keys", ("C-u",)),
+        ("paste", prompt),
+    ]
+    assert seq[4] == ("keys", ("Enter",))
+    text_log = (tmp_path / "paste.log").read_text(encoding="utf-8")
+    assert "soumission essai 1 (frappe) : le texte n'apparait pas dans la saisie" in text_log
+    assert "soumission essai 2 (collage) : texte visible dans la saisie" in text_log
+
+
 def test_exit_codes_distincts() -> None:
     assert (base.EXIT_DONE, base.EXIT_FAILED, base.EXIT_QUOTA, base.EXIT_TIMEOUT) == (0, 1, 42, 43)
     assert base.QuotaExhaustedError("x").exit_code == 42

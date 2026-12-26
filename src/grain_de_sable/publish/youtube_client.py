@@ -2,8 +2,9 @@
 """Publication YouTube (Data API v3) : video verticale + miniature + metadonnees.
 
 Usage :
-  python3 scripts/upload_youtube.py --file short.mp4 --thumbnail thumbnail.jpg --meta meta.json \
+  python3 -m grain_de_sable.publish.youtube_client --file short.mp4 --thumbnail thumbnail.jpg --meta meta.json \
       [--privacy public|unlisted|private] [--publish-at 2026-12-25T17:00:00Z] [--dry-run]
+  (en pratique : gds publish --run-dir work/<run_id> [--dry-run])
 
 Secrets attendus (variables d'environnement) :
   YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN

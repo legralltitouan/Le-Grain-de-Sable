@@ -69,7 +69,7 @@ Il n'est **pas** injecte dans le brief de chaque run : les regles bloquantes cor
   entiere au-dessus du sous-titre, fleche <= ~300 px qui touche l'element exact.
 
 ### Rendu et CI (runs 13, 14, 15)
-- Budget CI : 4 vCPU, 16 Go RAM, sans GPU ; `render_budget.py` (image seule + sondage parallele)
+- Budget CI : 4 vCPU, 16 Go RAM, sans GPU ; `python -m grain_de_sable.qc.render_budget` (image seule + sondage parallele)
   doit afficher BUDGET RENDU : OK (<= 45 min) avant `video.mjs`. SwiftShader sature les 4 vCPU : sur
   un style WebGL lourd, `--workers 1` est souvent recommande.
 - Impasto : le moteur du demo en ss=2 prend ~19 s/image (impossible), ss=1 ~6–8 s/image ; le kit

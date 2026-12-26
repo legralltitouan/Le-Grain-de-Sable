@@ -2,7 +2,7 @@
 """Verification de la voix generee (Qwen3-ASR via speech.cpp ou speech serve).
 
 Usage :
-  python3 scripts/voice_check.py --lines voice/lines.json --voice-dir voice \
+  python3 -m grain_de_sable.voice.asr_check --lines voice/lines.json --voice-dir voice \
       [--report voice/asr_report.json] [--language fr] [--model qwen3-asr-0.6b] \
       [--threshold 0.86] [--speech-bin ...] [--device auto] [--threads N] [--timeout 300]
 
