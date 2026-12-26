@@ -16,6 +16,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 URL_RE = re.compile(r"https?://[^\s)\]>\"']+")
+MIN_DOMAINS = 2  # domaines distincts minimum (sources independantes)
 
 
 def normalize_url(url: str) -> str:
@@ -32,7 +33,7 @@ def check_sources(
     *,
     facts_path: Path | str | None = None,
     min_sources: int = 2,
-    min_domains: int = 2,
+    min_domains: int = MIN_DOMAINS,
 ) -> dict[str, Any]:
     """Retourne ``{'ok', 'errors', 'warnings', 'urls', 'domains'}``."""
     errors: list[str] = []

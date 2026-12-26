@@ -23,6 +23,8 @@ from ..common.paths import repo_root
 from .speech_server import SpeechSession, find_speech_bin
 from .text_norm_fr import similarity
 
+DEFAULT_THRESHOLD = 0.86  # similarite minimale texte attendu / transcription ASR
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -31,7 +33,7 @@ def main() -> int:
     ap.add_argument("--report", default="")
     ap.add_argument("--language", default="fr")
     ap.add_argument("--model", default="qwen3-asr-0.6b")
-    ap.add_argument("--threshold", type=float, default=0.86)
+    ap.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
     ap.add_argument("--speech-bin", default="")
     ap.add_argument("--device", default=os.environ.get("SPEECH_DEVICE", "cpu"))
     ap.add_argument("--threads", type=int, default=int(os.environ.get("SPEECH_THREADS", "0")) or None)

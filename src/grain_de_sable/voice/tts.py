@@ -78,6 +78,9 @@ from .text_norm_fr import prepare_french_tts_text
 from .text_norm_fr import similarity as text_similarity
 
 DEFAULT_MODEL = "qwen3-tts-1.7b"
+DEFAULT_TAKES = 3  # prises generees par ligne (defaut)
+DEFAULT_MIN_ASR = 0.93  # similarite ASR minimale pour accepter une prise
+DEFAULT_MAX_PAUSE_S = 1.5  # trou de parole interne tolere (au-dela : ligne choppy)
 DEFAULT_RATE = 0.0  # 0 = pas de calage force : rythme naturel du modele et pauses des virgules
 DEFAULT_LANG = "fr"
 SAMPLE_RATE = 24000
@@ -310,19 +313,19 @@ def main() -> int:
     ap.add_argument(
         "--takes",
         type=int,
-        default=int(os.environ.get("TTS_TAKES", "3")),
+        default=int(os.environ.get("TTS_TAKES", str(DEFAULT_TAKES))),
         help="prises par ligne (defaut 3) : garde la mieux notee par ASR et sans trou de parole",
     )
     ap.add_argument(
         "--min-asr",
         type=float,
-        default=float(os.environ.get("TTS_MIN_ASR", "0.93")),
+        default=float(os.environ.get("TTS_MIN_ASR", str(DEFAULT_MIN_ASR))),
         help="similarite ASR minimale pour accepter une prise (defaut 0.93)",
     )
     ap.add_argument(
         "--max-pause",
         type=float,
-        default=float(os.environ.get("TTS_MAX_PAUSE", "1.5")),
+        default=float(os.environ.get("TTS_MAX_PAUSE", str(DEFAULT_MAX_PAUSE_S))),
         help="trou de parole interne tolere en secondes (defaut 1.5 : pauses des virgules/points naturelles)",
     )
     ap.add_argument(

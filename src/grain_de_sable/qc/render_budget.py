@@ -31,6 +31,8 @@ from pathlib import Path
 
 from ..common.paths import find_lemo_lib
 
+DEFAULT_MAX_MIN = 45.0  # budget de rendu CI maximal (minutes)
+
 
 def parse_events_duration(data: object) -> float | None:
     """Duree lue dans events.json au vrai schema {"dur": ..., "ev": [{"t", "t1"}, ...]} (B1)."""
@@ -126,7 +128,7 @@ def main() -> int:
     ap.add_argument("--dur", type=float, default=None)
     ap.add_argument("--fps", type=float, default=24.0)
     ap.add_argument("--workers", type=int, default=4)
-    ap.add_argument("--max-min", type=float, default=45.0)
+    ap.add_argument("--max-min", type=float, default=DEFAULT_MAX_MIN)
     ap.add_argument("--size", default="1080x1920")
     ap.add_argument("--times", nargs="+", type=float, default=None)
     args = ap.parse_args()

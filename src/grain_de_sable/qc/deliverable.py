@@ -41,6 +41,11 @@ MIN_KEYS_PASSE3 = 6
 MIN_ROWS_PASSE1 = 12
 MIN_ROWS_PASSE2 = 4
 MIN_ROWS_PASSE3 = 12
+MIX_MIN_DELTA_VM_DB = 11.0  # voix - musique minimum par ligne (mix_report.json)
+MIX_MAX_FOLEY_BELOW_MUSIC_DB = -3.0  # foley moyen maximum sous la musique pendant les lignes
+MIX_MAX_GAP_MUSIC_BELOW_VOICE_DB = -8.0  # musique des pauses maximum sous la voix
+MIN_JOURNAL_LINES = 6  # lignes minimiques dans work/<run>/JOURNAL.md
+MIN_DISTINCT_DELIVERIES = 3  # tons distincts minimum quand le film a >= 6 lignes
 
 
 def parse_rate(rate: str) -> float:
@@ -267,7 +272,7 @@ def check_pause_report(pause_path: Path, lines_path: Path, voice_dir: Path) -> d
             "preferer des phrases plus courtes"
         )
     deliv_used = pr.get("deliveries_used")
-    if isinstance(deliv_used, list) and len(plines) >= 6 and len(deliv_used) < 3:
+    if isinstance(deliv_used, list) and len(plines) >= 6 and len(deliv_used) < MIN_DISTINCT_DELIVERIES:
         warnings.append(
             f"voix peu variee : seulement {len(deliv_used)} ton(s) ({', '.join(deliv_used)}) — "
             "varie delivery (narration, suspense, cri, triste, colere, moqueur, normal ; vivian : doux, murmure, peur, cri)"
@@ -519,7 +524,7 @@ def validate(
                     except (KeyError, TypeError, ValueError):
                         err(f"mix_report.json : ligne invalide {r} (voice_db, music_db, foley_db requis)")
                         continue
-                    if vd - mu < 11.0:
+                    if vd - mu < MIX_MIN_DELTA_VM_DB:
                         bad_vm.append((str(r.get("id", "?")), round(vd - mu, 1)))
                     bad_fol.append((str(r.get("id", "?")), round(fo - mu, 1)))
                 if bad_vm:
@@ -530,13 +535,13 @@ def validate(
                 if bad_fol:
                     mean_fol = sum(d for _, d in bad_fol) / len(bad_fol)
                     info["mix_foley_below_music_db"] = round(mean_fol, 1)
-                    if mean_fol > -3.0:
+                    if mean_fol > MIX_MAX_FOLEY_BELOW_MUSIC_DB:
                         err(f"foley trop fort : {mean_fol:+.1f} dB sous la musique pendant les lignes (max -3 dB)")
                 gaps = rep.get("gaps") or {}
                 if isinstance(gaps, dict) and gaps.get("music_db") is not None and gaps.get("voice_db") is not None:
                     gd = float(gaps["music_db"]) - float(gaps["voice_db"])
                     info["mix_gap_music_db"] = round(gd, 1)
-                    if gd > -8.0:
+                    if gd > MIX_MAX_GAP_MUSIC_BELOW_VOICE_DB:
                         err(f"musique trop forte dans les pauses : {gd:+.1f} dB sous la voix (max -8 dB)")
                 deltas = [
                     round(float(r["voice_db"]) - float(r["music_db"]), 1)
@@ -716,7 +721,7 @@ def validate(
         else:
             jl = [line for line in journal.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
             info["journal_lines"] = len(jl)
-            if len(jl) < 6:
+            if len(jl) < MIN_JOURNAL_LINES:
                 err(
                     f"JOURNAL.md trop court ({len(jl)} lignes) : trace au moins traitement, look, voix, image, "
                     "revue visuelle, rendu, mix, validation"
