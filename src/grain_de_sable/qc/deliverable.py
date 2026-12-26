@@ -21,6 +21,7 @@ from ..common.paths import repo_root
 from ..common.subprocess_utils import ffprobe_json, run_cmd
 from ..state import registry
 from ..voice import tts as voice_tts
+from ..voice.deliveries import SPEED_FAIL, SPEED_WARN
 from . import audio_qc, review_sheets, video_qc
 
 ROOT = repo_root()
@@ -327,16 +328,19 @@ def validate(
                             "coupe chaque ligne en deux lignes plus courtes (une a deux phrases courtes par ligne), "
                             "regenere avec --force puis relance voice_check.py"
                         )
-                    rushed_err = [str(r.get("id")) for r in plines if float(r.get("speed") or 1.0) > 1.35]
-                    rushed_warn = [str(r.get("id")) for r in plines if 1.26 < float(r.get("speed") or 1.0) <= 1.35]
+                    rushed_err = [str(r.get("id")) for r in plines if float(r.get("speed") or 1.0) > SPEED_FAIL]
+                    rushed_warn = [
+                        str(r.get("id")) for r in plines if SPEED_WARN < float(r.get("speed") or 1.0) <= SPEED_FAIL
+                    ]
                     if rushed_err:
                         err(
-                            f"voix trop acceleree (risque robotique, > x1.35) sur : {', '.join(rushed_err[:6])} — "
+                            f"voix trop acceleree (risque robotique, > x{SPEED_FAIL}) sur : {', '.join(rushed_err[:6])} — "
                             "raccourcis ces phrases, ne force pas speed, et regenere avec --force (max x1.28 recommande)"
                         )
                     elif rushed_warn:
                         warn(
-                            f"voix legerement acceleree (> x1.26) sur : {', '.join(rushed_warn[:6])} — preferer des phrases plus courtes"
+                            f"voix legerement acceleree (> x{SPEED_WARN}) sur : {', '.join(rushed_warn[:6])} — "
+                            "preferer des phrases plus courtes"
                         )
                     deliv_used = pr.get("deliveries_used")
                     if isinstance(deliv_used, list) and len(plines) >= 6 and len(deliv_used) < 3:

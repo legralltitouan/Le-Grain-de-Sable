@@ -223,7 +223,7 @@ Fais une vraie recherche web (outil web/recherche ou `curl`) et garde **au moins
   le retournement en `suspense`, la chute en `triste`. Un cri ou un murmure doit etre justifie par la scene.
 - **Vitesse** : `speed` (optionnel, **0.9 a 1.25**) surcharge la vitesse du preset ligne par ligne
   (atempo, hauteur conservee). Les tons poses ralentissent seuls (0.94–0.96) : ne les compense pas.
-  Au-dessus de 1.25 la voix devient robotique ; au-dela de 1.35 le validateur refuse.
+  Au-dessus de 1.25 la voix devient robotique ; au-dela de 1.32 le validateur refuse.
 - **Blancs** : `pause_before` / `pause_after` en secondes (0 a 0.8 s) pour marquer un silence
   dramatique avant ou apres une ligne (ex. 0.45 s avant une revelation). Entre deux lignes, le
   silence de base est `gap_s` ({{GAP_S}} s). Jamais plus de 1 s sans voix ni mouvement.
@@ -381,7 +381,7 @@ visuelle liee a la phrase est un plan a revoir avant de coder.
    - `text` = sous-titre affiche (chiffres en chiffres). `say` = texte prononce (nombres ecrits en toutes lettres, noms propres simplifies pour une prononciation francaise propre).
    - `voice` : `{{SPEAKER}}` (narrateur, personnages masculins), `vivian` (femme, 2–4 repliques courtes quand une femme parle) ; jamais `aiden`, ni `grave`/`urgence` (retires), ni `murmure`/`peur` avec `ryan`. `delivery` : ton (tableau 2.1 ; interdits avec `ryan` : `grave`, `murmure`, `peur`, `urgence`). `speed` : optionnel, entre 0.9 et 1.25 (par defaut celui du preset : suspense/murmure/doux x0.96, triste x0.95). `pause_before` / `pause_after` : optionnels, en secondes. `instruct` : optionnel, precision de jeu en anglais. `seed` : optionnel, pour rejouer une prise identique.
    - Une ligne = **une phrase ou deux phrases courtes**, 1,5–5 s (jamais plus de 6 s). Les virgules et les points **restent dans le texte** : le modele y place une pause naturelle de 0,2–0,8 s (style des echantillons valides). Evite d'entasser trois phrases ou trois virgules dans une meme ligne ; au-dela de 6 s ou d'un trou de 1,5 s, coupe-la en deux. Ordonne les lignes dans l'ordre de narration.
-   - Par defaut `--rate {{VOICE_RATE}}` (= 0) : **aucun calage force**, le modele garde son rythme naturel (le calage n'accelere jamais au-dela de x1.28 et le validateur refuse au-dela de x1.35). Verifie a la fin du log `[done] ... debit median` : il doit etre entre **3,0 et 5,4 syl/s**, sans ligne sous 1,6 ni au-dessus de 6,4. Les lignes trop longues se raccourcissent (ou se coupent en deux), on n'accelere pas.
+   - Par defaut `--rate {{VOICE_RATE}}` (= 0) : **aucun calage force**, le modele garde son rythme naturel (le calage n'accelere jamais au-dela de x1.28 et le validateur refuse au-dela de x1.32). Verifie a la fin du log `[done] ... debit median` : il doit etre entre **3,0 et 5,4 syl/s**, sans ligne sous 1,6 ni au-dessus de 6,4. Les lignes trop longues se raccourcissent (ou se coupent en deux), on n'accelere pas.
    - Plan de voix : note dans `TREATMENT.md`, pour chaque ligne, la voix, le ton, la vitesse et les blancs choisis (et pourquoi).
 2. Genere la voix :
    ```sh
@@ -411,8 +411,8 @@ visuelle liee a la phrase est un plan a revoir avant de coder.
    le style des echantillons valides). Toute ligne `choppy` (trou >= 1,5 s) est coupee en deux lignes plus
    courtes, puis regeneree avec `--force` (et `voice_check.py` relance). Le validateur **refuse**
    `pause_report.json` absent ou une ligne `choppy`.
-   Le script plafonne l'acceleration a x1.28 (`--max-speed 1.28`, plafond dur 1.32) : au-dela de x1.35 le
-   validateur refuse la ligne (x1.26–1.35 = avertissement). Avec `--rate 0`, aucune ligne ne doit etre
+   Le script plafonne l'acceleration a x1.28 (`--max-speed 1.28`, plafond dur 1.32) : au-dela de x1.32 le
+   validateur refuse la ligne (x1.26–1.32 = avertissement). Avec `--rate 0`, aucune ligne ne doit etre
    acceleree (`rushed_lines` vide) : une ligne trop longue se reecrit plus courte, on ne l'accelere pas.
 4. **Construis la timeline a partir des durees reelles** (`dur.json` + `narration.json`) : la voix dicte le rythme des plans. Les blancs de `pause_before` / `pause_after` sont des respirations : l'image continue de bouger. Aucun temps mort : les plans se coupent sur les accents de la voix, pas apres.
 

@@ -59,7 +59,7 @@ suit les regles ci-dessous.
 - **Voix** : Qwen3-TTS (`ryan` narrateur ; `vivian` femme, 2 a 4 repliques courtes quand une femme parle ;
   jamais `aiden` ni d'autre voix), francais naturel et expressif : **une phrase ou deux phrases courtes par
   ligne** (1,5–5 s, max 6 s), **virgules et points conserves** (pauses naturelles de 0,2–0,8 s, style des
-  echantillons valides), pas de calage force (`--rate 0`), `--max-speed` 1.28 max (refus au-dela de x1.35).
+  echantillons valides), pas de calage force (`--rate 0`), `--max-speed` 1.28 max (refus au-dela de x1.32).
   Alterne voix et tons selon le contexte (au moins 3–4 tons distincts par film : suspense pour un lieu calme
   ou un secret, cri pour un eclat, triste, colere, moqueur, narration, normal ; vivian : doux, murmure, peur, cri).
   **Modes interdits avec `ryan` : `grave`, `murmure`, `peur`, `urgence`** (trop lents/robotiques, retour du

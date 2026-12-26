@@ -207,7 +207,7 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   conserves : le modele y place ses pauses naturelles (0,2–0,8 s). Le validateur refuse une voix trop lente
   (debit median < 3,0 syll/s, ligne < 1,6 syll/s ou > 6,0 s) ou un trou interne >= 1,5 s
   (`film/voice/pause_report.json`, bloquant : toute ligne `choppy` est coupee en deux). Chaque ligne est
-  generee en 3 prises ; acceleration plafonnee a x1.28, refus au-dela de x1.35. Voix : `ryan` narrateur,
+  generee en 3 prises ; acceleration plafonnee a x1.28, refus au-dela de x1.32. Voix : `ryan` narrateur,
   `vivian` pour 2 a 4 repliques feminines courtes quand une femme parle (`aiden` ecarte : accent anglais).
 - **Animation sans bug** : personnages complets et colores des le premier plan, poses credibles
   (chute = pose au sol dediee), figurants dessines proprement (jamais de batons/blobs), transitions

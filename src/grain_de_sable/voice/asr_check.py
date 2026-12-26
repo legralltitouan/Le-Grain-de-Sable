@@ -1,25 +1,27 @@
 #!/usr/bin/env python3
-"""Verification de la voix generee (Qwen3-ASR via speech.cpp).
+"""Verification de la voix generee (Qwen3-ASR via speech.cpp ou speech serve).
 
 Usage :
   python3 scripts/voice_check.py --lines voice/lines.json --voice-dir voice \
       [--report voice/asr_report.json] [--language fr] [--model qwen3-asr-0.6b] \
-      [--threshold 0.86] [--speech-bin ...]
+      [--threshold 0.86] [--speech-bin ...] [--device auto] [--threads N] [--timeout 300]
 
-Transcrit chaque <id>.wav et compare au texte attendu (normalise : minuscules, sans accents
-ni ponctuation, nombres en chiffres conserves). Code 0 si toutes les lignes passent, 1 sinon.
+Transcrit chaque <id>.wav et compare au texte attendu avec la normalisation francaise unifiee
+(text_norm_fr : memes regles que le TTS). Respecte SPEECH_DEVICE / SPEECH_THREADS / timeout.
+Chaque ligne du rapport porte le SHA-256 du WAV verifie. Code 0 si toutes les lignes passent, 1 sinon.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import subprocess
-from difflib import SequenceMatcher
+import os
 from pathlib import Path
 
-from ..common.text import normalize_for_asr
-from .tts import find_speech_bin
+from ..common.fs import atomic_write_text, sha256_file
+from ..common.paths import repo_root
+from .speech_server import SpeechSession, find_speech_bin
+from .text_norm_fr import similarity
 
 
 def main() -> int:
@@ -31,7 +33,9 @@ def main() -> int:
     ap.add_argument("--model", default="qwen3-asr-0.6b")
     ap.add_argument("--threshold", type=float, default=0.86)
     ap.add_argument("--speech-bin", default="")
-    ap.add_argument("--device", default="cpu")
+    ap.add_argument("--device", default=os.environ.get("SPEECH_DEVICE", "cpu"))
+    ap.add_argument("--threads", type=int, default=int(os.environ.get("SPEECH_THREADS", "0")) or None)
+    ap.add_argument("--timeout", type=float, default=float(os.environ.get("SPEECH_ASR_TIMEOUT", "300")))
     args = ap.parse_args()
 
     lines = json.loads(Path(args.lines).read_text(encoding="utf-8"))
@@ -40,43 +44,45 @@ def main() -> int:
     results = []
     ok_all = True
 
-    for ln in lines:
-        lid = str(ln["id"])
-        wav = vdir / f"{lid}.wav"
-        expected = str(ln.get("asr") or ln.get("say") or ln.get("text") or "")
-        if not wav.is_file():
-            results.append({"id": lid, "ok": False, "error": "wav manquant", "expected": expected})
-            ok_all = False
-            continue
-        cmd = [speech, "asr", args.model, "--format", "json"]
-        if args.device:
-            cmd += ["--device", args.device]
-        cmd += [str(wav)]
-        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        heard = ""
-        try:
-            obj = json.loads((p.stdout or "").strip().splitlines()[-1])
-            heard = str(obj.get("text") or "")
-        except Exception:
-            heard = (p.stdout or "").strip()
-        ne, nh = normalize_for_asr(expected), normalize_for_asr(heard)
-        sim = SequenceMatcher(None, ne, nh).ratio() if (ne or nh) else 0.0
-        ok = p.returncode == 0 and sim >= args.threshold
-        ok_all = ok_all and ok
-        results.append(
-            {
-                "id": lid,
-                "ok": ok,
-                "similarity": round(sim, 3),
-                "expected": expected,
-                "heard": heard,
-                "returncode": p.returncode,
-            }
-        )
-        print(
-            f"[{'ok' if ok else 'KO'}] {lid} sim={sim:.2f} | attendu: {expected[:60]} | entendu: {heard[:60]}",
-            flush=True,
-        )
+    session = SpeechSession(
+        speech,
+        asr_model=args.model,
+        device=args.device or None,
+        threads=args.threads,
+        request_timeout=args.timeout,
+    )
+    with session:
+        for ln in lines:
+            lid = str(ln["id"])
+            wav = vdir / f"{lid}.wav"
+            expected = str(ln.get("asr") or ln.get("say") or ln.get("text") or "")
+            if not wav.is_file():
+                results.append({"id": lid, "ok": False, "error": "wav manquant", "expected": expected})
+                ok_all = False
+                continue
+            res = session.transcribe(wav, timeout=args.timeout)
+            heard = str(res.get("text") or "")
+            rc = int(res.get("returncode", -1))
+            sim = similarity(expected, heard) if rc == 0 else 0.0
+            ok = rc == 0 and sim >= args.threshold
+            ok_all = ok_all and ok
+            results.append(
+                {
+                    "id": lid,
+                    "ok": ok,
+                    "similarity": round(sim, 3),
+                    "expected": expected,
+                    "heard": heard,
+                    "returncode": rc,
+                    "wav_sha256": sha256_file(wav),
+                    "source": res.get("source", ""),
+                }
+            )
+            print(
+                f"[{'ok' if ok else 'KO'}] {lid} sim={sim:.2f} ({res.get('source', '?')}) | "
+                f"attendu: {expected[:60]} | entendu: {heard[:60]}",
+                flush=True,
+            )
 
     report = {
         "ok": ok_all,
@@ -86,9 +92,9 @@ def main() -> int:
         "lines": results,
     }
     report_path = Path(args.report) if args.report else vdir / "asr_report.json"
-    report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    atomic_write_text(report_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     print(f"VOICE CHECK: {'PASS' if ok_all else 'FAIL'} -> {report_path}")
+    repo_root()  # racine du depot resolue (coherence des chemins relatifs)
     return 0 if ok_all else 1
 
 

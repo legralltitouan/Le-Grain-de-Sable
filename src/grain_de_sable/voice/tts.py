@@ -45,25 +45,40 @@ ligne, blancs compris) pour caler la timeline et les sous-titres.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
 import time
 import wave
 from array import array
-from difflib import SequenceMatcher
 from pathlib import Path
 
 from ..common.paths import MissingBinaryError, find_bin
-from ..common.text import digits_to_words, normalize_for_asr, strip_accents
 from ..qc.audio_qc import count_syllables
+from . import vad as _vad
+from .deliveries import (
+    DEFAULT_VOICE,
+    DELIVERIES,
+    QWEN_VOICES,
+    SPEED_FAIL,
+    SPEED_HARD_MAX,
+    SPEED_MAX,
+    SPEED_MIN,
+    SPEED_WARN,
+    delivery_problem,
+    normalize_delivery,
+    speed_problem,
+    speed_warning,
+)
+from .speech_server import SpeechSession, asr_cli, find_speech_bin
+from .text_norm_fr import prepare_french_tts_text
+from .text_norm_fr import similarity as text_similarity
 
 DEFAULT_MODEL = "qwen3-tts-1.7b"
 DEFAULT_RATE = 0.0  # 0 = pas de calage force : rythme naturel du modele et pauses des virgules
-DEFAULT_VOICE = "ryan"
 DEFAULT_LANG = "fr"
 SAMPLE_RATE = 24000
 DEFAULT_BASE_INSTRUCT = (
@@ -71,139 +86,10 @@ DEFAULT_BASE_INSTRUCT = (
     "expressive film narration. Never speak English."
 )
 
-QWEN_VOICES = ("aiden", "dylan", "eric", "ono_anna", "ryan", "serena", "sohee", "uncle_fu", "vivian")
-
-# Preset de jeu : nom -> (direction de jeu ajoutee a l'instruction de base, vitesse par defaut)
-# Ces directions sont celles des echantillons de voix valides (base 2d4abf1 + "dramatic pauses" pour
-# les tons poses). Le tempo naturel vient du modele (`--rate 0`) ; les tons poses ralentissent
-# legerement via atempo ; les pauses viennent des virgules et des points conserves dans le texte.
-DELIVERIES: dict[str, tuple[str, float]] = {
-    "narration": ("Natural, engaging storytelling delivery, steady, vivid and clear.", 1.0),
-    "normal": ("Natural conversational delivery, clear and relaxed.", 1.0),
-    "murmure": ("Whispered softly, breathy, secretive and intimate. Dramatic pauses between sentences.", 0.96),
-    "cri": ("Shout this line loud and alarmed, at full voice, with raw urgency.", 1.04),
-    "peur": ("Frightened and breathless, the voice trembling with fear, steady and continuous.", 1.04),
-    "suspense": ("Low, hushed and tense, dark and mysterious, dramatic weight.", 0.96),
-    "doux": ("Soft, warm and gentle, tender and intimate.", 0.96),
-    "triste": ("Sad and heavy-hearted, subdued and mournful.", 0.95),
-    "colere": ("Angry and forceful, sharp and intense, barely contained fury.", 1.05),
-    "moqueur": ("Smug and mocking, light and teasing, with a sly smile in the voice.", 1.02),
-}
-
-# Modes retires (25/12, retour utilisateur sur le show de voix) : `grave` et `urgence` ne s'utilisent
-# plus ; `murmure` et `peur` sont reserves a `vivian`. Avec `ryan`, ces tons sont juges trop lents,
-# desagreables et robotiques.
-RETIRED_DELIVERIES = ("grave", "urgence")
-FORBIDDEN_BY_VOICE: dict[str, tuple[str, ...]] = {"ryan": ("murmure", "peur")}
-
-DELIVERY_ALIASES = {
-    "neutre": "normal",
-    "calme": "normal",
-    "chuchote": "murmure",
-    "chuchoter": "murmure",
-    "chuchotement": "murmure",
-    "whisper": "murmure",
-    "crie": "cri",
-    "crier": "cri",
-    "shout": "cri",
-    "tendre": "doux",
-    "effroi": "peur",
-    "ironique": "moqueur",
-    "sarcastique": "moqueur",
-}
-
-
-def prepare_french_tts_text(text: str) -> str:
-    """Normalise un texte pour une prononciation francaise propre, sans casser le rythme.
-
-    Nombres, symboles et abreviations passent en toutes lettres ; guillemets, parentheses et tirets
-    sont retires ; les virgules, points et points d'interrogation sont CONSERVES : le modele y place
-    des pauses naturelles (style des echantillons de voix valides).
-    """
-    t = str(text or "").strip()
-    if not t:
-        return t
-    # Symboles et abreviations courantes
-    replacements = [
-        (r"(\d+)\s*%", r"\1 pour cent"),
-        (r"(\d+)\s*€", r"\1 euros"),
-        (r"(\d+)\s*\$", r"\1 dollars"),
-        (r"(\d+)\s*°\s*C\b", r"\1 degrés"),
-        (r"(\d+)\s*km/h\b", r"\1 kilomètres heure"),
-        (r"(\d+)\s*km\b", r"\1 kilomètres"),
-        (r"\bM\.\s+", "Monsieur "),
-        (r"\bMme\s+", "Madame "),
-        (r"\bDr\s+", "Docteur "),
-        (r"\b1er\b", "premier"),
-        (r"\b1ère\b", "première"),
-        (r"\s*&\s*", " et "),
-    ]
-    for pat, rep in replacements:
-        t = re.sub(pat, rep, t, flags=re.IGNORECASE)
-    # Retire seulement guillemets, parentheses et tirets ; virgules, points et deux-points restent
-    t = re.sub(r"[—–]+", " ", t)
-    t = re.sub(r"…+", ".", t)
-    t = re.sub(r"[()\[\]«»\"]", " ", t)
-    # Convertit les nombres restants en toutes lettres pour eviter une lecture anglaise
-    t = digits_to_words(t)
-    t = re.sub(r"\s+", " ", t)
-    t = re.sub(r"\s+([,.;:!?])", r"\1", t)
-    t = re.sub(r"([,.;:!?])(?=\S)", r"\1 ", t)
-    t = t.strip()
-    if t and t[-1] not in ".!?":
-        t += "."
-    return t
-
-
-def normalize_delivery(value: object) -> str:
-    raw = strip_accents(str(value or "narration").strip().lower())
-    raw = DELIVERY_ALIASES.get(raw, raw)
-    if raw not in DELIVERIES:
-        sys.exit(f"qwen_tts: delivery '{value}' inconnu (connus : {', '.join(DELIVERIES)})")
-    return raw
-
-
-def delivery_problem(voice: object, delivery: object) -> str | None:
-    """Raison du refus d'un couple voix/delivery (mode retire ou interdit avec cette voix), sinon None."""
-    v = str(voice or DEFAULT_VOICE).strip().lower()
-    raw = strip_accents(str(delivery or "narration").strip().lower())
-    d = DELIVERY_ALIASES.get(raw, raw)
-    if d in RETIRED_DELIVERIES:
-        return (
-            f"delivery '{delivery}' retire (juge trop lent et robotique ; jamais utilise) — "
-            f"tons valides : {', '.join(DELIVERIES)}"
-        )
-    if d not in DELIVERIES:
-        return f"delivery '{delivery}' inconnu (connus : {', '.join(DELIVERIES)})"
-    if d in FORBIDDEN_BY_VOICE.get(v, ()):
-        allowed = ", ".join(k for k in DELIVERIES if k not in FORBIDDEN_BY_VOICE.get(v, ()))
-        return (
-            f"delivery '{d}' interdit avec la voix '{v}' (juge trop lent et robotique ; reserve a vivian) — "
-            f"tons de {v} : {allowed}"
-        )
-    return None
-
-
-def find_speech_bin(explicit: str | None = None) -> str:
-    fallback = [
-        os.path.expanduser("~/.local/bin/speech"),
-        os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "speech", "speech.exe"),
-    ]
-    try:
-        return find_bin(
-            "speech",
-            "speech.exe",
-            env_var="SPEECH_BIN",
-            extra_candidates=[explicit] if explicit else None,
-            fallback_candidates=fallback,
-        )
-    except MissingBinaryError:
-        sys.exit(
-            "qwen_tts: binaire `speech` introuvable.\n"
-            "  Linux/macOS : bash scripts/install_speechcpp.sh\n"
-            "  Windows     : telecharger speech-<version>-windows-x64-vulkan.zip (github.com/nyosegawa/speech.cpp/releases)\n"
-            "  ou definir SPEECH_BIN=/chemin/vers/speech"
-        )
+# Voix, tons et plages de vitesse : source unique dans voice/deliveries.py (re-exportee ici).
+# text_norm_fr.py : normalisation FR unifiee (tts_text / asr_expected coherents).
+# speech_server.py : speech serve loopback + repli CLI transparent.
+# vad.py : Silero VAD (speech vad) + repli silencedetect corrige EOF.
 
 
 def find_ffmpeg() -> str:
@@ -308,98 +194,58 @@ def apply_speed(src: Path, dst: Path, speed: float) -> None:
 
 
 def detect_internal_pauses(
-    wav: Path, dur: float, noise_db: float = -38.0, min_dur: float = 0.15, edge_s: float = 0.12
+    wav: Path,
+    dur: float,
+    noise_db: float = -38.0,
+    min_dur: float = 0.15,
+    edge_s: float = 0.12,
+    speech_bin: str | None = None,
+    device: str | None = None,
+    threads: int | None = None,
 ) -> list[list[float]]:
-    """Trous de parole internes d'une ligne : silences >= min_dur hors debut et fin de la ligne.
-
-    Retourne [[debut_s, duree_s], ...] ; un trou >= 0.42 s donne une voix sacadee (phrase coupee).
-    """
-    p = subprocess.run(
-        [
-            find_ffmpeg(),
-            "-hide_banner",
-            "-nostats",
-            "-i",
-            str(wav),
-            "-af",
-            f"silencedetect=noise={noise_db}dB:d={min_dur}",
-            "-f",
-            "null",
-            "-",
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
+    """Trous de parole internes : Silero VAD si dispo, sinon silencedetect (EOF gere)."""
+    return _vad.detect_internal_pauses(
+        Path(wav),
+        dur,
+        min_dur=min_dur,
+        edge_s=edge_s,
+        noise_db=noise_db,
+        speech_bin=speech_bin,
+        device=device,
+        threads=threads,
     )
-    pauses: list[list[float]] = []
-    for m in re.finditer(r"silence_end:\s*(\d+(?:\.\d+)?)\s*\|\s*silence_duration:\s*(\d+(?:\.\d+)?)", p.stderr or ""):
-        end, d = float(m.group(1)), float(m.group(2))
-        start = end - d
-        if d >= min_dur and start > edge_s and end < dur - edge_s:
-            pauses.append([round(start, 2), round(d, 2)])
-    return pauses
 
 
-def asr_similarity(speech: str, model: str, wav: Path, expected: str, device: str | None = None) -> float | None:
-    """Similarite Qwen3-ASR entre le texte attendu et la prise ; None si l'ASR est indisponible."""
-    cmd = [speech, "asr", model, "--format", "json"]
-    if device:
-        cmd += ["--device", device]
-    cmd.append(str(wav))
-    try:
-        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
-    except Exception:  # noqa: BLE001
-        return None
-    if p.returncode != 0:
-        return None
-    heard = ""
-    try:
-        obj = json.loads((p.stdout or "").strip().splitlines()[-1])
-        heard = str(obj.get("text") or "")
-    except Exception:  # noqa: BLE001
-        heard = (p.stdout or "").strip()
-    ne, nh = normalize_for_asr(expected), normalize_for_asr(heard)
-    if not ne or not nh:
-        return None
-    return SequenceMatcher(None, ne, nh).ratio()
+def line_cache_hash(ln: dict, *, voice: str, delivery: str, model: str) -> str:
+    """Empreinte de cache d'une ligne : texte, say, voix, ton, vitesse, seed, modele."""
+    payload = {
+        "text": ln.get("text"),
+        "say": ln.get("say"),
+        "voice": voice,
+        "delivery": delivery,
+        "speed": ln.get("speed"),
+        "seed": ln.get("seed"),
+        "model": model,
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def synth_line(
+def asr_similarity(
     speech: str,
     model: str,
-    voice: str,
-    lang: str,
-    instruct: str,
-    seed: int,
-    text: str,
-    out_tmp: Path,
-    device: str | None,
-    threads: int | None,
-    retries: int = 2,
-) -> None:
-    base = [speech, "tts", model, "--voice", voice, "--language", lang, "--seed", str(seed), "-o", str(out_tmp)]
-    if instruct:
-        base += ["--instructions", instruct]
-    if device:
-        base += ["--device", device]
-    if threads:
-        base += ["--threads", str(threads)]
-    last_err = ""
-    rc = -1
-    for attempt in range(retries + 1):
-        cmd = base[:]
-        if attempt:
-            # nouveau seed pour eviter une generation pathologique
-            cmd[cmd.index("--seed") + 1] = str(seed + attempt * 7919)
-        cmd += ["--", text]
-        p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        rc = p.returncode
-        if p.returncode == 0 and out_tmp.is_file() and out_tmp.stat().st_size > 1000:
-            return
-        last_err = (p.stderr or p.stdout or "").strip()[-400:]
-        time.sleep(1.0)
-    raise RuntimeError(f"speech a echoue (code {rc}) : {last_err}")
+    wav: Path,
+    expected: str,
+    device: str | None = None,
+    threads: int | None = None,
+    timeout: float = 300.0,
+) -> float | None:
+    """Similarite Qwen3-ASR (repli CLI) ; None si l'ASR est indisponible."""
+    res = asr_cli(speech, model, Path(wav), device=device, threads=threads, timeout=timeout)
+    if res.get("returncode") != 0 or not str(res.get("text") or "").strip():
+        return None
+    sim = text_similarity(expected, str(res["text"]))
+    return sim if sim > 0 else None
 
 
 def main() -> int:
@@ -422,7 +268,7 @@ def main() -> int:
         "--speed",
         type=float,
         default=float(os.environ.get("TTS_SPEED", "1.0")),
-        help="multiplicateur de vitesse des presets (>= 1.0 ; 1.0 = rythme du modele)",
+        help=f"multiplicateur de vitesse des presets ({SPEED_MIN}-{SPEED_MAX} ; 1.0 = rythme du modele)",
     )
     ap.add_argument(
         "--rate",
@@ -439,14 +285,20 @@ def main() -> int:
     ap.add_argument(
         "--max-speed",
         type=float,
-        default=1.28,
-        help="vitesse totale maximale (defaut 1.28 ; au-dela, reecrire la ligne plus courte)",
+        default=float(SPEED_HARD_MAX),
+        help=f"vitesse totale maximale (defaut {SPEED_HARD_MAX} ; refus au-dela de {SPEED_FAIL})",
     )
     ap.add_argument(
         "--min-speed",
         type=float,
-        default=0.9,
-        help="vitesse totale minimale (defaut 0.9 : les presets poses ralentissent jusqu'a 0.9)",
+        default=SPEED_MIN,
+        help=f"vitesse totale minimale (defaut {SPEED_MIN} : les presets poses ralentissent jusqu'a {SPEED_MIN})",
+    )
+    ap.add_argument(
+        "--asr-timeout",
+        type=float,
+        default=float(os.environ.get("SPEECH_ASR_TIMEOUT", "300")),
+        help="timeout d'une transcription ASR en secondes (defaut 300)",
     )
     ap.add_argument("--gap", type=float, default=0.28, help="silence de base entre deux lignes pour --concat (s)")
     ap.add_argument("--concat", default="", help="ecrit aussi la piste concatenee vers ce WAV (+ <concat>.json)")
@@ -483,13 +335,14 @@ def main() -> int:
     voice_default = str(args.voice).strip().lower()
     if voice_default not in QWEN_VOICES:
         sys.exit(f"qwen_tts: voix '{args.voice}' inconnue (connues : {', '.join(QWEN_VOICES)})")
-    if not 0.9 <= args.speed <= 2.0:
-        sys.exit("qwen_tts: --speed doit etre entre 0.9 et 2.0")
-    if args.max_speed > 1.35:
+    if not SPEED_MIN <= args.speed <= SPEED_MAX:
+        sys.exit(f"qwen_tts: --speed doit etre entre {SPEED_MIN} et {SPEED_MAX}")
+    if args.max_speed > SPEED_FAIL:
         print(
-            f"qwen_tts: --max-speed {args.max_speed} trop eleve (risque de voix robotique), plafonne a 1.32", flush=True
+            f"qwen_tts: --max-speed {args.max_speed} trop eleve (risque de voix robotique), plafonne a {SPEED_FAIL}",
+            flush=True,
         )
-        args.max_speed = 1.32
+        args.max_speed = SPEED_FAIL
     if args.max_speed < args.min_speed:
         sys.exit("qwen_tts: --max-speed doit etre >= --min-speed")
     if args.takes < 1:
@@ -523,43 +376,38 @@ def main() -> int:
         except Exception:
             durations = {}
 
+    prev_entries: dict[str, dict] = {}
+    prev_report_path = out / "tts_report.json"
+    if prev_report_path.is_file() and not args.force:
+        try:
+            prev_data = json.loads(prev_report_path.read_text(encoding="utf-8"))
+            raw_lines = prev_data.get("lines") if isinstance(prev_data, dict) else None
+            for entry in raw_lines if isinstance(raw_lines, list) else []:
+                if isinstance(entry, dict) and entry.get("id"):
+                    prev_entries[str(entry["id"])] = entry
+        except Exception:  # noqa: BLE001
+            prev_entries = {}
+
     t0 = time.time()
     total_audio = 0.0
     used_voices: set[str] = set()
     used_speeds: dict[str, float] = {}
     syl_counts: dict[str, int] = {}
     pause_info: dict[str, dict] = {}
+    tts_entries: dict[str, dict] = {}
     asr_fail = 0
-    with tempfile.TemporaryDirectory(prefix="qwen_tts_") as td:
+    asr_disabled_reason = ""
+    session = SpeechSession(
+        speech,
+        tts_model=args.model,
+        asr_model=args.asr_model if args.takes > 1 else None,
+        device=args.device or None,
+        threads=args.threads,
+    )
+    with tempfile.TemporaryDirectory(prefix="qwen_tts_") as td, session:
         for i, ln in enumerate(lines):
             lid = str(ln["id"])
             raw_text = str(ln.get("say") or ln.get("text"))
-            text = prepare_french_tts_text(raw_text)
-            wav_path = out / f"{lid}.wav"
-            syll = count_syllables(text)
-            syl_counts[lid] = syll
-            if wav_path.is_file() and lid in durations and not args.force:
-                print(f"[skip] {lid} {durations[lid]:.2f}s (deja genere)")
-                total_audio += float(durations[lid])
-                used_speeds.setdefault(
-                    lid,
-                    round(
-                        float(ln.get("speed", DELIVERIES[normalize_delivery(ln.get("delivery"))][1] * args.speed)), 3
-                    ),
-                )
-                d_skip = float(durations[lid])
-                ps = detect_internal_pauses(wav_path, d_skip)
-                mp = max((p[1] for p in ps), default=0.0)
-                pause_info[lid] = {
-                    "dur": round(d_skip, 3),
-                    "max_pause_s": mp,
-                    "pauses": ps,
-                    "choppy": mp >= args.max_pause,
-                    "asr_similarity": None,
-                    "takes": 0,
-                    "speed": used_speeds.get(lid),
-                }
-                continue
             line_voice = str(ln.get("voice") or voice_default).strip().lower()
             if line_voice not in QWEN_VOICES:
                 sys.exit(f"qwen_tts: ligne {lid} : voix '{line_voice}' inconnue (connues : {', '.join(QWEN_VOICES)})")
@@ -569,8 +417,61 @@ def main() -> int:
             delivery = normalize_delivery(ln.get("delivery"))
             preset_instruct, preset_speed = DELIVERIES[delivery]
             speed_req = float(ln.get("speed", preset_speed * args.speed))
-            if not 0.5 <= speed_req <= 2.0:
-                sys.exit(f"qwen_tts: ligne {lid} : speed {speed_req} hors limites (0.5 a 2.0)")
+            if "speed" in ln:
+                sp_problem = speed_problem(speed_req, explicit=True)
+                if sp_problem:
+                    sys.exit(f"qwen_tts: ligne {lid} : {sp_problem}")
+                sp_warn = speed_warning(speed_req)
+                if sp_warn:
+                    print(f"qwen_tts: ligne {lid} : {sp_warn}", flush=True)
+            elif speed_req < SPEED_MIN:
+                speed_req = SPEED_MIN
+            line_lang = str(ln.get("language") or args.language)
+            line_hash = line_cache_hash(ln, voice=line_voice, delivery=delivery, model=args.model)
+            text = prepare_french_tts_text(raw_text)
+            wav_path = out / f"{lid}.wav"
+            syll = count_syllables(text)
+            syl_counts[lid] = syll
+            prev_entry = prev_entries.get(lid)
+            if (
+                wav_path.is_file()
+                and lid in durations
+                and not args.force
+                and prev_entry is not None
+                and prev_entry.get("hash") == line_hash
+            ):
+                d_skip = float(durations[lid])
+                print(f"[skip] {lid} {d_skip:.2f}s (deja genere, hash inchange)", flush=True)
+                total_audio += d_skip
+                used_voices.add(line_voice)
+                prev_pauses = prev_entry.get("pauses")
+                if isinstance(prev_pauses, list):
+                    ps = [
+                        [float(p[0]), float(p[1])] for p in prev_pauses if isinstance(p, (list, tuple)) and len(p) == 2
+                    ]
+                    mp = max((p[1] for p in ps), default=0.0)
+                else:
+                    ps = detect_internal_pauses(
+                        wav_path,
+                        d_skip,
+                        speech_bin=speech,
+                        device=args.device or None,
+                        threads=args.threads,
+                    )
+                    mp = max((p[1] for p in ps), default=0.0)
+                used_speeds.setdefault(lid, round(float(prev_entry.get("speed") or speed_req), 3))
+                pause_info[lid] = {
+                    "dur": round(d_skip, 3),
+                    "max_pause_s": mp,
+                    "pauses": ps,
+                    "choppy": mp >= args.max_pause,
+                    "asr_similarity": prev_entry.get("asr_similarity"),
+                    "takes": int(prev_entry.get("takes") or 0),
+                    "speed": used_speeds.get(lid),
+                    "hash": line_hash,
+                }
+                tts_entries[lid] = dict(pause_info[lid])
+                continue
             extra = str(ln.get("instruct") or "").strip()
             instruct = " ".join(x for x in (base_instruct, preset_instruct, extra) if x)
             seed = int(ln.get("seed", args.seed + i))
@@ -584,17 +485,14 @@ def main() -> int:
             best: dict | None = None
             for take in range(n_takes):
                 take_seed = seed + take * 7919
-                synth_line(
-                    speech,
-                    args.model,
-                    line_voice,
-                    str(ln.get("language") or args.language),
-                    instruct,
-                    take_seed,
-                    text,
-                    tmp,
-                    args.device or None,
-                    args.threads,
+                session.synthesize(
+                    text=text,
+                    voice=line_voice,
+                    language=line_lang,
+                    instruct=instruct,
+                    seed=take_seed,
+                    out_wav=tmp,
+                    timeout=args.asr_timeout * 2,
                 )
                 raw_samples, sr, _ = read_wav(tmp)
                 raw_samples = trim_silence(raw_samples, sr)
@@ -617,13 +515,36 @@ def main() -> int:
                 samples = trim_silence(samples, sr)
                 write_wav(cand, samples, sr)
                 d_c = len(samples) / sr
-                pauses = detect_internal_pauses(cand, d_c)
+                pauses = detect_internal_pauses(
+                    cand,
+                    d_c,
+                    speech_bin=speech,
+                    device=args.device or None,
+                    threads=args.threads,
+                )
                 max_pause = max((p[1] for p in pauses), default=0.0)
                 pause_bad = max_pause >= args.max_pause
                 sim = None
-                if n_takes > 1 and asr_fail < 2:
-                    sim = asr_similarity(speech, args.asr_model, cand, expected_asr, args.device or None)
-                    asr_fail = asr_fail + 1 if sim is None else 0
+                if n_takes > 1 and not asr_disabled_reason:
+                    res = session.transcribe(cand, timeout=args.asr_timeout)
+                    heard = str(res.get("text") or "")
+                    if res.get("returncode") == 0 and heard.strip():
+                        raw_sim = text_similarity(expected_asr, heard)
+                        sim = raw_sim if raw_sim > 0 else None
+                        asr_fail = 0
+                    else:
+                        asr_fail += 1
+                        err_msg = str(res.get("error") or f"code {res.get('returncode')}")
+                        print(
+                            f"[asr] echec transcription {lid} ({err_msg}) : note ASR absente pour cette prise",
+                            flush=True,
+                        )
+                        if asr_fail >= 2:
+                            asr_disabled_reason = f"2 echecs ASR consecutifs ({err_msg})"
+                            print(
+                                f"[asr] ATTENTION selection ASR desactivee pour les lignes restantes : {asr_disabled_reason}",
+                                flush=True,
+                            )
                 asr_bad = sim is not None and sim < args.min_asr
                 score = (
                     0 if pause_bad else 1,
@@ -666,7 +587,9 @@ def main() -> int:
                 "asr_similarity": round(sim, 3) if sim is not None else None,
                 "takes": best["take"],
                 "speed": total_speed,
+                "hash": line_hash,
             }
+            tts_entries[lid] = dict(pause_info[lid])
             extra_txt = ""
             if best["take"] > 1:
                 extra_txt += f", prises {best['take']}"
@@ -687,10 +610,22 @@ def main() -> int:
             # sauvegarde incrementale
             dur_path.write_text(json.dumps(durations, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
+    # rapport TTS (cache par hash, prises, scores ASR) : ecrit avant les autres rapports
+    ordered_tts = [{"id": str(ln["id"]), **tts_entries[str(ln["id"])]} for ln in lines if str(ln["id"]) in tts_entries]
+    tts_report = {
+        "model": args.model,
+        "voice_default": voice_default,
+        "takes_requested": args.takes,
+        "asr_selection": "disabled" if asr_disabled_reason else ("enabled" if args.takes > 1 else "off"),
+        "asr_disabled_reason": asr_disabled_reason,
+        "lines": ordered_tts,
+    }
+    (out / "tts_report.json").write_text(json.dumps(tts_report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
     # rapport des trous de parole (voix sacadee) + selection ASR des prises + expressivite
     ordered_pause = [{"id": str(ln["id"]), **pause_info[str(ln["id"])]} for ln in lines if str(ln["id"]) in pause_info]
     choppy_ids = [r["id"] for r in ordered_pause if r.get("choppy")]
-    rushed_ids = [r["id"] for r in ordered_pause if float(r.get("speed") or 1.0) > 1.26]
+    rushed_ids = [r["id"] for r in ordered_pause if float(r.get("speed") or 1.0) > SPEED_WARN]
     used_deliveries = sorted({normalize_delivery(ln.get("delivery")) for ln in lines})
     pause_report = {
         "threshold_s": args.max_pause,
@@ -706,7 +641,7 @@ def main() -> int:
     )
     if rushed_ids:
         print(
-            f"[voix] ATTENTION lignes trop accelerees (> x1.26) : {', '.join(rushed_ids)} — "
+            f"[voix] ATTENTION lignes trop accelerees (> x{SPEED_WARN}) : {', '.join(rushed_ids)} — "
             f"raccourcis ces phrases (ou change delivery/seed), ne force pas speed",
             flush=True,
         )

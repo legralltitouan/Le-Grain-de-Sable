@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "description": "Regles de prononciation francaise partagees par tts_text() et asr_expected() (Lot 5).",
+  "abbreviations": [
+    {"pattern": "(?i)\\bMme\\.?\\s+", "replacement": "Madame "},
+    {"pattern": "(?i)\\bM\\.\\s+", "replacement": "Monsieur "},
+    {"pattern": "(?i)\\bMr\\.?\\s+", "replacement": "Monsieur "},
+    {"pattern": "(?i)\\bDr\\.?\\s+", "replacement": "Docteur "}
+  ],
+  "symbols": [
+    {"pattern": "(\\d+(?:[.,]\\d+)?)\\s*%", "replacement": "\\1 pour cent"},
+    {"pattern": "(\\d+(?:[.,]\\d+)?)\\s*€", "replacement": "\\1 euros"},
+    {"pattern": "(\\d+(?:[.,]\\d+)?)\\s*\\$", "replacement": "\\1 dollars"},
+    {"pattern": "(\\d+(?:[.,]\\d+)?)\\s*°\\s*C\\b", "replacement": "\\1 degrés"},
+    {"pattern": "(\\d+(?:[.,]\\d+)?)\\s*km/h\\b", "replacement": "\\1 kilomètres heure"},
+    {"pattern": "(\\d+(?:[.,]\\d+)?)\\s*km\\b", "replacement": "\\1 kilomètres"},
+    {"pattern": "(?i)\\b1er\\b", "replacement": "premier"},
+    {"pattern": "(?i)\\b1ère\\b", "replacement": "première"},
+    {"pattern": "\\s*&\\s*", "replacement": " et "}
+  ],
+  "proper_names": [
+    {"pattern": "(?i)\\bMary Celeste\\b", "replacement": "Mari Celeste"},
+    {"pattern": "(?i)\\bDei Gratia\\b", "replacement": "Déi Gratsia"}
+  ]
+}

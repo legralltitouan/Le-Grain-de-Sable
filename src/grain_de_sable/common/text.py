@@ -70,26 +70,76 @@ def _below_1000(n: int) -> str:
     return head + " " + _below_100(rest)
 
 
+_SCALES: tuple[tuple[int, str], ...] = (
+    (10**15, "billiard"),
+    (10**12, "billion"),
+    (10**9, "milliard"),
+    (10**6, "million"),
+)
+
+
 def number_to_french(n: int) -> str:
+    """Nombre entier en francais (jusqu'aux billiards ; au-dela, chiffre par chiffre).
+
+    Corrige le bug historique des nombres >= 7 chiffres (1000000 -> "cent mille zero") :
+    la conversion porte sur le nombre entier, jamais sur des blocs de 6 chiffres.
+    """
     if n < 0:
         return "moins " + number_to_french(-n)
     if n < 1000:
         return _below_1000(n)
     if n < 1_000_000:
-        thousands, rest = n // 1000, n % 1000
+        thousands, rest = divmod(n, 1000)
         head = "mille" if thousands == 1 else _below_1000(thousands) + " mille"
         return head + (" " + _below_1000(rest) if rest else "")
-    return str(n)  # au-dela, on laisse les chiffres
+    if n >= 1000 * 10**15:
+        return " ".join(_UNITS[int(c)] for c in str(n))
+    parts: list[str] = []
+    remaining = n
+    for scale, name in _SCALES:
+        if remaining >= scale:
+            count, remaining = divmod(remaining, scale)
+            if count == 1:
+                parts.append("un " + name)
+            else:
+                parts.append(number_to_french(count) + " " + name + "s")
+    if remaining:
+        parts.append(number_to_french(remaining))
+    return " ".join(parts)
+
+
+def _decimal_to_words(whole: str, frac: str) -> str:
+    head = _digits_chunk_to_words(whole)
+    tail = " ".join(_UNITS[int(c)] for c in frac)
+    return f"{head} virgule {tail}"
+
+
+def _digits_chunk_to_words(raw: str) -> str:
+    if len(raw) > 1 and raw.startswith("0"):
+        return " ".join(_UNITS[int(c)] for c in raw)
+    return number_to_french(int(raw))
 
 
 def digits_to_words(text: str) -> str:
-    def repl(m: re.Match[str]) -> str:
-        raw = m.group(0)
-        if len(raw) > 1 and raw.startswith("0"):
-            return " ".join(_UNITS[int(c)] for c in raw)
-        return number_to_french(int(raw))
+    """Chiffres -> toutes lettres (nombres entiers de toute taille, milliers espaces, decimaux)."""
 
-    return re.sub(r"\d{1,6}", repl, text)
+    # Milliers groupes par espace : 1 250 000 (espaces normales, insecables, fines).
+    def repl_grouped(m: re.Match[str]) -> str:
+        return number_to_french(int(re.sub(r"\D", "", m.group(0))))
+
+    text = re.sub(r"(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d.,])", repl_grouped, text)
+
+    # Decimaux : 12,5 ou 3.14 (virgule lue puis chiffres un a un).
+    def repl_decimal(m: re.Match[str]) -> str:
+        return _decimal_to_words(m.group(1), m.group(2))
+
+    text = re.sub(r"(?<![\d.,])(\d+)[.,](\d+)(?![\d.,])", repl_decimal, text)
+
+    # Entiers de toute longueur (plus de decoupage en blocs de 6 chiffres).
+    def repl_int(m: re.Match[str]) -> str:
+        return _digits_chunk_to_words(m.group(0))
+
+    return re.sub(r"\d+", repl_int, text)
 
 
 def normalize_for_asr(text: str) -> str:
