@@ -53,7 +53,8 @@ Variables utiles :
   FREEBUFF_ADMISSION_START_SEC (defaut: 150)     demarrage de session bloque
   FREEBUFF_SNAPSHOT_SEC (defaut: 30)     FREEBUFF_ACTIVITY_SEC (defaut: 60)
 
-Codes de sortie : 0 = DONE, 1 = echec / timeout / FAILED.
+Codes de sortie : 0 = DONE, 1 = echec (FAILED ou livrable refuse), 42 = quota Freebuff epuise,
+43 = timeout agent.
 """
 
 from __future__ import annotations

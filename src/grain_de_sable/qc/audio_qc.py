@@ -32,6 +32,7 @@ from array import array
 from pathlib import Path
 from typing import Any
 
+from ..common.paths import find_bin
 from ..common.subprocess_utils import probe_duration
 from ..common.text import strip_accents
 from . import media_context
@@ -128,7 +129,7 @@ def detect_gaps(
     duration = duration or probe_duration(audio)
     p = subprocess.run(
         [
-            "ffmpeg",
+            find_bin("ffmpeg", env_var="FFMPEG"),
             "-hide_banner",
             "-nostats",
             "-i",

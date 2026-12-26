@@ -373,9 +373,21 @@ def main(argv: list[str] | None = None) -> int:
             cfg = load_config(root)
         else:
             cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-        limits = cfg.get("limits", {}) if isinstance(cfg, dict) else {}
-        dmin = float(limits.get("duration_min_s", DEFAULT_DURATION_MIN_S))
-        dmax = float(limits.get("duration_max_s", DEFAULT_DURATION_MAX_S))
+        cfg_obj = cfg if isinstance(cfg, dict) else {}
+        fmt_cfg = cfg_obj.get("format", {}) if isinstance(cfg_obj.get("format"), dict) else {}
+        limits = cfg_obj.get("limits", {}) if isinstance(cfg_obj.get("limits"), dict) else {}
+        # Duree cible : format.duration_min_s/max_s, sinon limits, sinon 48/63.
+        dmin = DEFAULT_DURATION_MIN_S
+        dmax = DEFAULT_DURATION_MAX_S
+        for key, default_ref in (("duration_min_s", "dmin"), ("duration_max_s", "dmax")):
+            value = fmt_cfg.get(key)
+            if value is None:
+                value = limits.get(key)
+            if value is not None:
+                if default_ref == "dmin":
+                    dmin = float(value)
+                else:
+                    dmax = float(value)
     except Exception as exc:  # noqa: BLE001
         print(f"analytics: config ignoree ({exc})", file=sys.stderr)
 

@@ -2,7 +2,7 @@
 
 Les modules QC (audio_qc, motion_audit, video_qc) recoivent un ``MediaContext`` optionnel
 pour eviter de relancer ffprobe/ffmpeg a chaque mesure : un appel ``gds qc`` fait un seul
-ffprobe sur short.mp4, decode l'audio une fois (PCM 8 kHz mono) et les images une fois
+ffprobe sur short.mp4, decode l'audio une fois (PCM 16 kHz mono) et les images une fois
 (rawvideo gris a 2 i/s).
 """
 
@@ -21,7 +21,7 @@ from ..common.subprocess_utils import ffprobe_json
 FRAME_W = 72
 FRAME_H = 128
 SUBTITLE_MASK_RATIO = 0.72  # bande sous-titre masquee dans les mesures de mouvement
-AUDIO_SR = 8000
+AUDIO_SR = 16000  # 16 kHz : garde-fou pour les niveaux audio au-dela de 4 kHz
 
 
 class MediaError(RuntimeError):
@@ -53,7 +53,7 @@ def mask_frame(frame: bytes, width: int = FRAME_W, height: int = FRAME_H, ratio:
 
 
 def decode_audio_pcm(path: Path | str, sr: int = AUDIO_SR, timeout: int = 600) -> array:
-    """Decode la piste audio d'un media en PCM 16 bits mono (un seul processus ffmpeg)."""
+    """Decode la piste audio d'un media en PCM 16 bits mono a 16 kHz (un seul processus ffmpeg)."""
     cmd = [
         _ffmpeg(),
         "-hide_banner",

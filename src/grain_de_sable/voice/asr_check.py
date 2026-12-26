@@ -19,7 +19,6 @@ import os
 from pathlib import Path
 
 from ..common.fs import atomic_write_text, sha256_file
-from ..common.paths import repo_root
 from .speech_server import SpeechSession, find_speech_bin
 from .text_norm_fr import similarity
 
@@ -96,7 +95,6 @@ def main() -> int:
     report_path = Path(args.report) if args.report else vdir / "asr_report.json"
     atomic_write_text(report_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     print(f"VOICE CHECK: {'PASS' if ok_all else 'FAIL'} -> {report_path}")
-    repo_root()  # racine du depot resolue (coherence des chemins relatifs)
     return 0 if ok_all else 1
 
 

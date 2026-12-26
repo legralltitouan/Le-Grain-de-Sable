@@ -80,5 +80,5 @@ function plate(pl, o) {
   bake au chargement (~2x moins sur le runner public a 4 vCPU, `--workers 4` si le sondage montre un gain).
   Si le temps manque : `bakeSS: 1` (bake ~3x plus rapide, planches un peu moins lisses) ou moins de planches.
 - **Toujours mesurer avant de lancer le rendu complet** :
-  `python3 scripts/render_budget.py --film <film>` (3 images en mode CI + estimation en minutes).
+  `python3 -m grain_de_sable.qc.render_budget --film <film>` (3 images en mode CI + estimation en minutes).
 - **Retour arriere** (KIT_SPEC §6) : repasser `film.js` sur le moteur du demo sans `bake`/`drawBaked`.

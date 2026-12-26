@@ -220,8 +220,24 @@ def detect_internal_pauses(
     )
 
 
-def line_cache_hash(ln: dict, *, voice: str, delivery: str, model: str) -> str:
-    """Empreinte de cache d'une ligne : texte, say, voix, ton, vitesse, seed, modele."""
+def line_cache_hash(
+    ln: dict,
+    *,
+    voice: str,
+    delivery: str,
+    model: str,
+    base_seed: int | None = None,
+    speed_scale: float | None = None,
+    rate: float | None = None,
+    language: str | None = None,
+    base_instruct: str | None = None,
+    max_pause: float | None = None,
+) -> str:
+    """Empreinte de cache d'une ligne : texte, say, voix, ton, vitesse, seed, modele et reglages globaux.
+
+    Inclut les arguments de ``gds voice`` qui changent le rendu : ``--seed``, ``--speed``, ``--rate``,
+    ``--language``, ``--instruct`` et ``--max-pause``.
+    """
     payload = {
         "text": ln.get("text"),
         "say": ln.get("say"),
@@ -230,6 +246,14 @@ def line_cache_hash(ln: dict, *, voice: str, delivery: str, model: str) -> str:
         "speed": ln.get("speed"),
         "seed": ln.get("seed"),
         "model": model,
+        "line_language": ln.get("language"),
+        "line_instruct": ln.get("instruct"),
+        "base_seed": base_seed,
+        "speed_scale": speed_scale,
+        "rate": rate,
+        "language": language,
+        "base_instruct": base_instruct,
+        "max_pause": max_pause,
     }
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -431,7 +455,18 @@ def main() -> int:
             elif speed_req < SPEED_MIN:
                 speed_req = SPEED_MIN
             line_lang = str(ln.get("language") or args.language)
-            line_hash = line_cache_hash(ln, voice=line_voice, delivery=delivery, model=args.model)
+            line_hash = line_cache_hash(
+                ln,
+                voice=line_voice,
+                delivery=delivery,
+                model=args.model,
+                base_seed=args.seed,
+                speed_scale=args.speed,
+                rate=args.rate,
+                language=args.language,
+                base_instruct=base_instruct,
+                max_pause=args.max_pause,
+            )
             text = prepare_french_tts_text(raw_text)
             wav_path = out / f"{lid}.wav"
             syll = count_syllables(text)

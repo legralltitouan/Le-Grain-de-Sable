@@ -20,6 +20,17 @@ from ..common.paths import MissingBinaryError, find_bin
 SILENCE_START_RE = re.compile(r"silence_start:\s*(-?\d+(?:\.\d+)?)")
 SILENCE_END_RE = re.compile(r"silence_end:\s*(\d+(?:\.\d+)?)\s*\|\s*silence_duration:\s*(\d+(?:\.\d+)?)")
 
+# Sonde ``speech vad`` une seule fois par process : si le modele silero-vad manque (ou si la
+# commande echoue), on met l'indisponibilite en cache pour ne pas relancer un subprocess en
+# echec a chaque prise ; le repli silencedetect prend le relais.
+_vad_unavailable = False
+
+
+def reset_vad_probe_cache() -> None:
+    """Reinitialise le cache d'indisponibilite de ``speech vad`` (tests)."""
+    global _vad_unavailable
+    _vad_unavailable = False
+
 
 def _find_ffmpeg() -> str:
     try:
@@ -38,13 +49,15 @@ def speech_regions(
     timeout: float = 120.0,
 ) -> list[tuple[float, float]] | None:
     """Regions de parole (start, end) en secondes ; None si ``speech vad`` indisponible."""
-    if os.environ.get("SPEECH_VAD", "1").strip() == "0":
+    global _vad_unavailable
+    if os.environ.get("SPEECH_VAD", "1").strip() == "0" or _vad_unavailable:
         return None
     binary = speech_bin
     if not binary:
         try:
             binary = find_bin("speech", "speech.exe", env_var="SPEECH_BIN")
         except MissingBinaryError:
+            _vad_unavailable = True
             return None
     cmd = [binary, "vad", vad_model, "--format", "json"]
     if device:
@@ -55,8 +68,10 @@ def speech_regions(
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except Exception:  # noqa: BLE001
+        _vad_unavailable = True
         return None
     if p.returncode != 0:
+        _vad_unavailable = True
         return None
     regions: list[tuple[float, float]] = []
     for raw in (p.stdout or "").splitlines():

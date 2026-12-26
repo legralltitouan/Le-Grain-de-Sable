@@ -11,6 +11,7 @@ La comparaison est normalisee (moyenne/contraste de chaque image) : un simple ec
 d'etalonnage ou de compression entre le mp4 et le HTML ne declenche pas d'alerte.
 
 Usage : python3 -m grain_de_sable.qc.video_qc --run-dir work/<run_id> [--lib ~/lemo-opuscar] [--samples 5]
+        [--ref-frames IMG...] [--ref-times T...]
 Code 0 = PASS (ou controle impossible hors CI), code 1 = ecart trop grand.
 """
 
@@ -28,7 +29,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageStat
 
-from ..common.paths import find_lemo_lib
+from ..common.paths import find_bin, find_lemo_lib
 from .media_context import MediaContext
 
 SIZE = (270, 480)  # comparaison en basse resolution (moyenne les artefacts de compression)
@@ -89,7 +90,7 @@ def _compare(path_a: Path, path_b: Path) -> dict:
 
 def _extract_frame(short: Path, t: float, out: Path) -> None:
     cmd = [
-        "ffmpeg",
+        find_bin("ffmpeg", env_var="FFMPEG"),
         "-v",
         "error",
         "-y",
@@ -115,6 +116,7 @@ def check_conformance(
     *,
     media: MediaContext | None = None,
     ref_frames: list[Path | str] | None = None,
+    ref_times: list[float] | None = None,
 ) -> dict:
     """Rend `samples` images du film HTML (ou utilise --ref-frames) et compare au mp4."""
     run_dir = Path(run_dir).resolve()
@@ -123,7 +125,21 @@ def check_conformance(
     if media is not None and media.duration > 0:
         duration = media.duration
     n = len(ref_frames) if ref_frames else samples
-    times = sample_times(duration, n, seed=str(run_dir.name))
+    if ref_frames and ref_times:
+        if len(ref_times) != len(ref_frames):
+            return {
+                "available": True,
+                "ok": False,
+                "samples": [],
+                "summary": {},
+                "errors": [
+                    f"--ref-times ({len(ref_times)} instant(s)) et --ref-frames ({len(ref_frames)} image(s)) "
+                    "doivent avoir la meme taille"
+                ],
+            }
+        times = [round(max(0.0, float(t)), 2) for t in ref_times]
+    else:
+        times = sample_times(duration, n, seed=str(run_dir.name))
     times_s = [f"{t:.2f}" for t in times]
     tmp = Path(tempfile.mkdtemp(prefix="videoqc_"))
     try:
@@ -257,14 +273,32 @@ def main() -> int:
     ap.add_argument("--lib", default=None)
     ap.add_argument("--samples", type=int, default=DEFAULT_SAMPLES)
     ap.add_argument("--ref-frames", nargs="+", default=None, help="images de reference pre-capturees")
+    ap.add_argument(
+        "--ref-times",
+        nargs="+",
+        type=float,
+        default=None,
+        help="instants (s) des images --ref-frames (defaut : instants echantillonnes)",
+    )
     args = ap.parse_args()
+    if args.ref_times and not args.ref_frames:
+        print("--ref-times exige --ref-frames", file=sys.stderr)
+        return 2
     run_dir = Path(args.run_dir)
     short = run_dir / "deliverable" / "short.mp4"
     if not short.is_file():
         print("short.mp4 manquant", file=sys.stderr)
         return 1
     media = MediaContext.open(short)
-    res = check_conformance(run_dir, media.duration, args.lib, args.samples, media=media, ref_frames=args.ref_frames)
+    res = check_conformance(
+        run_dir,
+        media.duration,
+        args.lib,
+        args.samples,
+        media=media,
+        ref_frames=args.ref_frames,
+        ref_times=args.ref_times,
+    )
     print(json.dumps(res, ensure_ascii=False, indent=2))
     if not res.get("available"):
         print("CONFORMITE: NON VERIFIEE —", res.get("reason"))

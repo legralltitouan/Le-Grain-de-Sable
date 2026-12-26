@@ -211,19 +211,25 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends tmux unzip xz-utils libnss3 libnspr4 libgbm1 libasound2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libatk1.0-0 libatk-bridge2.0-0 libcups2 libpango-1.0-0 libcairo2 fonts-liberation
           echo "::endgroup::"
           mkdir -p "$HOME/ffmpeg-static"
-          if [ -x "$HOME/ffmpeg-static/ffmpeg" ] && [ -x "$HOME/ffmpeg-static/ffprobe" ]; then
+          if [ -x "$HOME/ffmpeg-static/bin/ffmpeg" ] && [ -x "$HOME/ffmpeg-static/bin/ffprobe" ]; then
             echo "ffmpeg statique restaure du cache."
           else
             echo "::group::Telechargement ffmpeg statique (SHA-256 verifie)"
             tmp="$(mktemp -d)"
             trap 'rm -rf "$tmp"' EXIT
             curl -fsSL --retry 3 --connect-timeout 20 --max-time 300 -o "$tmp/ffmpeg.tar.xz" "$FFMPEG_STATIC_URL"
-            echo "${FFMPEG_STATIC_SHA256}  $tmp/ffmpeg.tar.xz" | sha256sum -c -
+            if ! echo "${FFMPEG_STATIC_SHA256}  $tmp/ffmpeg.tar.xz" | sha256sum -c -; then
+              echo "::error::SHA-256 ffmpeg different de FFMPEG_STATIC_SHA256=${FFMPEG_STATIC_SHA256} (URL ${FFMPEG_STATIC_URL})"
+              echo "sha256sum reel :"
+              sha256sum "$tmp/ffmpeg.tar.xz"
+              exit 1
+            fi
+            # Archive BtbN : <racine>/bin/{ffmpeg,ffprobe} -> $HOME/ffmpeg-static/bin/.
             tar -xJf "$tmp/ffmpeg.tar.xz" -C "$HOME/ffmpeg-static" --strip-components=1
             echo "::endgroup::"
           fi
-          sudo install -m 755 "$HOME/ffmpeg-static/ffmpeg" /usr/local/bin/ffmpeg
-          sudo install -m 755 "$HOME/ffmpeg-static/ffprobe" /usr/local/bin/ffprobe
+          sudo install -m 755 "$HOME/ffmpeg-static/bin/ffmpeg" /usr/local/bin/ffmpeg
+          sudo install -m 755 "$HOME/ffmpeg-static/bin/ffprobe" /usr/local/bin/ffprobe
           ffmpeg -version | head -1
           tmux -V
 
@@ -449,6 +455,7 @@ jobs:
             work/**/run.json
             work/**/JOURNAL.md
             work/**/published_summary.txt
+            work/**/publish_journal.json
             work/**/DONE
             work/**/FAILED
             work/**/logs/*.log
@@ -470,21 +477,30 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PRODUCE_RESULT: ${{ needs.produce.result }}
           PRODUCE_RC: ${{ needs.produce.outputs.produce_rc }}
+          DRY_RUN: ${{ inputs.dry_run || (vars.SHORTS_DRY_RUN == '1') }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search 'pipeline-alert in:title' --json number,title --jq '.[] | select(.title == "pipeline-alert") | .number' | head -1)"
           if [ "$PRODUCE_RESULT" != "success" ]; then
-            case "${PRODUCE_RC:-}" in
-              42) body="Le run ${RUN_URL} a echoue sur **quota Freebuff epuise** (code 42, resultat : ${PRODUCE_RESULT}). Renouveler le quota Freebuff puis relancer." ;;
-              43) body="Le run ${RUN_URL} a echoue sur **timeout agent** (code 43, resultat : ${PRODUCE_RESULT}). Verifier JOURNAL.md et logs/video.log, puis relancer." ;;
-              *) body="Le run ${RUN_URL} a echoue (code ${PRODUCE_RC:-?}, resultat : ${PRODUCE_RESULT}). Verifier les logs : quota Freebuff epuise (42), timeout agent (43), modele refuse, validation en echec ou erreur d'infrastructure." ;;
-            esac
+            if [ "${PRODUCE_RC:-}" = "0" ]; then
+              body="Le run ${RUN_URL} a echoue en **validation ou publication** (production terminee, code 0, resultat : ${PRODUCE_RESULT}). Verifier deliverable/validation.json et le job publish."
+            else
+              case "${PRODUCE_RC:-}" in
+                42) body="Le run ${RUN_URL} a echoue sur **quota Freebuff epuise** (code 42, resultat : ${PRODUCE_RESULT}). Renouveler le quota Freebuff puis relancer." ;;
+                43) body="Le run ${RUN_URL} a echoue sur **timeout agent** (code 43, resultat : ${PRODUCE_RESULT}). Verifier JOURNAL.md et logs/video.log, puis relancer." ;;
+                *) body="Le run ${RUN_URL} a echoue (code ${PRODUCE_RC:-?}, resultat : ${PRODUCE_RESULT}). Verifier les logs : quota Freebuff epuise (42), timeout agent (43), modele refuse, validation en echec ou erreur d'infrastructure." ;;
+              esac
+            fi
             if [ -n "$existing" ]; then
               gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
             else
               gh issue create --repo "$GITHUB_REPOSITORY" --title "pipeline-alert" --body "$body"
             fi
           elif [ -n "$existing" ]; then
-            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "Run ${RUN_URL} reussi : alerte resolue."
+            if [ "${DRY_RUN:-false}" = "true" ]; then
+              echo "Dry-run : issue pipeline-alert laissee ouverte (pas de fermeture)."
+            else
+              gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "Run ${RUN_URL} reussi : alerte resolue."
+            fi
           fi

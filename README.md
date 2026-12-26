@@ -63,7 +63,7 @@ Prérequis local : Python ≥ 3.12, Node, ffmpeg/ffprobe, `pip install -e .` (do
    `paper-lantern` → `silkscreen-poster` → `vintage-collage` → `spy-titles` →
    `assembly-line-diagram` → `rubber-hose` → retour au début.
 
-   Le curseur `state/rotation.json` avance après chaque run validé (simulation `dry_run` comprise) ;
+   Le curseur `state/rotation.json` avance après chaque run validé (jamais en `dry_run` sans `--advance-rotation`) ;
    seules les publications réelles remplissent `state/published.json`. Aperçus :
    `docs/style-previews/INDEX.md` (`current/` = affiches des 11 styles, `archive/` = pilotes et démos).
    Pour imposer un style : champ `style` du workflow ou `gds prepare --style <slug>`.

@@ -76,11 +76,7 @@ def ssim(ref: list[int], kit: list[int], size: int = 256, window: int = 8) -> fl
 def _images(directory: Path) -> dict[str, Path]:
     if not directory.is_dir():
         raise FileNotFoundError(f"dossier introuvable : {directory}")
-    return {
-        p.name: p
-        for p in sorted(directory.iterdir())
-        if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES
-    }
+    return {p.name: p for p in sorted(directory.iterdir()) if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES}
 
 
 def compare(ref_dir: Path, kit_dir: Path, size: int = 256) -> list[dict[str, object]]:
@@ -146,8 +142,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         for row in rows:
-            value_psnr = "inf" if row["psnr"] is None else f"{row['psnr']:.2f} dB"
-            print(f"{row['image']} : SSIM {float(row['ssim']):.4f}  PSNR {value_psnr}")  # type: ignore[arg-type]
+            psnr_txt = "inf" if row["psnr"] is None else f"{row['psnr']:.2f} dB"
+            print(f"{row['image']} : SSIM {float(row['ssim']):.4f}  PSNR {psnr_txt}")  # type: ignore[arg-type]
         for problem in problems:
             print(f"  - {problem}")
         print("PARITE VISUELLE : " + ("OK" if ok else "ECHEC"))

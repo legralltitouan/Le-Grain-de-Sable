@@ -25,13 +25,13 @@ jobs:
         run: python -m pip install --quiet --disable-pip-version-check -e ".[dev]"
 
       - name: Ruff (lint)
-        run: ruff check src tests/unit scripts/cli
+        run: ruff check src tests/unit scripts/cli assets/kits/_base/parity_check.py
 
       - name: Ruff (format)
-        run: ruff format --check src tests/unit scripts/cli
+        run: ruff format --check src tests/unit scripts/cli assets/kits/_base/parity_check.py
 
       - name: Mypy
-        run: mypy src tests/unit
+        run: mypy src tests/unit assets/kits/_base/parity_check.py
 
       - name: Pytest
         run: pytest tests/unit

@@ -89,7 +89,7 @@ def delivery_problem(voice: object, delivery: object) -> str | None:
 
 
 def speed_problem(value: float, *, explicit: bool = True) -> str | None:
-    """Probleme de vitesse demandee : refus hors plage/haute, avertissement au-dela de 1.25."""
+    """Probleme de vitesse demandee : refus hors plage/haute (l'avertissement passe par speed_warning)."""
     try:
         v = float(value)
     except (TypeError, ValueError):
@@ -98,10 +98,6 @@ def speed_problem(value: float, *, explicit: bool = True) -> str | None:
         return f"speed {v} trop lente (< {SPEED_MIN})"
     if v > SPEED_FAIL:
         return f"speed {v} refusee (> {SPEED_FAIL} : voix robotique acceleree)"
-    if explicit and v > SPEED_WARN:
-        return None
-    if v > SPEED_MAX and explicit:
-        return None
     return None
 
 

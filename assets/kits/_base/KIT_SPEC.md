@@ -112,8 +112,8 @@ Un kit n'est livré que si sa **parité** avec le rendu sans kit est mesurée :
 Avant de livrer un kit, mesurer sous `LEMO_ANGLE=swiftshader` avec le benchmark CI :
 
 ```sh
-python3 scripts/render_budget.py --film <film_sans_kit>
-python3 scripts/render_budget.py --film <film_avec_kit>
+python3 -m grain_de_sable.qc.render_budget --film <film_sans_kit>
+python3 -m grain_de_sable.qc.render_budget --film <film_avec_kit>
 ```
 
 Un kit est retenu si le rendu complet passe sous le budget (≤ 45 min) ou si le coût par image est réduit

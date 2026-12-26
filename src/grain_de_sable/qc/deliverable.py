@@ -14,11 +14,12 @@ import json
 import os
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 from ..common.config import load_config
 from ..common.fs import atomic_write_text, sha256_file
-from ..common.paths import repo_root
+from ..common.paths import find_bin, repo_root
 from ..common.subprocess_utils import ffprobe_json, run_cmd
 from ..state import registry
 from ..voice import tts as voice_tts
@@ -62,7 +63,7 @@ def parse_rate(rate: str) -> float:
 def measure_loudness(path: Path) -> tuple[float | None, float | None]:
     p = run_cmd(
         [
-            "ffmpeg",
+            find_bin("ffmpeg", env_var="FFMPEG"),
             "-hide_banner",
             "-nostats",
             "-i",
@@ -92,7 +93,7 @@ def measure_loudness(path: Path) -> tuple[float | None, float | None]:
 def find_black_segments(path: Path, min_dur: float = 1.0) -> list[tuple[float, float]]:
     p = run_cmd(
         [
-            "ffmpeg",
+            find_bin("ffmpeg", env_var="FFMPEG"),
             "-hide_banner",
             "-nostats",
             "-i",
@@ -183,6 +184,12 @@ def check_asr_report(asr_path: Path, lines_path: Path, voice_dir: Path) -> dict:
         )
     expected_ids = _lines_ids(lines_path) if lines_path.is_file() else None
     report_ids = [str(r.get("id")) for r in alines if isinstance(r, dict) and r.get("id") is not None]
+    dups = sorted(k for k, n in Counter(report_ids).items() if n > 1)
+    if dups:
+        errors.append(
+            f"voice/asr_report.json : ids en double : {', '.join(dups[:6])} — une seule entree par ligne, "
+            "relance python -m grain_de_sable.voice.asr_check"
+        )
     if expected_ids is not None:
         missing = sorted(set(expected_ids) - set(report_ids))
         extra = sorted(set(report_ids) - set(expected_ids))
@@ -280,6 +287,12 @@ def check_pause_report(pause_path: Path, lines_path: Path, voice_dir: Path) -> d
         )
     expected_ids = _lines_ids(lines_path) if lines_path.is_file() else None
     report_ids = [str(r.get("id")) for r in plines if isinstance(r, dict) and r.get("id") is not None]
+    dups = sorted(k for k, n in Counter(report_ids).items() if n > 1)
+    if dups:
+        errors.append(
+            f"voice/pause_report.json : ids en double : {', '.join(dups[:6])} — une seule entree par ligne, "
+            "relance gds voice"
+        )
     if expected_ids is not None:
         missing = sorted(set(expected_ids) - set(report_ids))
         extra = sorted(set(report_ids) - set(expected_ids))
@@ -367,6 +380,9 @@ def validate(
     for f in (short, thumb, meta_path):
         if not f.is_file():
             err(f"fichier manquant : {f.relative_to(root) if f.is_relative_to(root) else f}")
+    # Calcule le hash de short.mp4 AVANT de comparer deliverable/film/final.mp4 (sinon short_sha vaut None).
+    if short.is_file():
+        short_sha = sha256_file(short)
     if not film.is_dir():
         err("dossier manquant : deliverable/film/")
     else:
@@ -387,7 +403,6 @@ def validate(
     media: MediaContext | None = None
     if short.is_file():
         try:
-            short_sha = sha256_file(short)
             # Un seul ffprobe sur short.mp4 : tout le reste reutilise ce contexte.
             media = MediaContext.open(short)
             pr = media.probe
