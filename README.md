@@ -20,8 +20,8 @@ GitHub Actions (cron 07:00 / 11:00 / 14:00 UTC ~ 8h/12h/15h Paris + workflow_dis
 │                       → miniature verticale 1080x1920 (image peinte du sujet, sans texte) → meta.json → DONE
 ├─ 4. publish      scripts/validate_deliverable.py (format, duree, son, voix, miniature, meta, doublons)
 │                    → scripts/upload_youtube.py (YouTube Data API v3, upload programme J+1 16h + miniature)
-│                    → scripts/registry.py : state/published.json + state/published.txt
-└─ 5. State        commit de state/rotation.json et state/published.* sur la branche active
+│                    → scripts/registry.py : state/published.json (source unique)
+└─ 5. State        commit de state/rotation.json et state/published.json sur la branche active
 ```
 
 ## Arborescence
@@ -30,7 +30,7 @@ GitHub Actions (cron 07:00 / 11:00 / 14:00 UTC ~ 8h/12h/15h Paris + workflow_dis
 |---|---|
 | `.github/workflows/shorts.yml` | cron + lancement manuel (dry_run, sujet impose, style, visibilite, agent) |
 | `config/channel.json` | chaine, **rotation des 11 styles**, format, voix Qwen3-TTS, miniature 9:16, options YouTube, limites |
-| `state/published.json` / `.txt` | **registre anti-doublon** (source de verite + version lisible par l'agent) |
+| `state/published.json` | **registre anti-doublon** (source unique de verite ; resume lisible genere dans `work/<run_id>/published_summary.txt`) |
 | `prompts/freebuff_task.md` | brief de production complet (scenario, voix, rendu, controles, livrables) |
 | `AGENTS.md`, `.agents/skills/lemo-opuscar/` | regles lues par l'agent (Freebuff, OpenCode, Kilo) + styles de la rotation |
 | `scripts/pipeline.py` | orchestrateur : `prepare`, `publish` (validation + YouTube + registre), `status` |
@@ -137,11 +137,14 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
 
 ## Anti-doublon (jamais deux fois la meme video)
 
-1. Le brief de l'agent contient tout `state/published.txt` (sujets et titres deja publies).
-2. Avant publication, `validate_deliverable.py` rejette : meme `topic_key`, sujet similaire
-   (>= 0.84), titre similaire (>= 0.90), ou meme SHA-256 que la video finale.
-3. Apres upload, `state/published.json` + `state/published.txt` sont mis a jour et committes.
-   Un run en echec ou en `dry_run` n'ecrit rien dans le registre.
+1. `gds prepare` genere `work/<run_id>/published_summary.txt` depuis `state/published.json`
+   (sujets et titres deja publies) et le brief de l'agent y renvoie.
+2. Avant publication, `validate_deliverable.py` rejette : meme `topic_key`, sujet/titre similaires
+   (faux positifs sur slugs courts et anciens titres a 1 token exclus), recoupement annee/lieu/entites/
+   domaines de sources, ou meme SHA-256 que la video finale.
+3. Apres upload, `state/published.json` (schema v2, idempotent sur `run_id` et `youtube_video_id`)
+   est mis a jour et commite ; le curseur `state/rotation.json` n'avance qu'apres un upload reussi
+   (jamais en `dry_run` sans `--advance-rotation`).
 
 ## Contrat de livrable d'un run (`work/<id>/deliverable/`)
 

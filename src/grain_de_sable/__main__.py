@@ -10,12 +10,13 @@ from . import __version__
 HELP = """usage: gds <commande> [options]
 
 Commandes:
-  prepare   prepare un run (work/<run_id>/TASK.md, run.json)
+  prepare   prepare un run (work/<run_id>/TASK.md, run.json, published_summary.txt)
   publish   valide le livrable puis publie sur YouTube (ou simule avec --dry-run)
   qc        valide un livrable (equivalent de scripts/validate_deliverable.py)
   voice     genere la voix Qwen3-TTS (equivalent de scripts/qwen_tts.py)
   thumb     finalise la miniature (equivalent de scripts/make_thumbnail.py)
   status    affiche le registre, la rotation et les derniers runs
+  doctor    preflight : config, schema, state JSON, binaires, Lemo-Opuscar
 
 Aide d'une commande : gds <commande> --help
 """
@@ -34,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"gds {__version__}")
         return 0
     cmd, rest = args[0], args[1:]
-    if cmd in ("prepare", "publish", "status"):
+    if cmd in ("prepare", "publish", "status", "doctor"):
         from .orchestration import pipeline
 
         sys.argv = [prog, cmd, *rest]

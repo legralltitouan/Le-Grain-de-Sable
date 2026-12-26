@@ -6,7 +6,7 @@ Date : {{DATE}}. Mode : {{MODE}}. Duree cible : **{{DURATION_TARGET}} s** (accep
 
 ## 0. Regles absolues (a respecter sans exception)
 
-- **Sujet neuf** : ne refais JAMAIS un sujet du registre ci-dessous. Verifie aussi les titres.
+- **Sujet neuf** : ne refais JAMAIS un sujet du registre (lis `{{RUN_DIR}}/published_summary.txt`, genere depuis `state/published.json`). Verifie aussi les titres.
 - **Tout ton travail va dans `{{RUN_DIR}}/`** (chemin absolu : `{{RUN_DIR_ABS}}`).
   Tu ne modifies jamais `state/`, `config/`, `scripts/`, `.github/`, `AGENTS.md`, ni ce fichier.
   Tu ne fais aucun `git add/commit/push`, tu ne publies rien sur YouTube.
@@ -806,9 +806,8 @@ Quand PASS et que tu as relu une derniere fois les livrables : `touch {{RUN_DIR}
 
 ## 6. Registre des videos deja publiees (interdiction de reutiliser)
 
-```text
-{{REGISTRY_TXT}}
-```
+Lis `{{RUN_DIR}}/published_summary.txt` (genere par `gds prepare` depuis `state/published.json`, source unique de verite) :
+sujets, titres et URLs deja publies. Ne refais jamais un de ces sujets.
 
 ## 7. Rappels de direction (Lemo-Opuscar)
 

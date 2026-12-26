@@ -392,7 +392,7 @@ jobs:
           fi
           git config user.name "shorts-factory[bot]"
           git config user.email "shorts-factory[bot]@users.noreply.github.com"
-          git add state/rotation.json state/published.json state/published.txt
+          git add state/rotation.json state/published.json
           if git diff --cached --quiet; then
             echo "Etat inchange."
             exit 0
@@ -424,11 +424,11 @@ jobs:
             work/**/TASK.md
             work/**/run.json
             work/**/JOURNAL.md
+            work/**/published_summary.txt
             work/**/DONE
             work/**/FAILED
             work/**/logs/*.log
             !work/**/logs/freebuff-transcript.log
-            state/published.txt
           retention-days: 14
           if-no-files-found: warn
 

@@ -12,8 +12,9 @@ suit les regles ci-dessous.
    contrat de sortie.
 2. **Ne publie rien, ne fais aucun commit, ne modifie jamais** `state/`, `config/`, `scripts/`, `.github/`.
    Tu travailles uniquement dans `work/<run_id>/`.
-3. **Ne refais jamais un sujet** liste dans `state/published.txt` / `state/published.json`.
-   Le pipeline rejette toute ressemblance (cle, titre, empreinte video).
+3. **Ne refais jamais un sujet** liste dans `state/published.json` (resume genere dans
+   `work/<run_id>/published_summary.txt`). Le pipeline rejette toute ressemblance (cle, titre,
+   entites/annee/lieu, empreinte video).
 4. **Bibliotheque Lemo-Opuscar** : `$HOME/lemo-opuscar` (ou `$LEMO_LIB`).
    Lis `$LEMO_LIB/AGENTS.md`, `$LEMO_LIB/DIRECTOR.md`, `$LEMO_LIB/TECHNIQUE.md` et
    `$LEMO_LIB/styles/<style>/STYLE.md` avant de produire.

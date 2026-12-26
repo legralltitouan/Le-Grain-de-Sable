@@ -1,154 +1,98 @@
 #!/usr/bin/env python3
-"""Registre anti-doublon des videos publiees.
+"""Registre anti-doublon des videos publiees (schema v2, source unique state/published.json).
 
-Deux fichiers synchronises :
-  - state/published.json : source de verite (sha256, youtube_video_id, metadonnees...)
-  - state/published.txt  : version lisible par l'agent et par l'humain
+``state/published.json`` est l'unique source de verite. La version lisible par l'agent est
+generee par run dans ``work/<run_id>/published_summary.txt`` (voir orchestration/task_builder.py).
 
-Le pipeline refuse une video dont le topic_key, le sujet, le titre ou l'empreinte
-SHA-256 ressemble a une video deja publiee.
+Idempotence : un meme ``run_id`` ou un meme ``youtube_video_id`` met a jour l'entree existante
+au lieu d'en ajouter une seconde. Le format v1 (sans ``version`` ou ``version: 1``) reste lisible
+et est migre en v2 a la premiere ecriture.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-import difflib
 import json
 import sys
+from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import Any
 
 from ..common.fs import atomic_write_text
 from ..common.paths import repo_root
-from ..common.text import normalize, slugify
+from ..common.text import slugify
+from . import dedup
 
+SCHEMA_VERSION = 2
 ROOT = repo_root()
-STATE_DIR = ROOT / "state"
-STATE_JSON = STATE_DIR / "published.json"
-STATE_TXT = STATE_DIR / "published.txt"
+STATE_JSON = ROOT / "state" / "published.json"
 
-TXT_HEADER = (
+SUMMARY_HEADER = (
     "REGISTRE DES VIDEOS PUBLIEES — ne jamais refaire un sujet deja liste ici.\n"
-    "Format : date | topic_key | sujet | titre YouTube | URL\n"
+    "Genere depuis state/published.json. Format : date | topic_key | sujet | titre YouTube | URL\n"
 )
 
-
-STOP_WORDS = {
-    "le",
-    "la",
-    "les",
-    "un",
-    "une",
-    "des",
-    "de",
-    "du",
-    "d",
-    "l",
-    "et",
-    "ou",
-    "en",
-    "au",
-    "aux",
-    "sur",
-    "sous",
-    "dans",
-    "pour",
-    "par",
-    "sans",
-    "avec",
-    "est",
-    "sont",
-    "qui",
-    "que",
-    "ce",
-    "cette",
-    "ces",
-    "son",
-    "sa",
-    "ses",
-    "mystere",
-    "affaire",
-    "histoire",
-    "vraie",
-    "enquete",
-    "disparition",
-    "secret",
-    "enigme",
-    "verite",
-    "cas",
-    "mort",
-    "vol",
-    "evasion",
-    "homme",
-    "femme",
-    "nuit",
-    "jour",
-    "ans",
-    "short",
-    "shorts",
-    "documentee",
-    "classee",
-}
+# Alias de compatibilite pour les imports existants.
+TXT_HEADER = SUMMARY_HEADER
+content_tokens = dedup.content_tokens
+similarity = dedup.similarity
+key_overlap = dedup.key_overlap
 
 
-def content_tokens(text: str) -> set[str]:
-    norm = normalize(text)
-    toks = [t for t in norm.split() if len(t) >= 3 and t not in STOP_WORDS]
-    return set(toks)
+def _root(root: Path | str | None) -> Path:
+    return Path(root) if root else ROOT
 
 
-def similarity(a: str, b: str) -> float:
-    na, nb = normalize(a), normalize(b)
-    if not na or not nb:
-        return 0.0
-    seq = difflib.SequenceMatcher(None, na, nb).ratio()
-    ta, tb = set(na.split()), set(nb.split())
-    jac = len(ta & tb) / max(1, len(ta | tb))
-    return max(seq, 0.5 * seq + 0.5 * jac)
-
-
-def key_overlap(a: str, b: str) -> float:
-    """Recouvrement sur les mots porteurs de sens (evite les doublons reformules)."""
-    ca, cb = content_tokens(a), content_tokens(b)
-    if not ca or not cb:
-        return 0.0
-    inter = len(ca & cb)
-    return inter / max(1, min(len(ca), len(cb)))
-
-
-def load_state(root: Path | None = None) -> dict:
-    root = Path(root) if root else ROOT
-    path = root / "state" / "published.json"
+def load_state(root: Path | str | None = None) -> dict[str, Any]:
+    path = _root(root) / "state" / "published.json"
     if not path.exists():
-        return {"version": 1, "updated_at": None, "videos": []}
+        return {"version": SCHEMA_VERSION, "updated_at": None, "videos": []}
     data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        data = {"videos": []}
     data.setdefault("version", 1)
-    data.setdefault("videos", [])
+    if not isinstance(data.get("videos"), list):
+        data["videos"] = []
     return data
 
 
-def render_txt(state: dict) -> str:
-    lines = [TXT_HEADER.rstrip("\n")]
-    videos = sorted(state.get("videos", []), key=lambda v: v.get("published_at") or "")
+def render_summary(state: Mapping[str, Any]) -> str:
+    """Version texte du registre (injectee dans work/<run_id>/published_summary.txt)."""
+    lines = [SUMMARY_HEADER.rstrip("\n")]
+    videos = sorted(
+        (v for v in state.get("videos", []) if isinstance(v, Mapping)),
+        key=lambda v: str(v.get("published_at") or ""),
+    )
     if not videos:
         lines.append("(aucune video publiee pour le moment)")
-    for v in videos:
-        date = (v.get("published_at") or "")[:10]
-        url = v.get("youtube_url") or (
-            f"https://youtu.be/{v['youtube_video_id']}" if v.get("youtube_video_id") else "(non publie)"
+    for video in videos:
+        date = str(video.get("published_at") or "")[:10]
+        url = video.get("youtube_url") or (
+            f"https://youtu.be/{video['youtube_video_id']}" if video.get("youtube_video_id") else "(non publie)"
         )
-        lines.append(f"{date} | {v.get('topic_key', '')} | {v.get('topic_title', '')} | {v.get('title', '')} | {url}")
+        lines.append(
+            f"{date} | {video.get('topic_key', '')} | {video.get('topic_title', '')} | {video.get('title', '')} | {url}"
+        )
     return "\n".join(lines) + "\n"
 
 
-def save_state(state: dict, root: Path | None = None) -> None:
-    root = Path(root) if root else ROOT
+# Nom historique conserve pour compatibilite.
+render_txt = render_summary
+
+
+def save_state(state: dict[str, Any], root: Path | str | None = None) -> None:
+    """Ecrit state/published.json (schema v2) atomiquement — une seule ecriture."""
+    state["version"] = SCHEMA_VERSION
     state["updated_at"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    atomic_write_text(root / "state" / "published.json", json.dumps(state, ensure_ascii=False, indent=2) + "\n")
-    atomic_write_text(root / "state" / "published.txt", render_txt(state))
+    base = _root(root)
+    atomic_write_text(
+        base / "state" / "published.json",
+        json.dumps(state, ensure_ascii=False, indent=2) + "\n",
+    )
 
 
 def find_duplicate(
-    state: dict,
+    state: Mapping[str, Any],
     *,
     topic_key: str | None = None,
     topic_title: str | None = None,
@@ -156,65 +100,72 @@ def find_duplicate(
     sha256: str | None = None,
     topic_threshold: float = 0.72,
     title_threshold: float = 0.80,
-) -> dict | None:
-    """Retourne {'reason':..., 'video':...} si la nouvelle video ressemble a une video publiee."""
-    key = slugify(topic_key or "")
-    for v in state.get("videos", []):
-        if sha256 and v.get("sha256") and v["sha256"] == sha256:
-            return {"reason": "same_video_sha256", "video": v}
-        vkey = slugify(v.get("topic_key") or "")
-        if key and vkey and key == vkey:
-            return {"reason": "same_topic_key", "video": v}
-        if key and vkey and (len(key) >= 6 and (key in vkey or vkey in key)):
-            return {"reason": "topic_key_substring", "video": v}
-        if key and vkey:
-            k_sim = similarity(key.replace("-", " "), vkey.replace("-", " "))
-            k_ov = key_overlap(key.replace("-", " "), vkey.replace("-", " "))
-            if k_sim >= 0.78 or (len(content_tokens(key.replace("-", " "))) >= 2 and k_ov >= 0.75):
-                return {"reason": f"topic_key_overlap={k_ov:.2f}", "video": v}
-        if topic_title:
-            vt = v.get("topic_title", "")
-            sim = similarity(topic_title, vt)
-            ov = key_overlap(topic_title, vt)
-            if sim >= topic_threshold:
-                return {"reason": f"topic_similarity={sim:.2f}", "video": v}
-            if len(content_tokens(topic_title)) >= 2 and ov >= 0.75:
-                return {"reason": f"topic_keyword_overlap={ov:.2f}", "video": v}
-        if title:
-            vt = v.get("title", "")
-            sim = similarity(title, vt)
-            ov = key_overlap(title, vt)
-            if sim >= title_threshold:
-                return {"reason": f"title_similarity={sim:.2f}", "video": v}
-            if len(content_tokens(title)) >= 2 and ov >= 0.80:
-                return {"reason": f"title_keyword_overlap={ov:.2f}", "video": v}
-    return None
+    entities: Iterable[str] | None = None,
+    place: str | None = None,
+    year: str | int | None = None,
+    sources: Iterable[str] | None = None,
+    source_domains: Iterable[str] | None = None,
+) -> dict[str, Any] | None:
+    return dedup.find_duplicate(
+        state,
+        topic_key=topic_key,
+        topic_title=topic_title,
+        title=title,
+        sha256=sha256,
+        topic_threshold=topic_threshold,
+        title_threshold=title_threshold,
+        entities=entities,
+        place=place,
+        year=year,
+        sources=sources,
+        source_domains=source_domains,
+    )
 
 
-def record_published(entry: dict, root: Path | None = None) -> dict:
-    root = Path(root) if root else ROOT
-    state = load_state(root)
-    entry = dict(entry)
-    entry.setdefault("published_at", dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
-    entry["topic_key"] = slugify(entry.get("topic_key", "")) or entry["topic_key"]
-    state["videos"].append(entry)
-    save_state(state, root)
+def record_published(entry: Mapping[str, Any], root: Path | str | None = None) -> dict[str, Any]:
+    """Enregistre une video publiee (idempotent sur run_id et youtube_video_id)."""
+    base = _root(root)
+    state = load_state(base)
+    new_entry = dict(entry)
+    new_entry.setdefault("published_at", dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    new_entry["topic_key"] = slugify(str(new_entry.get("topic_key", ""))) or new_entry.get("topic_key", "")
+    run_id = str(new_entry.get("run_id") or "").strip()
+    video_id = str(new_entry.get("youtube_video_id") or "").strip()
+
+    videos: list[Any] = state["videos"]
+    match_idx: int | None = None
+    for idx, existing in enumerate(videos):
+        if not isinstance(existing, Mapping):
+            continue
+        if run_id and str(existing.get("run_id") or "").strip() == run_id:
+            match_idx = idx
+            break
+        if video_id and str(existing.get("youtube_video_id") or "").strip() == video_id:
+            match_idx = idx
+            break
+
+    if match_idx is not None:
+        merged = dict(videos[match_idx])
+        merged.update(new_entry)
+        videos[match_idx] = merged
+    else:
+        videos.append(new_entry)
+    save_state(state, base)
     return state
 
 
-def registry_excerpt(root: Path | None = None) -> str:
-    root = Path(root) if root else ROOT
-    path = root / "state" / "published.txt"
-    return path.read_text(encoding="utf-8") if path.exists() else TXT_HEADER
+def registry_excerpt(root: Path | str | None = None) -> str:
+    """Resume texte du registre lu depuis state/published.json (jamais depuis un .txt)."""
+    return render_summary(load_state(root))
 
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    st = load_state()
+    state = load_state()
     if args and args[0] == "list":
-        print(render_txt(st), end="")
+        print(render_summary(state), end="")
     else:
-        print(json.dumps(st, ensure_ascii=False, indent=2))
+        print(json.dumps(state, ensure_ascii=False, indent=2))
     return 0
 
 

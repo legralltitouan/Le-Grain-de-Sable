@@ -3,10 +3,15 @@
 
 Sous-commandes :
   prepare  --mode ci|local [--style SLUG] [--topic "Sujet"] [--run-id ID]
-           Cree work/<run_id>/, rend TASK.md depuis prompts/freebuff_task.md et ecrit run.json.
+           Cree work/<run_id>/, rend TASK.md depuis prompts/freebuff_task.md, ecrit run.json et
+           published_summary.txt (depuis state/published.json).
   publish  --run-dir work/<run_id> [--privacy public|unlisted|private] [--dry-run] [--publish-at ISO]
+           [--advance-rotation]
            Valide le livrable, publie sur YouTube (ou simule avec --dry-run), met a jour le registre.
+           Le curseur de rotation n'avance qu'apres un upload reussi (jamais en dry-run sans
+           --advance-rotation).
   status   Affiche le registre et les derniers runs.
+  doctor   Preflight : config/schema, state JSON, binaires et bibliotheque Lemo-Opuscar.
 """
 
 from __future__ import annotations
@@ -15,202 +20,40 @@ import argparse
 import datetime as dt
 import json
 import os
-import shlex
 import sys
 import uuid
 from pathlib import Path
 
 from ..common.config import load_config
-from ..common.fs import atomic_write_text, gh_output, sha256_file
-from ..common.paths import repo_root
+from ..common.fs import gh_output, sha256_file
+from ..common.paths import MissingBinaryError, find_bin, find_lemo_lib, repo_root
 from ..qc.deliverable import validate
 from ..state import registry
+from ..state.rotation import (
+    choose_style,
+    load_rotation,
+    now_utc,
+    record_rotation,
+    style_rotation,
+)
+from . import task_builder
 
 ROOT = repo_root()
 
 
-def now_utc() -> str:
-    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def py_cmd() -> str:
-    return "python" if os.name == "nt" else "python3"
-
-
-def style_rotation(cfg: dict) -> list[str]:
-    rot = [str(s).strip() for s in (cfg.get("style_rotation") or []) if str(s).strip()]
-    if not rot:
-        one = str(cfg.get("style", "")).strip()
-        rot = [one] if one and one != "auto" else []
-    return rot
-
-
-ROTATION_JSON = ROOT / "state" / "rotation.json"
-
-
-def load_rotation(root: Path | None = None) -> dict:
-    """Curseur de la rotation des styles (state/rotation.json)."""
-    path = (Path(root) if root else ROOT) / "state" / "rotation.json"
-    if not path.is_file():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
-
-
-def save_rotation(data: dict, root: Path | None = None) -> None:
-    path = (Path(root) if root else ROOT) / "state" / "rotation.json"
-    data["updated_at"] = now_utc()
-    atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
-
-
-def choose_style(
-    cfg: dict, state: dict, explicit: str | None = None, rotation: dict | None = None
-) -> tuple[str, int | None, str]:
-    """Style du prochain short : explicite, sinon suivant de la rotation.
-    La rotation suit le curseur `state/rotation.json` (avance apres chaque run valide, dry-run
-    compris) ; sans fichier de rotation, elle retombe sur le nombre de videos publiees.
-    Retourne (style, index dans la rotation ou None, source)."""
-    rot = style_rotation(cfg)
-    if explicit and explicit != "auto":
-        return explicit, (rot.index(explicit) if explicit in rot else None), "explicit"
-    if not rot:
-        sys.exit(
-            "prepare: aucun style defini. Passe --style <slug> ou renseigne style_rotation dans config/channel.json."
-        )
-    cur = rotation if rotation is not None else load_rotation()
-    cursor = cur.get("cursor")
-    if not isinstance(cursor, int):
-        cursor = len(state.get("videos", []))
-    idx = cursor % len(rot)
-    return rot[idx], idx, "rotation"
-
-
-def record_rotation(run_info: dict, dry_run: bool, root: Path | None = None) -> dict:
-    """Apres un run valide (dry-run ou publication), avance le curseur apres le style produit."""
-    cfg = load_config(root)
-    rot = style_rotation(cfg)
-    style = str(run_info.get("style") or "")
-    run_id = str(run_info.get("run_id") or "")
-    data = load_rotation(root)
-    raw_hist = data.get("history")
-    hist: list = raw_hist if isinstance(raw_hist, list) else []
-    if run_id and any(isinstance(h, dict) and h.get("run_id") == run_id for h in hist):
-        return data
-    cursor = data.get("cursor")
-    if not isinstance(cursor, int):
-        cursor = 0
-    if rot and style in rot:
-        cursor = (rot.index(style) + 1) % len(rot)
-    data["cursor"] = cursor
-    hist.append(
-        {
-            "run_id": run_id,
-            "style": style,
-            "mode": run_info.get("mode"),
-            "result": "dry-run" if dry_run else "published",
-            "at": now_utc(),
-        }
-    )
-    data["history"] = hist[-40:]
-    save_rotation(data, root)
-    if rot:
-        print(f"ROTATION: prochain style = {rot[cursor]} (position {cursor + 1}/{len(rot)})")
-    return data
+    return task_builder.py_cmd()
 
 
 def render_task(run_id: str, run_dir: Path, cfg: dict, mode: str, style: str, topic: str | None) -> str:
-    fmt = cfg.get("format", {})
-    voice = cfg.get("voice", {})
-    limits = cfg.get("limits", {})
-    workers = os.environ.get("PRODUCTION_WORKERS") or "4"
-    lib = os.environ.get("LEMO_LIB") or str(Path.home() / "lemo-opuscar")
-    engine = "qwen"
-    model = str(voice.get("model") or "qwen3-tts-1.7b")
-    speaker = str(voice.get("voice") or "ryan")
-    if topic:
-        directive = (
-            f"**Sujet impose par l'operateur : « {topic} ».** Traite exactement ce sujet "
-            "(verifie les faits, les dates et les sources ; ne deforme pas l'histoire)."
-        )
-    else:
-        directive = (
-            "**Choisis toi-meme un sujet neuf** (aucune contrainte d'operateur). "
-            "Pose-toi la question : quel fait divers ferait un film court inoubliable ?"
-        )
-    run_abs = str(run_dir.resolve()).replace("\\", "/")
-    tts_argv = [
-        py_cmd(),
-        "scripts/qwen_tts.py",
-        "--lines",
-        f"{run_abs}/voice/lines.json",
-        "--out",
-        f"{run_abs}/voice",
-        "--concat",
-        f"{run_abs}/voice/narration.wav",
-        "--model",
-        model,
-        "--voice",
-        speaker,
-        "--language",
-        str(voice.get("language", "fr")),
-        "--speed",
-        str(voice.get("speed", 1.0)),
-        "--rate",
-        str(voice.get("rate", 0)),
-        "--gap",
-        str(voice.get("gap_s", 0.3)),
-        "--seed",
-        str(voice.get("seed", 42)),
-        "--threads",
-        str(workers),
-    ]
-    instruct = voice.get("instruct")
-    if instruct:
-        tts_argv += ["--instruct", str(instruct)]
-    if os.environ.get("SPEECH_BIN"):
-        tts_argv += ["--speech-bin", os.environ["SPEECH_BIN"]]
-    if os.environ.get("SPEECH_DEVICE"):
-        tts_argv += ["--device", os.environ["SPEECH_DEVICE"]]
-    mapping = {
-        "{{RUN_ID}}": run_id,
-        "{{RUN_DIR}}": f"work/{run_id}",
-        "{{RUN_DIR_ABS}}": str(run_dir.resolve()).replace("\\", "/"),
-        "{{DATE}}": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d"),
-        "{{MODE}}": mode,
-        "{{STYLE}}": style,
-        "{{CHANNEL_NAME}}": cfg.get("channel", {}).get("name", "Shorts"),
-        "{{LIB}}": lib,
-        "{{PY}}": py_cmd(),
-        "{{FPS}}": str(fmt.get("fps", 24)),
-        "{{WORKERS}}": str(workers),
-        "{{DURATION_TARGET}}": str(fmt.get("duration_target_s", 60)),
-        "{{DURATION_MIN}}": str(limits.get("duration_min_s", fmt.get("duration_min_s", 48))),
-        "{{DURATION_MAX}}": str(limits.get("duration_max_s", fmt.get("duration_max_s", 63))),
-        "{{SPEAKER}}": speaker,
-        "{{VOICE_ENGINE}}": engine,
-        "{{VOICE_MODEL}}": model,
-        "{{VOICE_RATE}}": str(voice.get("rate", 0)),
-        "{{GAP_S}}": str(voice.get("gap_s", 0.3)),
-        "{{CAST_JSON}}": json.dumps(voice.get("cast", {}), ensure_ascii=False),
-        "{{TOPIC_DIRECTIVE}}": directive,
-        "{{CONFIG_JSON}}": json.dumps(cfg, ensure_ascii=False, indent=2),
-        "{{REGISTRY_TXT}}": registry.registry_excerpt(ROOT).rstrip("\n"),
-        "{{TTS_CMD}}": " ".join(shlex.quote(a) if " " in a or '"' in a else a for a in tts_argv),
-    }
-    template = (ROOT / "prompts" / "freebuff_task.md").read_text(encoding="utf-8")
-    for key, value in mapping.items():
-        template = template.replace(key, value)
-    return template
+    return task_builder.render_task(run_id, run_dir, cfg, mode, style, topic, root=ROOT)
 
 
 def cmd_prepare(args) -> int:
     cfg = load_config()
     state = registry.load_state(ROOT)
-    rotation = load_rotation()
-    style, style_idx, style_src = choose_style(cfg, state, args.style or None, rotation)
+    rotation = load_rotation(ROOT)
+    style, style_idx, style_src = choose_style(cfg, state, args.style or None, rotation, ROOT)
     if not (
         Path(os.environ.get("LEMO_LIB") or str(Path.home() / "lemo-opuscar")) / "styles" / style / "STYLE.md"
     ).exists():
@@ -222,7 +65,8 @@ def cmd_prepare(args) -> int:
     (run_dir / "deliverable").mkdir(parents=True, exist_ok=True)
     (run_dir / "logs").mkdir(parents=True, exist_ok=True)
     (run_dir / "voice").mkdir(parents=True, exist_ok=True)
-    task = render_task(run_id, run_dir, cfg, args.mode, style, args.topic)
+    task_builder.write_published_summary(run_dir, ROOT)
+    task = task_builder.render_task(run_id, run_dir, cfg, args.mode, style, args.topic, root=ROOT)
     task_path = run_dir / "TASK.md"
     task_path.write_text(task, encoding="utf-8", newline="\n")
     voice_cfg = cfg.get("voice", {})
@@ -268,18 +112,13 @@ def cmd_publish(args) -> int:
     run_info_path = run_dir / "run.json"
     run_info = json.loads(run_info_path.read_text(encoding="utf-8")) if run_info_path.exists() else {}
 
-    res = validate(run_dir)
+    res = validate(run_dir, root=ROOT)
     if not res["ok"]:
         print("VALIDATION: FAIL", file=sys.stderr)
         for e in res["errors"]:
             print(f"  - {e}", file=sys.stderr)
         return 1
     print("VALIDATION: PASS")
-
-    # la rotation avance pour tout run valide (simulation comprise) ; le registre anti-doublon,
-    # lui, n'enregistre que les videos reellement publiees.
-    if run_info:
-        record_rotation(run_info, dry_run=args.dry_run)
 
     meta = json.loads((deliver / "meta.json").read_text(encoding="utf-8"))
     short = deliver / "short.mp4"
@@ -298,7 +137,9 @@ def cmd_publish(args) -> int:
         )
         run_info.update({"status": "dry-run-ok", "checked_at": now_utc()})
         run_info_path.write_text(json.dumps(run_info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        print("DRY-RUN: aucune publication, registre inchange.")
+        if run_info and args.advance_rotation:
+            record_rotation(run_info, ROOT, cfg, dry_run=True, advance=True)
+        print("DRY-RUN: aucune publication, registre inchange, rotation inchangee.")
         gh_output(video_id="", video_url="", title=meta.get("title", ""), topic_key=meta.get("topic_key", ""))
         return 0
 
@@ -334,7 +175,10 @@ def cmd_publish(args) -> int:
         "thumbnail_sha256": sha256_file(thumb),
         "sources": meta.get("sources", []),
     }
-    registry.record_published(entry)
+    registry.record_published(entry, ROOT)
+    # La rotation n'avance qu'apres un upload YouTube et un enregistrement reussis.
+    if run_info:
+        record_rotation(run_info, ROOT, cfg, dry_run=False)
     run_info.update(
         {
             "status": "published",
@@ -345,7 +189,7 @@ def cmd_publish(args) -> int:
     )
     run_info_path.write_text(json.dumps(run_info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"PUBLISHED: {result['url']} — {meta.get('title')}")
-    print(f"REGISTRY: state/published.txt mis a jour ({entry['topic_key']})")
+    print(f"REGISTRY: state/published.json mis a jour ({entry['topic_key']})")
     gh_output(
         video_id=result["video_id"],
         video_url=result["url"],
@@ -357,12 +201,12 @@ def cmd_publish(args) -> int:
 
 def cmd_status(_args) -> int:
     cfg = load_config()
-    state = registry.load_state()
+    state = registry.load_state(ROOT)
     print(f"Videos publiees : {len(state.get('videos', []))}")
     rot = style_rotation(cfg)
     if rot:
-        rs = load_rotation()
-        nxt, idx, _ = choose_style(cfg, state, None, rs)
+        rs = load_rotation(ROOT)
+        nxt, idx, _ = choose_style(cfg, state, None, rs, ROOT)
         pos = (idx if idx is not None else 0) + 1
         print(f"Rotation des styles : {' -> '.join(rot)}")
         print(f"Prochain style : {nxt} (position {pos}/{len(rot)}, curseur state/rotation.json)")
@@ -371,7 +215,7 @@ def cmd_status(_args) -> int:
         if hist:
             last = hist[-1]
             print(f"Dernier run enregistre : {last.get('run_id')} — {last.get('style')} ({last.get('result')})")
-    print(registry.render_txt(state))
+    print(registry.render_summary(state))
     work = ROOT / "work"
     if work.is_dir():
         runs = sorted([p for p in work.iterdir() if p.is_dir()], reverse=True)[:10]
@@ -384,6 +228,71 @@ def cmd_status(_args) -> int:
                 pass
             flags = ("DONE" if (r / "DONE").exists() else "") + (" FAILED" if (r / "FAILED").exists() else "")
             print(f"  {r.name}  {status} {flags}".rstrip())
+    return 0
+
+
+def cmd_doctor(_args) -> int:
+    """Preflight local/CI : config, schema, state JSON, binaires, Lemo-Opuscar."""
+    failures = 0
+    warnings = 0
+
+    def report(level: str, label: str, detail: str = "") -> None:
+        nonlocal failures, warnings
+        if level == "FAIL":
+            failures += 1
+        elif level == "WARN":
+            warnings += 1
+        suffix = f" — {detail}" if detail else ""
+        print(f"[{level}] {label}{suffix}")
+
+    try:
+        cfg = load_config(ROOT)
+        rot = style_rotation(cfg)
+        report("OK", "config/channel.json + schema", f"{len(rot)} styles en rotation")
+    except Exception as exc:  # noqa: BLE001
+        report("FAIL", "config/channel.json + schema", str(exc))
+
+    for name in ("published.json", "rotation.json"):
+        path = ROOT / "state" / name
+        if not path.is_file():
+            report("FAIL" if name == "published.json" else "WARN", f"state/{name}", "absent")
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            report("FAIL", f"state/{name}", f"JSON invalide : {exc}")
+            continue
+        if name == "published.json":
+            ok = (
+                isinstance(data, dict) and isinstance(data.get("version"), int) and isinstance(data.get("videos"), list)
+            )
+        else:
+            ok = (
+                isinstance(data, dict) and isinstance(data.get("cursor"), int) and isinstance(data.get("history"), list)
+            )
+        report("OK" if ok else "FAIL", f"state/{name}", "lisible" if ok else "structure inattendue")
+
+    for tool in ("ffmpeg", "ffprobe", "node"):
+        try:
+            report("OK", f"binaire {tool}", find_bin(tool, f"{tool}.exe"))
+        except MissingBinaryError as exc:
+            report("FAIL", f"binaire {tool}", str(exc))
+    for tool in ("git", "tmux", "speech"):
+        try:
+            report("OK", f"binaire {tool}", find_bin(tool, f"{tool}.exe"))
+        except MissingBinaryError as exc:
+            report("WARN", f"binaire {tool}", str(exc))
+
+    lemo = find_lemo_lib()
+    if lemo:
+        report("OK", "bibliotheque Lemo-Opuscar", str(lemo))
+    else:
+        report("WARN", "bibliotheque Lemo-Opuscar", "LEMO_LIB / ~/lemo-opuscar introuvable (requise pour le rendu)")
+
+    if failures:
+        print(f"DOCTOR: FAIL ({failures} erreur(s), {warnings} avertissement(s))")
+        return 1
+    print(f"DOCTOR: OK ({warnings} avertissement(s))")
     return 0
 
 
@@ -404,10 +313,18 @@ def main() -> int:
     p.add_argument("--publish-at", default="", help="date ISO 8601 (le statut passe a private + publishAt)")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--require-thumbnail", action="store_true")
+    p.add_argument(
+        "--advance-rotation",
+        action="store_true",
+        help="en dry-run uniquement : avancer quand meme le curseur state/rotation.json",
+    )
     p.set_defaults(func=cmd_publish)
 
     p = sub.add_parser("status")
     p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("doctor")
+    p.set_defaults(func=cmd_doctor)
 
     args = ap.parse_args()
     return args.func(args)

@@ -137,7 +137,7 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 
 ## Etape 8 — Registre anti-doublon
 
-- `state/published.json` = source de verite ; `state/published.txt` = version lisible injectee dans le brief.
+- `state/published.json` = source unique de verite ; `work/<run_id>/published_summary.txt` = version lisible generee par `gds prepare` pour le brief.
 - Apres publication, le workflow commit et pousse `state/` sur `main` avec `GITHUB_TOKEN`.
 - Si le push echoue (protection de branche, concurrence), la video est deja en ligne : relance le job
   ou commite `state/published.json` depuis l'artefact.
