@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import statistics
 import sys
 from pathlib import Path
 
@@ -36,6 +37,7 @@ from PIL import Image
 
 from ..common.config import load_config
 from ..common.paths import repo_root
+from .motion_audit import EMPTY_HARD_DOM, EMPTY_HARD_STD
 
 ROOT = repo_root()
 MAX_BYTES = 2 * 1024 * 1024
@@ -89,6 +91,19 @@ def main() -> int:
         sys.exit(f"make_thumbnail: image peinte introuvable : {art_ref}")
 
     with Image.open(art_path) as opened:
+        mode = opened.mode
+        # B19 : refuser une image peinte avec transparence (RGBA) — aplatir sur fond opaque.
+        has_alpha = mode in ("RGBA", "LA", "PA", "RGBa", "La") or ("transparency" in opened.info)
+        if has_alpha:
+            rgba = opened.convert("RGBA")
+            hist = rgba.getchannel("A").histogram()
+            amin = next((i for i, count in enumerate(hist) if count), 255)
+            if amin < 255:
+                sys.exit(
+                    f"make_thumbnail: image peinte {art_path.name} contient de la transparence (mode {mode}, "
+                    f"alpha min {amin}) — aplatir l'image sur un fond opaque avant de la fournir "
+                    "(la miniature YouTube ne doit pas avoir de zones transparentes)"
+                )
         img = opened.convert("RGB")
     iw, ih = img.size
 
@@ -103,6 +118,19 @@ def main() -> int:
         img = img.resize((nw, nh), Image.Resampling.LANCZOS)
         left, top = (nw - W) // 2, (nh - H) // 2
         img = img.crop((left, top, left + W, top + H))
+
+    # B19 : refuser une image quasi unie (fond nu sans sujet ni matiere).
+    probe = img.convert("L").resize((36, 64), Image.Resampling.BILINEAR)
+    px = list(probe.tobytes())
+    sd = statistics.pstdev(px) if px else 0.0
+    med = statistics.median(px) if px else 0
+    dom = (sum(1 for x in px if abs(x - med) <= 8) / len(px)) if px else 1.0
+    if sd < EMPTY_HARD_STD or dom > EMPTY_HARD_DOM:
+        sys.exit(
+            f"make_thumbnail: image peinte quasi unie (ecart-type {sd:.1f} < {EMPTY_HARD_STD} ou "
+            f"{dom:.0%} des pixels colles a la teinte mediane > {EMPTY_HARD_DOM:.0%}) — fournis une vraie "
+            "image peinte du sujet (matiere, lumiere, contraste)"
+        )
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)

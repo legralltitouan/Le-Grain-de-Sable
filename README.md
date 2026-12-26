@@ -40,7 +40,7 @@ GitHub Actions (cron 07:00 / 11:00 / 14:00 UTC ~ 8h/12h/15h Paris + workflow_dis
 | `scripts/qwen_tts.py` | voix hors-ligne Qwen3-TTS (`ryan`, `vivian`) : prétraitement français parlé (virgules conservées), `delivery` varié (tons posés ralentis), 3 prises (ASR + naturelle proche du preset + sans trou >= 1,5 s), `--rate 0`, `--max-speed 1.28` |
 | `scripts/schedule_helper.py` | calcul du créneau YouTube **demain 16:00 Europe/Paris** et vérification du filet quotidien (crons 8h / 12h / 15h) |
 | `scripts/voice_check.py` | controle de la voix avec Qwen3-ASR (similarite texte/transcription) |
-| `scripts/review_sheets.py` | revue de la video rendue : planches contact horodatees (toutes les 0,5 s), arrets en pleine resolution, alertes images quasi vides et plans fixes (passe 3 du `REVIEW.md`) ; `audit_motion()` = audit dur du validateur (mouvement par plan, plages fixes, images quasi unies) |
+| `scripts/review_sheets.py` | revue de la video rendue : planches contact horodatees (toutes les 0,5 s), arrets en pleine resolution, alertes images quasi vides et plans fixes (passe 3 du `REVIEW.md`) ; l'audit dur est dans `motion_audit.py` (`audit_motion()`, bande sous-titre y > 0.72*H masquee, echec si aucun `shot`) |
 | `scripts/make_thumbnail.py` | miniature verticale 1080x1920 : finalise l'image peinte du sujet (sans texte ni assombrissement) en JPEG < 2 Mo ; refuse une source plus petite que 1080x1920 |
 | `scripts/validate_deliverable.py` | controle final bloquant avant publication (format, duree, son, meta, doublons, conformite du rendu) |
 | `scripts/audio_qc.py` | controle du son : coupures totales, fin trop longue sans voix, niveau des pauses, debit de la voix, bruitages de transition (repetes, identiques ou trop forts) |
@@ -239,9 +239,9 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   1:1), sous-titre a hauteur basse fixe, aucun bras/tuyau sous le sous-titre, une main par zone sur un
   objet, doigt a >= 20 px, contenu de bulle a l'interieur, pages volantes derriere le carton.
 - **Meme process qu'en local (revue visuelle)** : `TREATMENT.md` d'abord, puis look (3 images de style
-  ou planche de modele regardees), puis images cles `film/out/keys/passe1/` (>= 8 jpg) regardees avec
+  ou planche de modele regardees), puis images cles `film/out/keys/passe1/` (>= 12 jpg) regardees avec
   l'outil de lecture d'images, defauts notes dans `film/out/REVIEW.md`, corriges, `film/out/keys/passe2/`
-  (>= 3 jpg) relues, `VERDICT: OK`, et seulement ensuite le rendu complet. Puis **revue de la video rendue**
+  (>= 4 jpg) relues, `VERDICT: OK`, et seulement ensuite le rendu complet. Puis **revue de la video rendue**
   (passe 3) : `review_sheets.py` extrait des images toutes les 0,5 s (planches `film/out/revue_video/`)
   et des arrets (`keys/passe3/`), l'agent les regarde, corrige, re-rend, re-extrait (passe 4, 5...) jusqu'a
   une passe sans defaut ; chaque plan doit etre lisible des sa premiere image (pas de papier nu au debut,
@@ -249,7 +249,8 @@ python scripts/voice_check.py --lines work/<id>/voice/lines.json --voice-dir wor
   Le validateur exige `REVIEW.md` (passes 1, 2 et 3, section `Test du spectateur`, releve de l'instrument/HUD,
   `VERDICT: OK` apres la passe 3), `out/look/` (>= 2 jpg), `keys/passe1/` (>= 12 jpg), `keys/passe2/` (>= 4 jpg),
   `keys/passe3/` (>= 6 jpg), `revue_video/` (>= 3 planches) et le journal.
-- **Anti-film fixe / vide (run 14, impasto)** : le validateur mesure aussi le `short.mp4` (`review_sheets.audit_motion`) :
+- **Anti-film fixe / vide (run 14, impasto)** : le validateur mesure aussi le `short.mp4` (`motion_audit.audit_motion`,
+  bande sous-titre `y > 0.72 * H` masquee, echec si `events.json` n'a aucun `shot`) :
   il refuse un film lent (plus de 25 % des plans quasi fixes : mouvement debut/fin < 3), les plages fixes
   (>= 2,5 s ou > 12 % du film) et les images quasi unies (ecart-type < 11). Le brief interdit de reutiliser une
   meme planche avec un pan pour remplir le film (10 tableaux distincts minimum), exige un vrai mouvement et une

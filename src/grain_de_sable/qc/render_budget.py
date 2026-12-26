@@ -32,21 +32,54 @@ from pathlib import Path
 from ..common.paths import find_lemo_lib
 
 
+def parse_events_duration(data: object) -> float | None:
+    """Duree lue dans events.json au vrai schema {"dur": ..., "ev": [{"t", "t1"}, ...]} (B1)."""
+    evs: list[object] = []
+    dur_val: float | None = None
+    if isinstance(data, dict):
+        raw_dur = data.get("dur")
+        if isinstance(raw_dur, (int, float)) and float(raw_dur) > 5:
+            dur_val = float(raw_dur)
+        raw_ev = data.get("ev")
+        if isinstance(raw_ev, list):
+            evs = raw_ev
+    elif isinstance(data, list):
+        evs = data
+    ends: list[float] = []
+    for e in evs:
+        if not isinstance(e, dict):
+            continue
+        for key in ("t1", "end", "t"):
+            val = e.get(key)
+            if isinstance(val, (int, float)):
+                ends.append(float(val))
+    best = max(ends, default=0.0)
+    candidates = [x for x in (dur_val, best) if x is not None and x > 5]
+    return max(candidates) if candidates else None
+
+
 def guess_duration(film: Path) -> float:
     for ev in (film / "out" / "events.json", film / "events.json"):
         if not ev.is_file():
             continue
         try:
-            data = json.loads(ev.read_text(encoding="utf-8"))
-            ends = [
-                float(e.get("end") or e.get("t") or 0)
-                for e in (data if isinstance(data, list) else data.get("events", []))
-            ]
-            if ends and max(ends) > 5:
-                return max(ends)
+            parsed = parse_events_duration(json.loads(ev.read_text(encoding="utf-8")))
+            if parsed:
+                return parsed
         except Exception:
             pass
     return 58.0
+
+
+def parallel_frame_seconds(results: list[dict]) -> list[float]:
+    """Cout reel par image en parallele : r["ms"] mesure par still.mjs (B2), pas wall - setup solo."""
+    out: list[float] = []
+    for r in results:
+        ms = r.get("ms") or []
+        if r.get("error") or not ms:
+            continue
+        out.append(max(0.05, float(ms[-1]) / 1000.0))
+    return out
 
 
 def run_still(
@@ -147,7 +180,9 @@ def main() -> int:
             if errors:
                 par_error = errors[0]
             else:
-                par_frames = [max(0.05, r["wall"] - setup) for r in results]
+                par_frames = parallel_frame_seconds(results)
+                if not par_frames:
+                    par_error = 'aucune mesure r["ms"] dans le sondage parallele'
                 print(
                     "Images en parallele (s/image, "
                     + str(workers)

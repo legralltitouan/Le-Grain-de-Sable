@@ -24,14 +24,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import subprocess
 import sys
+from array import array
 from pathlib import Path
 from typing import Any
 
 from ..common.subprocess_utils import probe_duration
 from ..common.text import strip_accents
+from . import media_context
 
 NOISE_DB = -50.0  # seuil de silence numerique (coupure totale)
 MIN_GAP_S = 0.3  # duree minimale d'une coupure totale signalee
@@ -39,6 +42,8 @@ MAX_TAIL_S = 3.8  # queue maximale apres la fin de la derniere ligne de voix
 TAIL_TOLERANCE_S = 0.6  # on ignore une extinction naturelle dans les derniers 0,6 s
 MIN_GAP_DROP_DB = 5.5  # niveau des pauses au moins 5,5 dB sous le niveau moyen de la voix
 MIN_PAUSE_S = 0.35  # on ne mesure que les pauses d'au moins 0,35 s
+SILENCE_FLOOR_DB = -91.0  # plancher dBFS (proche du -91 dB de ffmpeg volumedetect)
+TRUE_PEAK_MAX_DBTP = -1.0  # true peak maximal (marge avant reencodage AAC YouTube)
 
 # Debit de parole (syllabes par seconde) : voix naturelle et expressive (echantillons valides) :
 # narration ~4,2-5,0, tons poses (suspense, murmure, doux) ~2,8-4,2, pauses des virgules comprises.
@@ -87,6 +92,35 @@ def count_syllables(text: str) -> int:
     return total
 
 
+def parse_silencedetect_gaps(
+    stderr_text: str,
+    duration: float | None = None,
+    *,
+    min_dur: float = MIN_GAP_S,
+    tail_tolerance_s: float = TAIL_TOLERANCE_S,
+) -> list[tuple[float, float]]:
+    """Intervalles de silence depuis la sortie ffmpeg silencedetect (silence jusqu'a l'EOF inclus)."""
+    gaps: list[tuple[float, float]] = []
+    start: float | None = None
+    for line in (stderr_text or "").splitlines():
+        m = SILENCE_START_RE.search(line)
+        if m:
+            start = max(0.0, float(m.group(1)))
+            continue
+        m = SILENCE_END_RE.search(line)
+        if m and start is not None:
+            end = float(m.group(1))
+            if end - start >= min_dur and not (duration and start >= duration - tail_tolerance_s):
+                gaps.append((round(start, 2), round(end, 2)))
+            start = None
+    # B3 : un silence qui court jusqu'a l'EOF n'emet pas de silence_end chez ffmpeg.
+    if start is not None and duration:
+        end = float(duration)
+        if end - start >= min_dur and start < duration - tail_tolerance_s:
+            gaps.append((round(start, 2), round(end, 2)))
+    return gaps
+
+
 def detect_gaps(
     audio: Path, noise_db: float = NOISE_DB, min_dur: float = MIN_GAP_S, duration: float | None = None
 ) -> list[tuple[float, float]]:
@@ -113,19 +147,74 @@ def detect_gaps(
         errors="replace",
         timeout=600,
     )
+    return parse_silencedetect_gaps(p.stderr or "", duration, min_dur=min_dur)
+
+
+def _energy_db(energy: float) -> float:
+    if energy <= 0:
+        return SILENCE_FLOOR_DB
+    return max(SILENCE_FLOOR_DB, 10.0 * math.log10(energy / float(32768**2)))
+
+
+def segment_db(samples: array, sr: int, start: float, end: float) -> float | None:
+    """Niveau RMS (dBFS) d'une fenetre PCM [start, end] en secondes."""
+    i0 = max(0, int(round(start * sr)))
+    i1 = min(len(samples), int(round(end * sr)))
+    if i1 <= i0:
+        return None
+    seg = samples[i0:i1]
+    energy = sum(v * v for v in seg) / len(seg)
+    return _energy_db(energy)
+
+
+def energetic_mean_db(entries: list[tuple[float, float]]) -> float | None:
+    """Moyenne energetique ponderee par la duree : entries = [(db, duree_s), ...].
+
+    Remplace la moyenne arithmetique de dB (B4) : 10*log10(sum(duree*10^(db/10)) / sum(duree)).
+    """
+    total_d = sum(max(0.0, float(d)) for _, d in entries)
+    if total_d <= 0:
+        return None
+    total = sum(max(0.0, float(d)) * 10.0 ** (float(db) / 10.0) for db, d in entries)
+    if total <= 0:
+        return SILENCE_FLOOR_DB
+    return 10.0 * math.log10(total / total_d)
+
+
+def detect_gaps_pcm(
+    samples: array,
+    sr: int,
+    duration: float,
+    *,
+    noise_db: float = NOISE_DB,
+    min_dur: float = MIN_GAP_S,
+    tail_tolerance_s: float = TAIL_TOLERANCE_S,
+) -> list[tuple[float, float]]:
+    """Coupures totales detectees sur le PCM (silence jusqu'a l'EOF inclus, B3)."""
+    win = max(1, int(round(0.02 * sr)))
     gaps: list[tuple[float, float]] = []
-    start: float | None = None
-    for line in (p.stderr or "").splitlines():
-        m = SILENCE_START_RE.search(line)
-        if m:
-            start = max(0.0, float(m.group(1)))
-            continue
-        m = SILENCE_END_RE.search(line)
-        if m and start is not None:
-            end = float(m.group(1))
-            if not (duration and start >= duration - TAIL_TOLERANCE_S):
-                gaps.append((round(start, 2), round(end, 2)))
-            start = None
+    run_start: float | None = None
+    n = len(samples)
+    for i0 in range(0, n, win):
+        i1 = min(n, i0 + win)
+        seg = samples[i0:i1]
+        if not seg:
+            break
+        energy = sum(v * v for v in seg) / len(seg)
+        silent = energy <= 0 or _energy_db(energy) <= noise_db
+        t0 = i0 / sr
+        if silent:
+            if run_start is None:
+                run_start = t0
+        else:
+            if run_start is not None:
+                if t0 - run_start >= min_dur and not (duration and run_start >= duration - tail_tolerance_s):
+                    gaps.append((round(run_start, 2), round(t0, 2)))
+                run_start = None
+    if run_start is not None:
+        end = min(duration, n / sr) if duration else n / sr
+        if end - run_start >= min_dur and not (duration and run_start >= duration - tail_tolerance_s):
+            gaps.append((round(run_start, 2), round(end, 2)))
     return gaps
 
 
@@ -273,6 +362,8 @@ def transition_sfx_check(events: Path | None, mix_report) -> tuple[list[str], di
                 break
     n = len(shots)
     max_sfx = max(1, n // TRANSITION_MAX_RATIO)
+    # Tous les SFX tombant sur une meme transition sont examines (pas seulement le premier).
+    all_types = [typ for k in sorted(trans) for (typ, _, _) in trans[k]]
     info.update(
         {
             "checked": True,
@@ -280,6 +371,7 @@ def transition_sfx_check(events: Path | None, mix_report) -> tuple[list[str], di
             "with_sfx": len(trans),
             "max_allowed": max_sfx,
             "types": [trans[k][0][0] for k in sorted(trans)],
+            "all_types": all_types,
         }
     )
     if len(trans) > max_sfx:
@@ -287,18 +379,19 @@ def transition_sfx_check(events: Path | None, mix_report) -> tuple[list[str], di
             f"bruitages de transition trop nombreux : {len(trans)} transitions sur {n} portent un bruit "
             f"(max 1 sur {TRANSITION_MAX_RATIO} = {max_sfx}) — un changement de plan n'a pas de son par defaut (voir 2.3)"
         )
-    seq = [(k, trans[k][0][0]) for k in sorted(trans)]
-    types = [typ for _, typ in seq]
-    if len(types) >= 2 and len(set(types)) == 1:
+    if len(all_types) >= 2 and len(set(all_types)) == 1:
         errors.append(
-            f"tous les bruits de transition sont identiques ('{types[0]}', {len(types)} fois) : varie la matiere, "
+            f"tous les bruits de transition sont identiques ('{all_types[0]}', {len(all_types)} fois) : varie la matiere, "
             "la duree, la hauteur et le panoramique (voir 2.3)"
         )
     else:
-        for (k1, t1_), (k2, t2_) in zip(seq, seq[1:]):
-            if k2 == k1 + 1 and t1_ == t2_:
+        for k1 in sorted(trans):
+            if k1 + 1 not in trans:
+                continue
+            shared = {typ for typ, _, _ in trans[k1]} & {typ for typ, _, _ in trans[k1 + 1]}
+            for typ in sorted(shared):
                 errors.append(
-                    f"meme bruit de transition ('{t1_}') sur deux plans voisins (transitions {k1 + 2} et {k2 + 2}) : varie (voir 2.3)"
+                    f"meme bruit de transition ('{typ}') sur deux plans voisins (transitions {k1 + 2} et {k1 + 3}) : varie (voir 2.3)"
                 )
     if gap_music_db is not None and voice_peak_db is not None:
         rms_cap = gap_music_db + TRANSITION_MAX_RMS_OVER_GAP_DB
@@ -351,30 +444,51 @@ def mean_volume_db(audio: Path, start: float, dur: float) -> float | None:
     return float(m.group(1)) if m else None
 
 
-def gap_loudness(audio: Path, lines: list[dict]) -> dict:
+def gap_loudness(
+    audio: Path, lines: list[dict], *, samples: array | None = None, sr: int = media_context.AUDIO_SR
+) -> dict:
     """Compare le niveau des pauses (entre deux lignes) a celui de la voix.
 
-    Retourne {'speech_db', 'gap_db', 'gap_drop_db', 'gaps': [{start, end, db}]} ; les valeurs
-    peuvent etre None si aucune pause exploitable.
+    Moyenne energetique ponderee par la duree (B4) sur le PCM decode une seule fois (B4 : plus
+    d'invocation ffmpeg volumedetect par fenetre). Retourne {'speech_db', 'gap_db', 'gap_drop_db', 'gaps'}.
     """
-    speech_vals = []
+    if samples is None:
+        try:
+            samples = media_context.decode_audio_pcm(audio, sr=sr)
+        except Exception:  # noqa: BLE001
+            samples = None
+
+    def window_db(start: float, dur: float) -> float | None:
+        if dur <= 0.02:
+            return None
+        if samples is not None:
+            return segment_db(samples, sr, start, start + dur)
+        return mean_volume_db(audio, start, dur)
+
+    speech_entries: list[tuple[float, float]] = []
     for line in lines:
-        v = mean_volume_db(audio, line["start"], line["end"] - line["start"])
+        dur = line["end"] - line["start"]
+        v = window_db(line["start"], dur)
         if v is not None:
-            speech_vals.append(v)
-    if not speech_vals:
+            speech_entries.append((v, dur))
+    if not speech_entries:
         return {"speech_db": None, "gap_db": None, "gap_drop_db": None, "gaps": []}
-    speech_db = sum(speech_vals) / len(speech_vals)
+    speech_db = energetic_mean_db(speech_entries)
+    if speech_db is None:
+        return {"speech_db": None, "gap_db": None, "gap_drop_db": None, "gaps": []}
     gaps = []
+    gap_entries: list[tuple[float, float]] = []
     for a, b in zip(lines, lines[1:]):
-        if b["start"] - a["end"] < MIN_PAUSE_S:
+        dur = b["start"] - a["end"]
+        if dur < MIN_PAUSE_S:
             continue
-        v = mean_volume_db(audio, a["end"], b["start"] - a["end"])
+        v = window_db(a["end"], dur)
         if v is not None:
             gaps.append({"start": round(a["end"], 2), "end": round(b["start"], 2), "db": round(v, 1)})
+            gap_entries.append((v, dur))
     if not gaps:
         return {"speech_db": round(speech_db, 1), "gap_db": None, "gap_drop_db": None, "gaps": []}
-    gap_db = sum(g["db"] for g in gaps) / len(gaps)
+    gap_db = energetic_mean_db(gap_entries) or SILENCE_FLOOR_DB
     return {
         "speech_db": round(speech_db, 1),
         "gap_db": round(gap_db, 1),
@@ -447,15 +561,27 @@ def voice_pace(lines_path: Path, timing_path: Path | None = None) -> dict[str, A
 
 
 def analyze(
-    audio: Path, events: Path | None = None, duration: float | None = None, mix_report: Path | None = None
+    audio: Path,
+    events: Path | None = None,
+    duration: float | None = None,
+    mix_report: Path | None = None,
+    media: media_context.MediaContext | None = None,
 ) -> dict:
     audio = Path(audio)
-    duration = float(duration or probe_duration(audio) or 0.0)
-    gaps = detect_gaps(audio, duration=duration)
+    samples: array | None = None
+    if media is not None:
+        duration = float(duration or media.duration or 0.0)
+        samples = media.audio_samples()
+    else:
+        duration = float(duration or probe_duration(audio) or 0.0)
+    if samples is not None:
+        gaps = detect_gaps_pcm(samples, media_context.AUDIO_SR, duration)
+    else:
+        gaps = detect_gaps(audio, duration=duration)
     lines = line_events(events)
     last_end = max((line["end"] for line in lines), default=None)
     tail = round(duration - last_end, 2) if (last_end is not None and duration) else None
-    loud = gap_loudness(audio, lines)
+    loud = gap_loudness(audio, lines, samples=samples)
     errors: list[str] = []
     for s, e in gaps:
         errors.append(f"coupure totale du son de {s:.2f} s a {e:.2f} s ({e - s:.2f} s sans voix, musique ni bruitage)")

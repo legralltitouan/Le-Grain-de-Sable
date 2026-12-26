@@ -16,19 +16,31 @@ import sys
 from pathlib import Path
 
 from ..common.config import load_config
-from ..common.fs import sha256_file
+from ..common.fs import atomic_write_text, sha256_file
 from ..common.paths import repo_root
 from ..common.subprocess_utils import ffprobe_json, run_cmd
 from ..state import registry
 from ..voice import tts as voice_tts
 from ..voice.deliveries import SPEED_FAIL, SPEED_WARN
-from . import audio_qc, review_sheets, video_qc
+from . import audio_qc, motion_audit, sources_qc, video_qc
+from .media_context import MediaContext
+from .review_sheets import frame_stats
 
 ROOT = repo_root()
 
-URL_RE = re.compile(r"https?://[^\s)\]>\"']+")
 HASHTAG_RE = re.compile(r"#[A-Za-z0-9_\u00C0-\u024F]+")
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+LOUDNESS_MIN = -15.5
+LOUDNESS_MAX = -12.5
+TRUE_PEAK_MAX_DBTP = -1.0
+COLOR_SPACE_EXPECTED = "bt709"
+MIN_KEYS_PASSE1 = 12
+MIN_KEYS_PASSE2 = 4
+MIN_KEYS_PASSE3 = 6
+MIN_ROWS_PASSE1 = 12
+MIN_ROWS_PASSE2 = 4
+MIN_ROWS_PASSE3 = 12
 
 
 def parse_rate(rate: str) -> float:
@@ -96,6 +108,221 @@ def find_black_segments(path: Path, min_dur: float = 1.0) -> list[tuple[float, f
     return out
 
 
+def video_color_errors(stream: dict) -> list[str]:
+    cs = str(stream.get("color_space") or "").lower()
+    if cs == COLOR_SPACE_EXPECTED:
+        return []
+    return [
+        f"espace colorimetrique video '{stream.get('color_space')}' != {COLOR_SPACE_EXPECTED} "
+        "(color_space bt709 requis, voir mux.sh)"
+    ]
+
+
+def tags_length(tags: list[str]) -> int:
+    return len(",".join(tags))
+
+
+def _lines_ids(lines_path: Path) -> list[str] | None:
+    try:
+        data = json.loads(lines_path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(data, list):
+        return None
+    return [str(ln.get("id")) for ln in data if isinstance(ln, dict) and ln.get("id") is not None]
+
+
+def check_asr_report(asr_path: Path, lines_path: Path, voice_dir: Path) -> dict:
+    """Valide asr_report.json : ok, ids exacts et hash WAV a jour (B8)."""
+    errors: list[str] = []
+    info: dict = {}
+    if not asr_path.is_file():
+        errors.append(
+            "controle ASR de la voix manquant : film/voice/asr_report.json (lance scripts/voice_check.py, voir 4.2.3)"
+        )
+        return {"errors": errors, "warnings": [], "info": info}
+    try:
+        asr = json.loads(asr_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        return {"errors": [f"voice/asr_report.json illisible : {exc}"], "warnings": [], "info": info}
+    alines = asr.get("lines") if isinstance(asr, dict) else None
+    if not isinstance(alines, list) or not alines:
+        return {
+            "errors": ["voice/asr_report.json : liste 'lines' manquante ou vide"],
+            "warnings": [],
+            "info": info,
+        }
+    bad_asr = [r for r in alines if not isinstance(r, dict) or not r.get("ok")]
+    sims = []
+    for r in alines:
+        try:
+            sims.append(float(r.get("similarity") or 0.0))
+        except (TypeError, ValueError, AttributeError):
+            pass
+    info = {
+        "ok": bool(asr.get("ok")),
+        "lines": len(alines),
+        "min_similarity": min(sims) if sims else 0.0,
+        "threshold": asr.get("threshold"),
+    }
+    if (not asr.get("ok")) or bad_asr:
+        detail = ", ".join(
+            f"{r.get('id', '?')} (sim {r.get('similarity', '?')}, entendu: {str(r.get('heard', ''))[:40]!r})"
+            for r in bad_asr[:6]
+            if isinstance(r, dict)
+        )
+        errors.append(
+            f"voix : controle ASR en echec sur {len(bad_asr)} ligne(s) : {detail or 'ok=false'} — regenere "
+            "ces lignes (seed / say / delivery) avec --force puis relance scripts/voice_check.py"
+        )
+    expected_ids = _lines_ids(lines_path) if lines_path.is_file() else None
+    report_ids = [str(r.get("id")) for r in alines if isinstance(r, dict) and r.get("id") is not None]
+    if expected_ids is not None:
+        missing = sorted(set(expected_ids) - set(report_ids))
+        extra = sorted(set(report_ids) - set(expected_ids))
+        if missing or extra:
+            msg = (
+                "voice/asr_report.json : ids differents de lines.json "
+                f"(manquants: {', '.join(missing[:6]) or '-'} ; en trop: {', '.join(extra[:6]) or '-'}) "
+                "— relance voice_check.py"
+            )
+            if len(alines) < len(expected_ids):
+                msg = (
+                    f"voice/asr_report.json : {len(alines)} ligne(s) verifiee(s) sur {len(expected_ids)} — relance "
+                    "voice_check.py apres toute regeneration de ligne"
+                )
+            errors.append(msg)
+    for r in alines:
+        if not isinstance(r, dict):
+            continue
+        lid = str(r.get("id", "?"))
+        wav = voice_dir / f"{lid}.wav"
+        if not wav.is_file():
+            errors.append(f"voice/asr_report.json : WAV manquant pour {lid} ({wav.name})")
+            continue
+        recorded = r.get("wav_sha256")
+        if not recorded:
+            errors.append(
+                f"voice/asr_report.json : wav_sha256 absent pour {lid} (rapport perime) — relance scripts/voice_check.py"
+            )
+            continue
+        if str(recorded) != sha256_file(wav):
+            errors.append(
+                f"voice/asr_report.json perime pour {lid} : hash WAV different — relance scripts/voice_check.py"
+            )
+    return {"errors": errors, "warnings": [], "info": info}
+
+
+def check_pause_report(pause_path: Path, lines_path: Path, voice_dir: Path) -> dict:
+    """Valide pause_report.json : trous, vitesse, tons, ids exacts et fraicheur (B8)."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    info: dict = {}
+    if not pause_path.is_file():
+        errors.append(
+            "controle des trous de parole manquant : film/voice/pause_report.json (ecrit par qwen_tts.py, voir 4.2)"
+        )
+        return {"errors": errors, "warnings": warnings, "info": info}
+    try:
+        pr = json.loads(pause_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        return {"errors": [f"voice/pause_report.json illisible : {exc}"], "warnings": [], "info": info}
+    plines = pr.get("lines") if isinstance(pr, dict) else None
+    if not isinstance(plines, list) or not plines:
+        return {
+            "errors": ["voice/pause_report.json : liste 'lines' manquante ou vide"],
+            "warnings": [],
+            "info": info,
+        }
+    thr = float(pr.get("threshold_s") or 1.5)
+    choppy = [
+        r for r in plines if not isinstance(r, dict) or r.get("choppy") or float(r.get("max_pause_s") or 0.0) >= thr
+    ]
+    info = {
+        "threshold_s": thr,
+        "lines": len(plines),
+        "choppy_lines": [str(r.get("id")) for r in choppy if isinstance(r, dict)],
+    }
+    if choppy:
+        detail = ", ".join(f"{r.get('id')} ({r.get('max_pause_s')} s)" for r in choppy[:6] if isinstance(r, dict))
+        errors.append(
+            f"voix sacadee : trou de parole interne >= {thr} s sur {len(choppy)} ligne(s) : {detail} — "
+            "coupe chaque ligne en deux lignes plus courtes (une a deux phrases courtes par ligne), "
+            "regenere avec --force puis relance voice_check.py"
+        )
+    rushed_err = [str(r.get("id")) for r in plines if isinstance(r, dict) and float(r.get("speed") or 1.0) > SPEED_FAIL]
+    rushed_warn = [
+        str(r.get("id"))
+        for r in plines
+        if isinstance(r, dict) and SPEED_WARN < float(r.get("speed") or 1.0) <= SPEED_FAIL
+    ]
+    if rushed_err:
+        errors.append(
+            f"voix trop acceleree (risque robotique, > x{SPEED_FAIL}) sur : {', '.join(rushed_err[:6])} — "
+            "raccourcis ces phrases, ne force pas speed, et regenere avec --force (max x1.28 recommande)"
+        )
+    elif rushed_warn:
+        warnings.append(
+            f"voix legerement acceleree (> x{SPEED_WARN}) sur : {', '.join(rushed_warn[:6])} — "
+            "preferer des phrases plus courtes"
+        )
+    deliv_used = pr.get("deliveries_used")
+    if isinstance(deliv_used, list) and len(plines) >= 6 and len(deliv_used) < 3:
+        warnings.append(
+            f"voix peu variee : seulement {len(deliv_used)} ton(s) ({', '.join(deliv_used)}) — "
+            "varie delivery (narration, suspense, cri, triste, colere, moqueur, normal ; vivian : doux, murmure, peur, cri)"
+        )
+    expected_ids = _lines_ids(lines_path) if lines_path.is_file() else None
+    report_ids = [str(r.get("id")) for r in plines if isinstance(r, dict) and r.get("id") is not None]
+    if expected_ids is not None:
+        missing = sorted(set(expected_ids) - set(report_ids))
+        extra = sorted(set(report_ids) - set(expected_ids))
+        if missing or extra or len(plines) < len(expected_ids):
+            errors.append(
+                f"voice/pause_report.json : {len(plines)} ligne(s) sur {len(expected_ids)} "
+                f"(ids manquants: {', '.join(missing[:6]) or '-'} ; en trop: {', '.join(extra[:6]) or '-'}) — "
+                "relance qwen_tts.py pour mettre le rapport a jour"
+            )
+    if lines_path.is_file():
+        try:
+            loaded = json.loads(lines_path.read_text(encoding="utf-8"))
+            lines_data = loaded if isinstance(loaded, list) else []
+        except Exception:  # noqa: BLE001
+            lines_data = []
+        bad_deliv = []
+        for _ln in lines_data:
+            if not isinstance(_ln, dict):
+                continue
+            _v = str(_ln.get("voice") or "ryan").strip().lower()
+            _pb = voice_tts.delivery_problem(_v, _ln.get("delivery"))
+            if _pb:
+                bad_deliv.append(f"{_ln.get('id', '?')} ({_v}/{_ln.get('delivery')})")
+        if bad_deliv:
+            errors.append(
+                "tons interdits dans voice/lines.json : "
+                + ", ".join(bad_deliv[:6])
+                + " — jamais grave/murmure/peur/urgence avec ryan (murmure/peur = vivian seulement ; "
+                "grave/urgence retires) ; remplace ces tons (voir 2.1), puis relance qwen_tts.py --force et voice_check.py"
+            )
+    # Fraicheur : le rapport doit etre plus recent que lines.json, dur.json et les WAV.
+    dep_paths: list[Path] = [p for p in (lines_path, voice_dir / "dur.json") if p.is_file()]
+    for lid in expected_ids or report_ids:
+        wav = voice_dir / f"{lid}.wav"
+        if wav.is_file():
+            dep_paths.append(wav)
+    if dep_paths:
+        try:
+            newest = max(p.stat().st_mtime for p in dep_paths)
+            if pause_path.stat().st_mtime + 1.0 < newest:
+                errors.append(
+                    "voice/pause_report.json perime (anterieur a lines.json/dur.json/WAV) — relance qwen_tts.py "
+                    "pour le regenerer"
+                )
+        except OSError:
+            pass
+    return {"errors": errors, "warnings": warnings, "info": info}
+
+
 def validate(
     run_dir: Path, root: Path | None = None, check_registry_flag: bool = True, skip_conformance_flag: bool = False
 ) -> dict:
@@ -151,13 +378,15 @@ def validate(
     # --- 2. video -------------------------------------------------------------
     duration = None
     video_sha = None
+    media: MediaContext | None = None
     if short.is_file():
         try:
             short_sha = sha256_file(short)
-            pr = ffprobe_json(short)
-            streams = pr.get("streams", [])
-            v = next((s for s in streams if s.get("codec_type") == "video"), None)
-            a = next((s for s in streams if s.get("codec_type") == "audio"), None)
+            # Un seul ffprobe sur short.mp4 : tout le reste reutilise ce contexte.
+            media = MediaContext.open(short)
+            pr = media.probe
+            v = media.video_stream
+            a = media.audio_stream
             info["format"] = pr.get("format", {})
             info["video"] = v
             info["audio"] = a
@@ -170,6 +399,8 @@ def validate(
                     err(f"resolution {v.get('width')}x{v.get('height')} != {W}x{H}")
                 if v.get("pix_fmt") != "yuv420p":
                     err(f"pix_fmt {v.get('pix_fmt')} != yuv420p")
+                for msg in video_color_errors(v):
+                    err(msg)
                 fps = parse_rate(v.get("avg_frame_rate") or v.get("r_frame_rate") or "0/1")
                 info["fps"] = round(fps, 3)
                 if not any(abs(fps - af) <= 0.15 for af in allowed_fps):
@@ -183,7 +414,7 @@ def validate(
                     err(f"audio {a.get('channels')} canaux (> 2)")
                 if int(a.get("sample_rate") or 0) not in (44100, 48000):
                     warn(f"sample_rate audio {a.get('sample_rate')} (44100/48000 recommande)")
-            duration = float(pr.get("format", {}).get("duration") or 0)
+            duration = float(pr.get("format", {}).get("duration") or media.duration or 0)
             info["duration_s"] = round(duration, 3)
             if not (dmin <= duration <= dmax):
                 err(f"duree {duration:.2f} s hors de [{dmin}, {dmax}]")
@@ -199,16 +430,16 @@ def validate(
             info["true_peak_dbfs"] = peak
             if lufs is None:
                 err("loudness illisible (ebur128)")
-            elif not (-17.5 <= lufs <= -11.0):
-                err(f"loudness {lufs} LUFS hors [-17.5, -11.0] (cible -14)")
-            if peak is not None and peak > -0.3:
-                err(f"true peak {peak} dBFS > -0.3 dBFS")
+            elif not (LOUDNESS_MIN <= lufs <= LOUDNESS_MAX):
+                err(f"loudness {lufs} LUFS hors [{LOUDNESS_MIN}, {LOUDNESS_MAX}] (cible -14)")
+            if peak is not None and peak > TRUE_PEAK_MAX_DBTP:
+                err(f"true peak {peak} dBFS > {TRUE_PEAK_MAX_DBTP} dBFS (marge avant reencodage AAC YouTube)")
             blacks = find_black_segments(short, min_dur=1.0)
             info["black_segments"] = blacks
             if blacks:
                 err(f"segments noirs >= 1 s : {blacks}")
             # --- 2b. sante du son : pas de coupure totale, pas de longue fin sans voix
-            aq = audio_qc.analyze(short, film / "events.json", duration)
+            aq = audio_qc.analyze(short, film / "events.json", duration, media=media)
             info["audio_gaps"] = aq["info"]["gaps"]
             info["last_line_end_s"] = aq["info"]["last_line_end_s"]
             info["speech_tail_s"] = aq["info"]["speech_tail_s"]
@@ -250,52 +481,11 @@ def validate(
     # prononcees (mot avale, accent etranger) sont regenerees avant DONE. Rapport obligatoire.
     asr_path = film / "voice" / "asr_report.json"
     if film.is_dir():
-        if not asr_path.is_file():
-            err(
-                "controle ASR de la voix manquant : film/voice/asr_report.json (lance scripts/voice_check.py, voir 4.2.3)"
-            )
-        else:
-            try:
-                asr = json.loads(asr_path.read_text(encoding="utf-8"))
-                alines = asr.get("lines") if isinstance(asr, dict) else None
-                if not isinstance(alines, list) or not alines:
-                    err("voice/asr_report.json : liste 'lines' manquante ou vide")
-                else:
-                    bad_asr = [r for r in alines if not r.get("ok")]
-                    sims = []
-                    for r in alines:
-                        try:
-                            sims.append(float(r.get("similarity") or 0.0))
-                        except (TypeError, ValueError):
-                            pass
-                    info["voice_asr"] = {
-                        "ok": bool(asr.get("ok")),
-                        "lines": len(alines),
-                        "min_similarity": min(sims) if sims else 0.0,
-                        "threshold": asr.get("threshold"),
-                    }
-                    if (not asr.get("ok")) or bad_asr:
-                        detail = ", ".join(
-                            f"{r.get('id', '?')} (sim {r.get('similarity', '?')}, entendu: {str(r.get('heard', ''))[:40]!r})"
-                            for r in bad_asr[:6]
-                        )
-                        err(
-                            f"voix : controle ASR en echec sur {len(bad_asr)} ligne(s) : {detail or 'ok=false'} — regenere "
-                            "ces lignes (seed / say / delivery) avec --force puis relance scripts/voice_check.py"
-                        )
-                    lines_json = film / "voice" / "lines.json"
-                    if lines_json.is_file():
-                        try:
-                            n_exp = len(json.loads(lines_json.read_text(encoding="utf-8")))
-                        except Exception:  # noqa: BLE001
-                            n_exp = 0
-                        if n_exp and len(alines) < n_exp:
-                            err(
-                                f"voice/asr_report.json : {len(alines)} ligne(s) verifiee(s) sur {n_exp} — relance "
-                                "voice_check.py apres toute regeneration de ligne"
-                            )
-            except Exception as exc:  # noqa: BLE001
-                err(f"voice/asr_report.json illisible : {exc}")
+        asr_res = check_asr_report(asr_path, film / "voice" / "lines.json", film / "voice")
+        errors.extend(asr_res["errors"])
+        warnings.extend(asr_res["warnings"])
+        if asr_res["info"]:
+            info["voice_asr"] = asr_res["info"]
 
     # --- 2c-ter. trous de parole dans les lignes (voix sacadee, voir 4.2) ----------------
     # qwen_tts.py mesure les silences internes de chaque ligne : les pauses de 0,2-0,8 s aux virgules
@@ -303,82 +493,11 @@ def validate(
     # en deux et donne une voix hachee. Rapport obligatoire.
     pause_rep_path = film / "voice" / "pause_report.json"
     if film.is_dir():
-        if not pause_rep_path.is_file():
-            err(
-                "controle des trous de parole manquant : film/voice/pause_report.json (ecrit par qwen_tts.py, voir 4.2)"
-            )
-        else:
-            try:
-                pr = json.loads(pause_rep_path.read_text(encoding="utf-8"))
-                plines = pr.get("lines") if isinstance(pr, dict) else None
-                if not isinstance(plines, list) or not plines:
-                    err("voice/pause_report.json : liste 'lines' manquante ou vide")
-                else:
-                    thr = float(pr.get("threshold_s") or 1.5)
-                    choppy = [r for r in plines if r.get("choppy") or float(r.get("max_pause_s") or 0.0) >= thr]
-                    info["voice_pauses"] = {
-                        "threshold_s": thr,
-                        "lines": len(plines),
-                        "choppy_lines": [str(r.get("id")) for r in choppy],
-                    }
-                    if choppy:
-                        detail = ", ".join(f"{r.get('id')} ({r.get('max_pause_s')} s)" for r in choppy[:6])
-                        err(
-                            f"voix sacadee : trou de parole interne >= {thr} s sur {len(choppy)} ligne(s) : {detail} — "
-                            "coupe chaque ligne en deux lignes plus courtes (une a deux phrases courtes par ligne), "
-                            "regenere avec --force puis relance voice_check.py"
-                        )
-                    rushed_err = [str(r.get("id")) for r in plines if float(r.get("speed") or 1.0) > SPEED_FAIL]
-                    rushed_warn = [
-                        str(r.get("id")) for r in plines if SPEED_WARN < float(r.get("speed") or 1.0) <= SPEED_FAIL
-                    ]
-                    if rushed_err:
-                        err(
-                            f"voix trop acceleree (risque robotique, > x{SPEED_FAIL}) sur : {', '.join(rushed_err[:6])} — "
-                            "raccourcis ces phrases, ne force pas speed, et regenere avec --force (max x1.28 recommande)"
-                        )
-                    elif rushed_warn:
-                        warn(
-                            f"voix legerement acceleree (> x{SPEED_WARN}) sur : {', '.join(rushed_warn[:6])} — "
-                            "preferer des phrases plus courtes"
-                        )
-                    deliv_used = pr.get("deliveries_used")
-                    if isinstance(deliv_used, list) and len(plines) >= 6 and len(deliv_used) < 3:
-                        warn(
-                            f"voix peu variee : seulement {len(deliv_used)} ton(s) ({', '.join(deliv_used)}) — "
-                            "varie delivery (narration, suspense, cri, triste, colere, moqueur, normal ; vivian : doux, murmure, peur, cri)"
-                        )
-                    lines_json = film / "voice" / "lines.json"
-                    if lines_json.is_file():
-                        try:
-                            lines_data = json.loads(lines_json.read_text(encoding="utf-8"))
-                        except Exception:  # noqa: BLE001
-                            lines_data = []
-                        if not isinstance(lines_data, list):
-                            lines_data = []
-                        bad_deliv = []
-                        for _ln in lines_data:
-                            if not isinstance(_ln, dict):
-                                continue
-                            _v = str(_ln.get("voice") or "ryan").strip().lower()
-                            _pb = voice_tts.delivery_problem(_v, _ln.get("delivery"))
-                            if _pb:
-                                bad_deliv.append(f"{_ln.get('id', '?')} ({_v}/{_ln.get('delivery')})")
-                        if bad_deliv:
-                            err(
-                                "tons interdits dans voice/lines.json : "
-                                + ", ".join(bad_deliv[:6])
-                                + " — jamais grave/murmure/peur/urgence avec ryan (murmure/peur = vivian seulement ; "
-                                "grave/urgence retires) ; remplace ces tons (voir 2.1), puis relance qwen_tts.py --force et voice_check.py"
-                            )
-                        n_exp = len(lines_data)
-                        if n_exp and len(plines) < n_exp:
-                            err(
-                                f"voice/pause_report.json : {len(plines)} ligne(s) sur {n_exp} — relance qwen_tts.py "
-                                "pour mettre le rapport a jour"
-                            )
-            except Exception as exc:  # noqa: BLE001
-                err(f"voice/pause_report.json illisible : {exc}")
+        pause_res = check_pause_report(pause_rep_path, film / "voice" / "lines.json", film / "voice")
+        errors.extend(pause_res["errors"])
+        warnings.extend(pause_res["warnings"])
+        if pause_res["info"]:
+            info["voice_pauses"] = pause_res["info"]
 
     # --- 2d. equilibre du mix (rapport ecrit par mix.py) ----------------------------
     mix_rep_path = film / "out" / "mix_report.json"
@@ -396,12 +515,12 @@ def validate(
                 bad_vm, bad_fol = [], []
                 for r in rows:
                     try:
-                        v, mu, fo = float(r["voice_db"]), float(r["music_db"]), float(r["foley_db"])
+                        vd, mu, fo = float(r["voice_db"]), float(r["music_db"]), float(r["foley_db"])
                     except (KeyError, TypeError, ValueError):
                         err(f"mix_report.json : ligne invalide {r} (voice_db, music_db, foley_db requis)")
                         continue
-                    if v - mu < 11.0:
-                        bad_vm.append((str(r.get("id", "?")), round(v - mu, 1)))
+                    if vd - mu < 11.0:
+                        bad_vm.append((str(r.get("id", "?")), round(vd - mu, 1)))
                     bad_fol.append((str(r.get("id", "?")), round(fo - mu, 1)))
                 if bad_vm:
                     err(
@@ -441,31 +560,36 @@ def validate(
         if skip_conformance_flag:
             warn("conformite du rendu non verifiee (--skip-conformance)")
         else:
-            try:
-                vq = video_qc.check_conformance(run_dir, duration, lib=os.environ.get("LEMO_LIB"))
-                if vq.get("available"):
-                    info["render_conformance"] = vq.get("summary", {})
-                    for msg in vq.get("errors", []):
-                        err(msg)
-                else:
-                    warn("conformite du rendu non verifiee : " + str(vq.get("reason", "Lemo-Opuscar introuvable")))
-            except Exception as exc:  # noqa: BLE001
-                warn(f"conformite du rendu non verifiee : {exc}")
+            if media is None:
+                err("conformite du rendu non verifiee : contexte media indisponible")
+            else:
+                try:
+                    vq = video_qc.check_conformance(run_dir, duration, lib=os.environ.get("LEMO_LIB"), media=media)
+                    if vq.get("available"):
+                        info["render_conformance"] = vq.get("summary", {})
+                        for msg in vq.get("errors", []):
+                            err(msg)
+                        if not vq.get("ok") and not vq.get("errors"):
+                            err("conformite du rendu en echec (mp4 different du film HTML)")
+                    else:
+                        warn("conformite du rendu non verifiee : " + str(vq.get("reason", "Lemo-Opuscar introuvable")))
+                except Exception as exc:  # noqa: BLE001
+                    err(f"controle de conformite du rendu a plante : {exc}")
 
     # --- 2e-bis. mouvement, plans fixes et images vides (mesures sur le short rendu) --------
     # Un film lent (plans quasi fixes), repete ou vide est refuse, meme si l'agent a ecrit une revue
     # "OK" (run 14 impasto : 10 plans sur 12 immobiles, 88 % du film en plage fixe, images quasi unies).
-    if short.is_file() and film.is_dir() and duration and (film / "events.json").is_file():
+    if short.is_file() and film.is_dir() and duration and media is not None and (film / "events.json").is_file():
         try:
-            mr = review_sheets.audit_motion(short, film / "events.json")
+            mr = motion_audit.audit_motion(short, film / "events.json", media=media)
             if mr.get("available"):
                 info["video_motion"] = mr["summary"]
                 for msg in mr.get("errors", []):
                     err(msg)
             else:
-                warn("mouvement non verifie : " + str(mr.get("reason", "")))
+                err("mouvement non verifie : " + str(mr.get("reason", "")))
         except Exception as exc:  # noqa: BLE001
-            warn(f"mouvement non verifie : {exc}")
+            err(f"controle du mouvement a plante : {exc}")
 
     # --- 2f. boucle de revue visuelle et journal (comme en local) -----------------
     # Meme process que les demos : images cles rendues, REGARDEES, defauts corriges, deuxieme
@@ -527,13 +651,17 @@ def validate(
             info["visual_review"]["rows_passe1"] = n1
             info["visual_review"]["rows_passe2"] = n2
             info["visual_review"]["rows_passe3"] = n3
-            if n1 < 12:
-                err(f"REVIEW.md : {n1} ligne(s) 'oui' en passe 1 (minimum 12 : une image cles par plan, regardee)")
-            if n2 < 4:
-                err(f"REVIEW.md : {n2} ligne(s) 'oui' en passe 2 (minimum 4 images re-regardees apres correction)")
-            if m3 and n3 < 12:
+            if n1 < MIN_ROWS_PASSE1:
                 err(
-                    f"REVIEW.md : {n3} ligne(s) 'oui' en passe 3 (minimum 12 : une ligne par plan de la video, "
+                    f"REVIEW.md : {n1} ligne(s) 'oui' en passe 1 (minimum {MIN_ROWS_PASSE1} : une image cles par plan, regardee)"
+                )
+            if n2 < MIN_ROWS_PASSE2:
+                err(
+                    f"REVIEW.md : {n2} ligne(s) 'oui' en passe 2 (minimum {MIN_ROWS_PASSE2} images re-regardees apres correction)"
+                )
+            if m3 and n3 < MIN_ROWS_PASSE3:
+                err(
+                    f"REVIEW.md : {n3} ligne(s) 'oui' en passe 3 (minimum {MIN_ROWS_PASSE3} : une ligne par plan de la video, "
                     "images extraites du mp4 regardees — voir 4.3b)"
                 )
             # Test du spectateur : l'inconnu comprend-il l'image (texte, schema, instrument, pertinence) ?
@@ -562,19 +690,20 @@ def validate(
                     )
                 elif dups:
                     warn(f"revue visuelle : image(s) de passe2/ identique(s) a passe1/ : {', '.join(dups[:4])}")
-        if len(keys1) < 12:
+        if len(keys1) < MIN_KEYS_PASSE1:
             err(
-                f"revue visuelle : {len(keys1)} image(s) cle(s) en passe 1 (minimum 12, une par plan) dans deliverable/film/out/keys/passe1/"
+                f"revue visuelle : {len(keys1)} image(s) cle(s) en passe 1 (minimum {MIN_KEYS_PASSE1}, une par plan) "
+                "dans deliverable/film/out/keys/passe1/"
             )
-        if len(keys2) < 4:
+        if len(keys2) < MIN_KEYS_PASSE2:
             err(
-                f"revue visuelle : {len(keys2)} image(s) cle(s) en passe 2 (minimum 4) dans deliverable/film/out/keys/passe2/ "
-                "(images re-rendues apres correction)"
+                f"revue visuelle : {len(keys2)} image(s) cle(s) en passe 2 (minimum {MIN_KEYS_PASSE2}) "
+                "dans deliverable/film/out/keys/passe2/ (images re-rendues apres correction)"
             )
-        if len(keys3) < 6:
+        if len(keys3) < MIN_KEYS_PASSE3:
             err(
                 f"revue video : {len(keys3)} image(s) extraite(s) de la video dans deliverable/film/out/keys/passe3/ "
-                "(minimum 6, voir 4.3b)"
+                f"(minimum {MIN_KEYS_PASSE3}, voir 4.3b)"
             )
         if len(sheets) < 3:
             err(
@@ -683,14 +812,14 @@ def validate(
         if thumb.is_file():
             try:
                 with Image.open(thumb) as tim:
-                    tsd, tdom = review_sheets.frame_stats(tim.convert("RGB"))
-                if tsd < review_sheets.EMPTY_HARD_STD or tdom >= review_sheets.EMPTY_HARD_DOM:
+                    tsd, tdom = frame_stats(tim.convert("RGB"))
+                if tsd < motion_audit.EMPTY_HARD_STD or tdom >= motion_audit.EMPTY_HARD_DOM:
                     err(
                         f"miniature quasi unie ou trop sombre (ecart-type {tsd:.1f}, pixels colles {tdom:.0%}) : "
                         "image peinte du sujet attendue"
                     )
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                err(f"miniature : analyse des pixels impossible : {exc}")
 
     # --- 4. metadonnees -------------------------------------------------------
     meta: dict = {}
@@ -717,13 +846,16 @@ def validate(
             if not isinstance(tags, list) or not tags or not all(isinstance(t, str) for t in tags):
                 err("meta.tags doit etre une liste de chaines non vide")
             else:
-                total = sum(len(t) + 1 for t in tags)
+                total = tags_length(tags)
                 if total > 500:
                     err(f"meta.tags : {total} caracteres avec virgules (> 500)")
             sources = meta.get("sources") or []
-            urls = [s for s in sources if isinstance(s, str) and URL_RE.match(s)]
-            if len(urls) < min_sources:
-                err(f"meta.sources : {len(urls)} URL(s) valides, {min_sources} minimum")
+            src_res = sources_qc.check_sources(sources, facts_path=film / "FACTS.md", min_sources=min_sources)
+            for msg in src_res["errors"]:
+                err(msg)
+            for msg in src_res["warnings"]:
+                warn(msg)
+            info["sources_qc"] = {"urls": len(src_res["urls"]), "domains": src_res["domains"]}
             tkey = str(meta.get("topic_key") or "")
             if not SLUG_RE.match(tkey) or len(tkey) < 4:
                 err("meta.topic_key invalide (minuscules, chiffres, tirets)")
@@ -751,6 +883,7 @@ def validate(
             topic_title=meta.get("topic_title"),
             title=meta.get("title"),
             sha256=video_sha,
+            sources=meta.get("sources"),
         )
         if dup:
             err(
@@ -767,9 +900,7 @@ def validate(
     }
     if deliver.is_dir():
         try:
-            (deliver / "validation.json").write_text(
-                json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-            )
+            atomic_write_text(deliver / "validation.json", json.dumps(result, ensure_ascii=False, indent=2) + "\n")
         except OSError:
             pass
     return result
