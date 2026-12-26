@@ -98,7 +98,14 @@
       "mode": "ci",
       "result": "dry-run",
       "at": "2026-12-25T17:55:20Z"
+    },
+    {
+      "run_id": "20261226-102809-a697",
+      "style": "impasto",
+      "mode": "ci",
+      "result": "dry-run",
+      "at": "2026-12-26T13:00:55Z"
     }
   ],
-  "updated_at": "2026-12-25T17:55:20Z"
+  "updated_at": "2026-12-26T13:00:55Z"
 }
