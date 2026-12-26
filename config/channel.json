@@ -53,6 +53,8 @@
     "privacy": "public",
     "made_for_kids": false,
     "license": "youtube",
+    "contains_synthetic_media": true,
+    "precheck_duplicates": false,
     "shorts_hashtag": "#Shorts",
     "default_tags": [
       "fait divers",

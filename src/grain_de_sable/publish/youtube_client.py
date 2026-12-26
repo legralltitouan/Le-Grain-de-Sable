@@ -8,6 +8,19 @@ Usage :
 Secrets attendus (variables d'environnement) :
   YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN
 
+Garanties (Lot 8) :
+  - journal idempotent `work/<run_id>/publish_journal.json` : une relance apres
+    VIDEO_UPLOADED n'appelle jamais `videos.insert` une seconde fois ;
+  - retry avec backoff exponentiel + jitter sur les coupures reseau (OSError,
+    TimeoutError, IncompleteRead, BrokenPipeError) et les HTTP 429/5xx, dans
+    `next_chunk()` comme dans `thumbnails().set()` ;
+  - fallback 16:9 cree puis supprime via `tempfile.TemporaryDirectory()` ;
+  - verification pre-upload optionnelle (`youtube.readonly`) des videos recentes de
+    meme titre dans les dernieres 48 h (`youtube.precheck_duplicates`) ;
+  - troncature propre de `description` (jamais un mot, une URL ou un hashtag coupe) ;
+  - `publishAt` aligne sur la constante partagee `PUBLISH_AT_MIN_LEAD_MINUTES` (+20 min) ;
+  - `containsSyntheticMedia` parametrable via `config/channel.json`.
+
 Remarque : les miniatures personnalisees exigent une chaine verifiee. Si l'API refuse la
 miniature (403), l'upload continue et un avertissement est ecrit dans le resultat.
 """
@@ -18,15 +31,71 @@ import argparse
 import datetime as dt
 import json
 import os
+import random
 import sys
+import tempfile
 import time
+from collections.abc import Callable
+from http.client import IncompleteRead
 from pathlib import Path
+from typing import Any
 
 from ..common.config import load_config
 from ..common.fs import sha256_file
+from ..orchestration.schedule import PUBLISH_AT_MIN_LEAD_MINUTES
+from .journal import PublishJournal
 
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
+READONLY_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
+ANALYTICS_SCOPE = "https://www.googleapis.com/auth/yt-analytics.readonly"
+SCOPES = [UPLOAD_SCOPE]
+SCOPES_READONLY = [UPLOAD_SCOPE, READONLY_SCOPE]
 TOKEN_URI = "https://oauth2.googleapis.com/token"
+DESCRIPTION_LIMIT = 4900
+PRECHECK_HOURS = 48
+
+
+class YouTubeError(RuntimeError):
+    """Echec de publication YouTube."""
+
+
+class DuplicateUploadError(YouTubeError):
+    """Une video recente de meme titre existe deja sur la chaine (< 48 h)."""
+
+
+def tags_length(tags: list[str]) -> int:
+    """Longueur exacte de la liste de tags telle qu'envoyee par YouTube : `",".join(tags)`."""
+    return len(",".join(tags))
+
+
+def truncate_description(text: str, limit: int = DESCRIPTION_LIMIT) -> str:
+    """Tronque proprement sur frontiere de ligne/mot, sans casser URL ni hashtag."""
+    text = str(text or "")
+    if limit <= 0:
+        return ""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    # Ne jamais couper au milieu d'un token (mot, URL, hashtag) : reculer jusqu'au blanc precedent.
+    if not text[limit].isspace() and not text[limit - 1].isspace():
+        candidates = [pos for pos in (cut.rfind(" "), cut.rfind("\n"), cut.rfind("\t")) if pos > 0]
+        if candidates:
+            cut = cut[: max(candidates)]
+    # Preferer une fin de ligne si elle est proche de la limite (structure du description).
+    nl = cut.rfind("\n")
+    if nl >= int(limit * 0.6):
+        cut = cut[:nl]
+    return cut.rstrip()
+
+
+def scopes_for(cfg: dict) -> list[str]:
+    yt = cfg.get("youtube", {}) if isinstance(cfg, dict) else {}
+    return SCOPES_READONLY if yt.get("precheck_duplicates") else SCOPES
+
+
+def precheck_enabled(cfg: dict) -> bool:
+    yt = cfg.get("youtube", {}) if isinstance(cfg, dict) else {}
+    return bool(yt.get("precheck_duplicates"))
 
 
 def build_payload(meta: dict, cfg: dict, privacy: str = "public", publish_at: str | None = None) -> dict:
@@ -61,11 +130,13 @@ def build_payload(meta: dict, cfg: dict, privacy: str = "public", publish_at: st
         total += cost
     tags = trimmed
 
+    synthetic_raw = yt.get("contains_synthetic_media", yt.get("containsSyntheticMedia", True))
     status = {
         "privacyStatus": privacy,
         "selfDeclaredMadeForKids": bool(yt.get("made_for_kids", False)),
         "license": yt.get("license", "youtube"),
         "embeddable": True,
+        "containsSyntheticMedia": bool(synthetic_raw),
     }
     if publish_at:
         if privacy != "private":
@@ -75,13 +146,16 @@ def build_payload(meta: dict, cfg: dict, privacy: str = "public", publish_at: st
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=dt.timezone.utc)
         parsed_utc = parsed.astimezone(dt.timezone.utc)
-        if parsed_utc <= dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=5):
-            raise ValueError(f"publishAt doit etre dans le futur (+5 min min) : {publish_at}")
+        min_lead = dt.timedelta(minutes=PUBLISH_AT_MIN_LEAD_MINUTES)
+        if parsed_utc <= dt.datetime.now(dt.timezone.utc) + min_lead:
+            raise ValueError(
+                f"publishAt doit etre dans le futur (+{PUBLISH_AT_MIN_LEAD_MINUTES} min min) : {publish_at}"
+            )
         status["privacyStatus"] = "private"
         status["publishAt"] = parsed_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     snippet = {
         "title": title,
-        "description": desc[:4900],
+        "description": truncate_description(desc, DESCRIPTION_LIMIT),
         "tags": tags,
         "categoryId": str(yt.get("category_id", "24")),
         "defaultLanguage": str(meta.get("language") or "fr")[:2],
@@ -105,7 +179,7 @@ def dry_run(
         "checks": {
             "title_length": len(payload["snippet"]["title"]),
             "description_length": len(payload["snippet"]["description"]),
-            "tags_chars": sum(len(t) + 1 for t in payload["snippet"]["tags"]),
+            "tags_chars": tags_length(payload["snippet"]["tags"]),
             "hashtags_in_description": payload["snippet"]["description"].count("#"),
         },
         "prepared_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -115,7 +189,7 @@ def dry_run(
     return preview
 
 
-def get_service():
+def get_service(scopes: list[str] | None = None):
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
@@ -131,36 +205,214 @@ def get_service():
     if missing:
         raise RuntimeError("secrets YouTube manquants : " + ", ".join(missing))
     creds = Credentials(
-        token=None, client_id=cid, client_secret=csec, refresh_token=rtok, token_uri=TOKEN_URI, scopes=SCOPES
+        token=None,
+        client_id=cid,
+        client_secret=csec,
+        refresh_token=rtok,
+        token_uri=TOKEN_URI,
+        scopes=scopes or SCOPES,
     )
     creds.refresh(Request())
     return build("youtube", "v3", credentials=creds, cache_discovery=False)
 
 
-def _is_retryable(exc: Exception) -> bool:
-    status = getattr(getattr(exc, "resp", None), "status", None)
-    return status in (429, 500, 502, 503, 504)
+def _http_status(exc: BaseException) -> int | None:
+    resp = getattr(exc, "resp", None)
+    status = getattr(resp, "status", None) if resp is not None else None
+    if status is None:
+        status = getattr(exc, "status_code", None)
+    try:
+        return int(status) if status is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
-def _make_16x9_fallback(thumbnail: Path) -> Path:
-    """La miniature livree est verticale 9:16. Si l'API YouTube refuse ce format, on fabrique
-    une version 1280x720 (fond flou + miniature verticale centree) dans le dossier temporaire."""
-    import tempfile
+def _is_retryable(exc: BaseException) -> bool:
+    status = _http_status(exc)
+    if status is not None:
+        return status in (429, 500, 502, 503, 504)
+    if isinstance(exc, (OSError, TimeoutError, IncompleteRead)):
+        return True
+    return type(exc).__name__ in ("IncompleteRead", "ProtocolError", "TransportError")
 
+
+def _error_detail(exc: BaseException) -> str:
+    content = getattr(exc, "content", None)
+    if isinstance(content, bytes):
+        try:
+            return content.decode("utf-8", "replace")[:600]
+        except Exception:  # noqa: BLE001
+            return ""
+    if isinstance(content, str):
+        return content[:600]
+    return ""
+
+
+def backoff_delay(attempt: int, rng: random.Random | None = None, *, base: float = 2.0, cap: float = 60.0) -> float:
+    """Backoff exponentiel plafonne + jitter (secondes) pour l'essai `attempt` (>= 1)."""
+    jitter = (rng or random).uniform(0.0, 1.0)
+    return min(cap, float(base) ** max(1, attempt)) + jitter
+
+
+def _execute_with_retry(
+    fn: Callable[[], Any], *, max_retries: int = 5, sleep: Callable[[float], None] = time.sleep
+) -> Any:
+    attempts = 0
+    while True:
+        try:
+            return fn()
+        except Exception as exc:  # noqa: BLE001
+            if not _is_retryable(exc):
+                raise
+            attempts += 1
+            if attempts > max_retries:
+                raise YouTubeError(f"appel YouTube interrompu apres {attempts} tentatives : {exc}") from exc
+            sleep(backoff_delay(attempts))
+
+
+def _upload_loop(request: Any, *, max_retries: int = 5, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+    response = None
+    attempts = 0
+    while response is None:
+        try:
+            progress, response = request.next_chunk()
+            if progress:
+                pct = int(progress.progress() * 100) if hasattr(progress, "progress") else 0
+                print(f"upload video : {pct}%", flush=True)
+        except Exception as exc:  # noqa: BLE001
+            if not _is_retryable(exc):
+                status = _http_status(exc)
+                if status is not None or hasattr(exc, "resp"):
+                    detail = _error_detail(exc)
+                    raise YouTubeError(f"YouTube a refuse l'upload (HTTP {status or '?'}) : {detail or exc}") from exc
+                raise
+            attempts += 1
+            if attempts > max_retries:
+                raise YouTubeError(f"upload video interrompu apres {attempts} tentatives : {exc}") from exc
+            delay = backoff_delay(attempts)
+            print(
+                f"upload video : erreur passagere ({type(exc).__name__}) — essai {attempts}/{max_retries} "
+                f"dans {delay:.1f}s",
+                flush=True,
+            )
+            sleep(delay)
+    return response
+
+
+def find_recent_same_title(
+    service: Any, title: str, *, hours: int = PRECHECK_HOURS, now: dt.datetime | None = None
+) -> dict[str, Any] | None:
+    """Cherche via youtube.readonly une video de la chaine avec le meme titre dans les dernieres 48 h."""
+    current = now or dt.datetime.now(dt.timezone.utc)
+    published_after = current - dt.timedelta(hours=hours)
+    resp = (
+        service.search()
+        .list(
+            part="snippet",
+            forMine=True,
+            type="video",
+            order="date",
+            maxResults=10,
+            q=title,
+            publishedAfter=published_after.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        )
+        .execute()
+    )
+    target = " ".join(str(title).split()).lower()
+    for item in resp.get("items", []) if isinstance(resp, dict) else []:
+        if not isinstance(item, dict):
+            continue
+        raw_snippet = item.get("snippet")
+        snippet: dict[str, Any] = raw_snippet if isinstance(raw_snippet, dict) else {}
+        item_title = " ".join(str(snippet.get("title") or "").split()).lower()
+        if item_title != target:
+            continue
+        raw_id = item.get("id")
+        vid = raw_id.get("videoId") if isinstance(raw_id, dict) else raw_id
+        return {
+            "video_id": vid,
+            "title": snippet.get("title"),
+            "published_at": snippet.get("publishedAt"),
+        }
+    return None
+
+
+def _media_file(path: Path, mimetype: str, *, resumable: bool = False) -> Any:
+    from googleapiclient.http import MediaFileUpload
+
+    if resumable:
+        return MediaFileUpload(str(path), mimetype=mimetype, chunksize=8 * 1024 * 1024, resumable=True)
+    return MediaFileUpload(str(path), mimetype=mimetype)
+
+
+def _make_16x9_fallback(thumbnail: Path, workdir: Path) -> Path:
+    """Miniature 1280x720 (fond flou + miniature verticale centree) dans `workdir` (temporaire)."""
     from PIL import Image, ImageFilter
 
-    img = Image.open(thumbnail).convert("RGB")
+    with Image.open(thumbnail) as opened:
+        img = opened.convert("RGB")
     w, h = 1280, 720
     out = img.resize((int(w * 1.05), int(w * 1.05 * img.size[1] / img.size[0])), Image.Resampling.LANCZOS)
     top = max(0, (out.size[1] - h) // 2)
-    out = out.crop((0, top, out.size[0], top + h)).filter(ImageFilter.GaussianBlur(24))
+    left = max(0, (out.size[0] - w) // 2)
+    out = out.crop((left, top, left + w, top + h)).filter(ImageFilter.GaussianBlur(24))
     card_h = h
     card_w = max(1, int(card_h * img.size[0] / img.size[1]))
     card = img.resize((card_w, card_h), Image.Resampling.LANCZOS)
     out.paste(card, ((w - card_w) // 2, 0))
-    tmp = Path(tempfile.gettempdir()) / f"thumb_16x9_{thumbnail.stem}.jpg"
+    workdir.mkdir(parents=True, exist_ok=True)
+    tmp = workdir / f"thumb_16x9_{thumbnail.stem}.jpg"
     out.save(tmp, "JPEG", quality=90, optimize=True)
     return tmp
+
+
+def _set_thumbnail(
+    service: Any,
+    video_id: str,
+    thumbnail: Path,
+    *,
+    require_thumbnail: bool,
+    warnings: list[str],
+    sleep: Callable[[float], None],
+) -> tuple[bool, str]:
+    try:
+        _execute_with_retry(
+            lambda: (
+                service.thumbnails().set(videoId=video_id, media_body=_media_file(thumbnail, "image/jpeg")).execute()
+            ),
+            sleep=sleep,
+        )
+        print("miniature personnalisee appliquee (9:16).")
+        return True, "9:16"
+    except Exception as exc:  # noqa: BLE001
+        status = _http_status(exc)
+        msg = f"miniature refusee par YouTube (HTTP {status}) : {str(exc)[:200]}"
+        if status == 400 and thumbnail.is_file():
+            # L'API n'accepte parfois que le 16:9 : on retente avec une version 1280x720 derivee,
+            # dans un dossier temporaire supprime automatiquement (TemporaryDirectory).
+            try:
+                with tempfile.TemporaryDirectory(prefix="yt_thumb_") as td:
+                    alt = _make_16x9_fallback(thumbnail, Path(td))
+                    _execute_with_retry(
+                        lambda: (
+                            service.thumbnails()
+                            .set(videoId=video_id, media_body=_media_file(alt, "image/jpeg"))
+                            .execute()
+                        ),
+                        sleep=sleep,
+                    )
+                print("miniature appliquee en 16:9 (fallback depuis la miniature 9:16).")
+                warnings.append("miniature 9:16 refusee par l'API : version 16:9 appliquee en secours.")
+                return True, "16:9 (fallback)"
+            except Exception as exc2:  # noqa: BLE001
+                msg += f" ; fallback 16:9 en echec : {str(exc2)[:160]}"
+        if not require_thumbnail:
+            warnings.append(msg)
+            print("ATTENTION: " + msg, file=sys.stderr)
+            return False, "9:16"
+        raise YouTubeError(
+            msg + " — la video est en ligne, applique la miniature a la main ou verifie la chaine."
+        ) from exc
 
 
 def upload_video(
@@ -171,75 +423,73 @@ def upload_video(
     privacy: str = "public",
     publish_at: str | None = None,
     require_thumbnail: bool = False,
+    *,
+    journal: PublishJournal | None = None,
+    service: Any | None = None,
+    sleep: Callable[[float], None] | None = None,
 ) -> dict:
-    from googleapiclient.errors import HttpError
-    from googleapiclient.http import MediaFileUpload
-
+    video, thumbnail = Path(video), Path(thumbnail)
     payload = build_payload(meta, cfg, privacy, publish_at)
-    service = get_service()
+    sleep_fn = sleep or time.sleep
     warnings: list[str] = []
+    service_obj = service
 
-    media = MediaFileUpload(str(video), mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True)
-    request = service.videos().insert(part="snippet,status", body=payload, media_body=media)
-    response = None
-    attempts = 0
-    while response is None:
-        try:
-            progress, response = request.next_chunk()
-            if progress:
-                print(f"upload video : {int(progress.progress() * 100)}%", flush=True)
-            attempts = 0
-        except HttpError as exc:
-            attempts += 1
-            if _is_retryable(exc) and attempts <= 5:
-                time.sleep(min(60, 2**attempts * 2))
-                continue
-            detail = ""
-            try:
-                detail = exc.content.decode("utf-8", "replace")[:600]
-            except Exception:
-                pass
-            raise RuntimeError(
-                f"YouTube a refuse l'upload (HTTP {getattr(exc.resp, 'status', '?')}) : {detail or exc}"
-            ) from exc
+    def svc() -> Any:
+        nonlocal service_obj
+        if service_obj is None:
+            service_obj = get_service(scopes=scopes_for(cfg))
+        return service_obj
 
-    video_id = response["id"]
-    print(
-        f"video publiee : https://youtu.be/{video_id} (statut {response.get('status', {}).get('privacyStatus')})",
-        flush=True,
-    )
+    resumed_upload = False
+    if journal is not None and journal.video_id:
+        video_id = journal.video_id
+        response: dict[str, Any] = {"id": video_id, "status": {"privacyStatus": payload["status"]["privacyStatus"]}}
+        resumed_upload = True
+        print(f"journal : reprise sur video_id={video_id} (aucun nouvel appel videos.insert)", flush=True)
+    else:
+        if journal is not None:
+            journal.begin()
+        if precheck_enabled(cfg):
+            existing = find_recent_same_title(svc(), payload["snippet"]["title"])
+            if existing:
+                raise DuplicateUploadError(
+                    f"video recente de meme titre deja publiee (< {PRECHECK_HOURS} h) : "
+                    f"https://youtu.be/{existing.get('video_id')} ({existing.get('title')!r}) — "
+                    "upload annule pour eviter un doublon"
+                )
+        media = _media_file(video, "video/mp4", resumable=True)
+        request = svc().videos().insert(part="snippet,status", body=payload, media_body=media)
+        response = _upload_loop(request, sleep=sleep_fn)
+        video_id = response["id"]
+        print(
+            f"video publiee : https://youtu.be/{video_id} (statut {response.get('status', {}).get('privacyStatus')})",
+            flush=True,
+        )
+        if journal is not None:
+            journal.mark_video_uploaded(
+                str(video_id),
+                title=payload["snippet"]["title"],
+                sha256=sha256_file(video),
+                privacy=payload["status"]["privacyStatus"],
+                publish_at=payload["status"].get("publishAt"),
+            )
 
     thumbnail_set = False
     thumbnail_mode = "9:16"
-    try:
-        service.thumbnails().set(
-            videoId=video_id, media_body=MediaFileUpload(str(thumbnail), mimetype="image/jpeg")
-        ).execute()
+    if journal is not None and journal.thumbnail_set:
         thumbnail_set = True
-        print("miniature personnalisee appliquee (9:16).")
-    except HttpError as exc:
-        status = getattr(exc.resp, "status", None)
-        msg = f"miniature refusee par YouTube (HTTP {status}) : {str(exc)[:200]}"
-        if status == 400 and thumbnail.is_file():
-            # L'API n'accepte parfois que le 16:9 : on retente avec une version 1280x720 derivee.
-            try:
-                alt = _make_16x9_fallback(thumbnail)
-                service.thumbnails().set(
-                    videoId=video_id, media_body=MediaFileUpload(str(alt), mimetype="image/jpeg")
-                ).execute()
-                thumbnail_set = True
-                thumbnail_mode = "16:9 (fallback)"
-                print("miniature appliquee en 16:9 (fallback depuis la miniature 9:16).")
-                warnings.append("miniature 9:16 refusee par l'API : version 16:9 appliquee en secours.")
-            except Exception as exc2:  # noqa: BLE001
-                msg += f" ; fallback 16:9 en echec : {str(exc2)[:160]}"
-        if not thumbnail_set:
-            if require_thumbnail:
-                raise RuntimeError(
-                    msg + " — la video est en ligne, applique la miniature a la main ou verifie la chaine."
-                ) from exc
-            warnings.append(msg)
-            print("ATTENTION: " + msg, file=sys.stderr)
+        thumbnail_mode = str(journal.data.get("thumbnail_mode") or "9:16")
+    else:
+        thumbnail_set, thumbnail_mode = _set_thumbnail(
+            svc(),
+            str(video_id),
+            thumbnail,
+            require_thumbnail=require_thumbnail,
+            warnings=warnings,
+            sleep=sleep_fn,
+        )
+        if thumbnail_set and journal is not None:
+            journal.mark_thumbnail_set(thumbnail_mode)
 
     return {
         "video_id": video_id,
@@ -252,6 +502,7 @@ def upload_video(
         "thumbnail_mode": thumbnail_mode,
         "warnings": warnings,
         "sha256": sha256_file(video),
+        "resumed_upload": resumed_upload,
     }
 
 

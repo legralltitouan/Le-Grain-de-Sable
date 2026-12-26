@@ -129,6 +129,7 @@ def cmd_publish(args) -> int:
         privacy = "private"
 
     from ..publish import youtube_client as upload_youtube  # import tardif (depend des libs Google)
+    from ..publish.journal import PublishJournal
 
     if args.dry_run:
         preview = upload_youtube.dry_run(short, thumb, meta, cfg, privacy=privacy, publish_at=publish_at)
@@ -143,6 +144,17 @@ def cmd_publish(args) -> int:
         gh_output(video_id="", video_url="", title=meta.get("title", ""), topic_key=meta.get("topic_key", ""))
         return 0
 
+    journal = PublishJournal.load(run_dir)
+    if journal.state == "REGISTERED" and journal.video_id:
+        existing_url = f"https://youtu.be/{journal.video_id}"
+        print(f"PUBLISHED: {existing_url} — {meta.get('title')} (journal REGISTERED : aucun nouvel upload)")
+        gh_output(
+            video_id=journal.video_id,
+            video_url=existing_url,
+            title=meta.get("title", ""),
+            topic_key=meta.get("topic_key", ""),
+        )
+        return 0
     result = upload_youtube.upload_video(
         short,
         thumb,
@@ -151,6 +163,7 @@ def cmd_publish(args) -> int:
         privacy=privacy,
         publish_at=publish_at,
         require_thumbnail=args.require_thumbnail,
+        journal=journal,
     )
     (deliver / "upload_result.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -176,6 +189,7 @@ def cmd_publish(args) -> int:
         "sources": meta.get("sources", []),
     }
     registry.record_published(entry, ROOT)
+    journal.mark_registered(video_id=result["video_id"], topic_key=meta.get("topic_key"))
     # La rotation n'avance qu'apres un upload YouTube et un enregistrement reussis.
     if run_info:
         record_rotation(run_info, ROOT, cfg, dry_run=False)

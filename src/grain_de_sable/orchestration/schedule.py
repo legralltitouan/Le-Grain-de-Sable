@@ -28,6 +28,8 @@ from ..common.fs import gh_output
 from ..common.paths import repo_root
 
 ROOT = repo_root()
+# Delai minimum entre maintenant et publishAt (constante partagee avec publish/youtube_client.py).
+PUBLISH_AT_MIN_LEAD_MINUTES = 20
 
 
 class TimezoneDataError(RuntimeError):
@@ -54,7 +56,7 @@ def compute_publish_at(
     # Les creneaux de publication (16:00) ne tombent jamais dans l'heure ambigue (02:00–03:00).
     target_local = dt.datetime(target_date.year, target_date.month, target_date.day, hour, minute, 0, tzinfo=tz, fold=0)
     # Garde-fou : YouTube exige un publishAt dans le futur (au moins +20 min)
-    if target_local <= cur + dt.timedelta(minutes=20):
+    if target_local <= cur + dt.timedelta(minutes=PUBLISH_AT_MIN_LEAD_MINUTES):
         target_local += dt.timedelta(days=1)
     target_utc = target_local.astimezone(dt.timezone.utc)
     return target_utc.strftime("%Y-%m-%dT%H:%M:%SZ"), target_local.strftime("%Y-%m-%d %H:%M %Z")

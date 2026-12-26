@@ -25,7 +25,12 @@ from pathlib import Path
 from ..common.paths import repo_root
 
 ROOT = repo_root()
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
+READONLY_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
+ANALYTICS_SCOPE = "https://www.googleapis.com/auth/yt-analytics.readonly"
+SCOPES = [UPLOAD_SCOPE]
+# Scopes optionnels : lecture seule (pre-check doublon 48 h) + statistiques YouTube Analytics.
+SCOPES_READONLY = [UPLOAD_SCOPE, READONLY_SCOPE, ANALYTICS_SCOPE]
 
 
 def main() -> int:
@@ -33,6 +38,11 @@ def main() -> int:
     ap.add_argument("--client-secrets", required=True, help="client_secret_*.json telecharge depuis Google Cloud")
     ap.add_argument("--out", default=str(ROOT / ".secrets" / "youtube.env"))
     ap.add_argument("--port", type=int, default=0)
+    ap.add_argument(
+        "--with-readonly",
+        action="store_true",
+        help="ajoute les scopes optionnels youtube.readonly (pre-check doublon) et yt-analytics.readonly",
+    )
     args = ap.parse_args()
 
     try:
@@ -50,7 +60,8 @@ def main() -> int:
     client_id = info[section]["client_id"]
     client_secret = info[section]["client_secret"]
 
-    flow = InstalledAppFlow.from_client_config(info, SCOPES)
+    scopes = SCOPES_READONLY if args.with_readonly else SCOPES
+    flow = InstalledAppFlow.from_client_config(info, scopes)
     creds = flow.run_local_server(
         port=args.port,
         access_type="offline",

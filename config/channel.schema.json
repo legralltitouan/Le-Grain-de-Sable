@@ -152,6 +152,8 @@
         "privacy": {"type": "string", "enum": ["public", "unlisted", "private"]},
         "made_for_kids": {"type": "boolean"},
         "license": {"type": "string", "enum": ["youtube", "creativeCommon"]},
+        "contains_synthetic_media": {"type": "boolean"},
+        "precheck_duplicates": {"type": "boolean"},
         "shorts_hashtag": {"type": "string", "pattern": "^#[^\\s#]+$"},
         "default_tags": {
           "type": "array",
