@@ -60,6 +60,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import os
 import re
 import shlex
@@ -69,19 +70,36 @@ import sys
 import time
 from pathlib import Path
 
-EFFORT_LABELS = ["Instant", "Minimal", "Low", "Balanced", "High", "Extra high", "Max", "Ultra"]
+from ..common.summary import redact_secrets
+from .base import (
+    EXIT_FAILED,
+    EXIT_TIMEOUT,
+    AgentError,
+    AgentTimeoutError,
+    QuotaExhaustedError,
+)
+
+PATTERNS_PATH = Path(__file__).with_name("freebuff_patterns.json")
+
+
+def load_patterns(path: Path | None = None) -> dict:
+    """Charge les regex/libelles d'interface Freebuff (externalises dans freebuff_patterns.json)."""
+    return json.loads((path or PATTERNS_PATH).read_text(encoding="utf-8"))
+
+
+PATTERNS = load_patterns()
+EFFORT_LABELS = list(PATTERNS["effort_labels"])
 # Ordre de repli quand le niveau demande n'existe pas dans l'echelle du modele courant.
-EFFORT_FALLBACK = ["Max", "Ultra", "Extra high", "High", "Balanced", "Low", "Minimal", "Instant"]
-DEFAULT_EFFORT = "Max"
-ROW_RE = re.compile(r"^[›>]?\s*(" + "|".join(re.escape(x) for x in EFFORT_LABELS) + r")\b")
+EFFORT_FALLBACK = list(PATTERNS["effort_fallback"])
+DEFAULT_EFFORT = str(PATTERNS["default_effort"])
+ROW_RE = re.compile(str(PATTERNS["effort_row_re"]))
 EFFORT_FOOTER_RES = {e: re.compile(r"•\s*" + re.escape(e) + r"\b", re.IGNORECASE) for e in EFFORT_LABELS}
 # Modele attendu (regex sur le pied de page et les cartes /model) : DeepSeek V4.1 Flash, jamais la
-# variante "Efficient". Le 25/12, le CLI a lance le run 14 sur "Beam 1.0" (sans lecture d'images ni
-# raisonnement) : le modele actif est verifie au demarrage, a chaque reprise et apres l'envoi.
-DEFAULT_MODEL_PREFER = r"DeepSeek V4\.1 Flash(?!\s*Efficient)"
-# Quota Freebuff epuise : le panneau d'accueil affiche "0:00/4:00 hours remaining" (4 h/jour sur
-# les IP VPN/proxy des runners), le modele retombe sur "Efficient" et la saisie n'accepte plus rien.
-QUOTA_RE = re.compile(r"\b0:0\d\s*/\s*\d+:\d+\s+hours remaining")
+# variante "Efficient". Le modele actif est verifie au demarrage, a chaque reprise et apres l'envoi.
+DEFAULT_MODEL_PREFER = str(PATTERNS["model_prefer"])
+# Quota Freebuff epuise : le panneau d'accueil affiche "0:00/4:00 hours remaining" (ou 00:00).
+# Regex stricte : 0:09 (9 minutes restantes) n'est PAS un quota epuise (B15).
+QUOTA_RE = re.compile(str(PATTERNS["quota_re"]), re.IGNORECASE)
 QUOTA_MSG = (
     "quota Freebuff epuise (0:00 d'heures restantes pour cette IP ; 4 h/jour sur les runners VPN) : "
     "relance le workflow quand le quota est revenu (reset quotidien)"
@@ -89,13 +107,22 @@ QUOTA_MSG = (
 
 # Libelles d'interface du CLI Freebuff (verifies dans le bundle 0.2.39) : barre de statut,
 # zone de saisie et panneau de questions.
-BUSY_RE = re.compile(
-    r"\u25a0\s*Esc\b|high demand \u2014 in line|Can't reach Freebuff's servers|Press Ctrl-C again to exit"
-)
-IDLE_SESSION_RE = re.compile(r"\u2715\s*End session\b")
-IDLE_WELCOME_RE = re.compile(r"Enter a coding task")
-ASK_USER_MARK = "Some questions for you"
-ADMISSION_RE = re.compile(r"Enter: (?:confirm and send|retry|take over|choose another model|change model)")
+BUSY_RE = re.compile(str(PATTERNS["busy_re"]))
+IDLE_SESSION_RE = re.compile(str(PATTERNS["idle_session_re"]))
+IDLE_WELCOME_RE = re.compile(str(PATTERNS["idle_welcome_re"]))
+ASK_USER_MARK = str(PATTERNS["ask_user_mark"])
+ADMISSION_RE = re.compile(str(PATTERNS["admission_re"]))
+ADMISSION_LABELS = tuple(PATTERNS["admission_labels"])
+BOOT_READY = tuple(PATTERNS["boot_ready"])
+BOOT_LOGIN = tuple(PATTERNS["boot_login"])
+AD_BANNERS = tuple(PATTERNS["ad_banners"])
+INPUT_EMPTY = tuple(PATTERNS["input_empty"])
+
+
+def is_ad_banner(line: str) -> bool:
+    """Vrai si la ligne vient d'une banniere publicitaire du CLI (a filtrer des captures)."""
+    low = (line or "").lower()
+    return any(marker.lower() in low for marker in AD_BANNERS)
 
 
 class TUI:
@@ -105,27 +132,29 @@ class TUI:
     def _tmux(self, *args: str, check: bool = True, data: bytes | None = None) -> subprocess.CompletedProcess:
         return subprocess.run(["tmux", *args], check=check, input=data, capture_output=True)
 
+    def _tmux_text(self, *args: str) -> str:
+        p = self._tmux(*args, check=False)
+        if p.returncode != 0:
+            return ""
+        out = p.stdout
+        if isinstance(out, bytes):
+            return out.decode("utf-8", errors="replace")
+        return out or ""
+
     def alive(self) -> bool:
-        return subprocess.run(["tmux", "has-session", "-t", self.session], capture_output=True).returncode == 0
+        return self._tmux("has-session", "-t", self.session, check=False).returncode == 0
 
     def capture(self) -> str:
-        p = subprocess.run(
-            ["tmux", "capture-pane", "-t", self.session, "-p", "-J"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-        return p.stdout if p.returncode == 0 else ""
+        return self._tmux_text("capture-pane", "-t", self.session, "-p", "-J")
 
     def keys(self, *keys: str) -> None:
-        subprocess.run(["tmux", "send-keys", "-t", self.session, *keys], capture_output=True)
+        self._tmux("send-keys", "-t", self.session, *keys, check=False)
 
     def paste(self, text: str, buf: str = "fb-buf") -> None:
         text = text.rstrip("\n")
         # load-buffer lit sur stdin : fiable pour les textes longs, les tirets et les accents
-        subprocess.run(["tmux", "load-buffer", "-b", buf, "-"], input=text.encode("utf-8"), check=True)
-        subprocess.run(["tmux", "paste-buffer", "-p", "-d", "-b", buf, "-t", self.session], check=True)
+        self._tmux("load-buffer", "-b", buf, "-", data=text.encode("utf-8"))
+        self._tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", self.session)
 
     def send_line(self, text: str) -> None:
         self.keys("C-u")
@@ -138,22 +167,48 @@ class TUI:
     def type_literal(self, text: str, chunk: int = 80, delay: float = 0.06) -> None:
         """Tape le texte comme des touches (sans Entree), par petits blocs."""
         for i in range(0, len(text), chunk):
-            subprocess.run(
-                ["tmux", "send-keys", "-t", self.session, "-l", "--", text[i : i + chunk]],
-                capture_output=True,
-                check=False,
-            )
+            self._tmux("send-keys", "-t", self.session, "-l", "--", text[i : i + chunk], check=False)
             time.sleep(delay)
+
+
+def _env_secrets() -> tuple[str, ...]:
+    found: list[str] = []
+    for name in (
+        "FREEBUFF_AUTH_TOKEN",
+        "OPENCODE_API_KEY",
+        "OPENROUTER_API_KEY",
+        "YOUTUBE_CLIENT_SECRET",
+        "YOUTUBE_REFRESH_TOKEN",
+    ):
+        val = os.environ.get(name, "").strip()
+        if val:
+            found.append(val)
+    raw = os.environ.get("FREEBUFF_CREDENTIALS_JSON", "").strip()
+    if raw:
+        try:
+            data = json.loads(raw)
+            profile = data.get("default", data) if isinstance(data, dict) else {}
+            token = profile.get("authToken") if isinstance(profile, dict) else None
+            if isinstance(token, str) and token:
+                found.append(token)
+        except Exception:  # noqa: BLE001
+            pass
+    return tuple(found)
 
 
 class Log:
     def __init__(self, path: Path, verbose: bool = True):
         self.path = path
         self.verbose = verbose
+        self._secrets = _env_secrets()
         path.parent.mkdir(parents=True, exist_ok=True)
         self.fh = open(path, "a", encoding="utf-8", newline="\n")
 
+    def _redact(self, text: str) -> str:
+        return redact_secrets(text, self._secrets)
+
     def __call__(self, msg: str) -> None:
+        msg = self._redact(str(msg))
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%H:%M:%S")
         if self.verbose:
             print(f"[freebuff {stamp}] {msg}", flush=True)
@@ -165,7 +220,9 @@ class Log:
 
     def snapshot(self, title: str, pane: str) -> None:
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        self.fh.write(f"\n===== {stamp} — {title} =====\n{pane}\n")
+        safe_pane = self._redact(pane)
+        safe_title = self._redact(title)
+        self.fh.write(f"\n===== {stamp} — {safe_title} =====\n{safe_pane}\n")
         self.fh.flush()
 
     def close(self) -> None:
@@ -181,8 +238,6 @@ def quota_exhausted(pane: str) -> bool:
 
 
 def wait_boot(tui: TUI, log: Log, timeout: int = 240) -> str:
-    login_signals = ["Press ENTER to login", "Open this URL", "Please open the URL"]
-    ready_signals = ["for history", "/model to change", "Enter a coding task"]
     deadline = time.time() + timeout
     last = ""
     while time.time() < deadline:
@@ -190,16 +245,16 @@ def wait_boot(tui: TUI, log: Log, timeout: int = 240) -> str:
             raise RuntimeError("la session tmux s'est terminee pendant le demarrage")
         pane = tui.capture()
         last = pane
-        if any(s in pane for s in login_signals):
+        if any(s in pane for s in BOOT_LOGIN):
             log.snapshot("login demande", pane)
             raise RuntimeError(
                 "Freebuff n'est pas connecte (ecran de login). Verifie le secret FREEBUFF_CREDENTIALS_JSON."
             )
-        if any(s in pane for s in ready_signals):
+        if any(s in pane for s in BOOT_READY):
             log.snapshot("boot ok", pane)
             if quota_exhausted(pane):
                 log(f"ECHEC : {QUOTA_MSG}")
-                raise RuntimeError(QUOTA_MSG)
+                raise QuotaExhaustedError(QUOTA_MSG)
             return pane
         time.sleep(1.5)
     log.snapshot("boot timeout", last)
@@ -332,20 +387,6 @@ def reasoning_rows(pane: str):
         if rows:
             break
     return rows or None
-
-
-def open_reasoning(tui: TUI, log: Log, timeout: int = 25):
-    """Ouvre /reasoning. Retourne 'picker', 'fixed' (pas de reglage) ou 'unknown'."""
-    tui.send_line("/reasoning")
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        pane = tui.capture()
-        if reasoning_rows(pane) is not None:
-            return "picker"
-        if "does not offer adjustable reasoning" in pane:
-            return "fixed"
-        time.sleep(0.5)
-    return "unknown"
 
 
 def pick_effort_label(labels: list[str], target: str) -> tuple[str | None, bool]:
@@ -604,22 +645,13 @@ def pane_session_idle(pane: str) -> bool:
 
 def pane_input_empty(pane: str) -> bool:
     """Vrai si la zone de saisie affiche son texte d'aide (donc aucun texte en cours)."""
-    return any(
-        s in pane for s in ("Enter a coding task", "Add to the current task", "Ctrl-C to cancel queued messages")
-    )
+    return any(s in pane for s in INPUT_EMPTY)
 
 
 def pane_asks_user(pane: str) -> bool:
     return ASK_USER_MARK in pane
 
 
-ADMISSION_LABELS = (
-    "Enter: confirm and send",
-    "Enter: retry",
-    "Enter: take over",
-    "Enter: choose another model",
-    "Enter: change model",
-)
 BOX_TOP = ("╭", "┌", "╔", "┏")
 BOX_FRAME = set("─╭╮╰╯┌┐└┘╔╗╚╝║┃│ ")
 
@@ -694,6 +726,8 @@ def pane_activity(pane: str) -> str:
         t = s.strip()
         if not t or t[0] in "╭╰│╮╯─┌└┐┘▍✓✗✕═":
             return True
+        if is_ad_banner(t):
+            return True
         if set(t) <= set("─═ "):
             return True
         return any(k in t for k in junk_keys)
@@ -736,6 +770,7 @@ def build_kickoff(run_dir: Path, task: Path, repo: Path) -> str:
         f"Mission de production (run {run_dir.name}). Lis le fichier {rel_task} dans ce depot "
         f"et execute-le completement, seul, sans poser de question et sans t'arreter avant la fin. "
         f"Tous les livrables vont dans {rel_run}/deliverable/. "
+        f"Validation finale obligatoire : `gds qc --run-dir {rel_run}` doit afficher PASS. "
         f"Derniere action obligatoire : creer {rel_run}/DONE (ou {rel_run}/FAILED avec la raison "
         f"si c'est impossible). Commence maintenant."
     )
@@ -746,7 +781,7 @@ def build_nudge(run_dir: Path, task: Path, repo: Path) -> str:
     return (
         f"La mission n'est pas terminee : le fichier {rel_run}/DONE n'existe pas encore et tu ne dois pas t'arreter. "
         f"Reprends le travail deja fait dans {rel_run}/ et poursuis la mission de {rel_task} jusqu'au bout. "
-        f"Verifie que les livrables sont dans {rel_run}/deliverable/ et que scripts/validate_deliverable.py affiche PASS, "
+        f"Verifie que les livrables sont dans {rel_run}/deliverable/ et que `gds qc --run-dir {rel_run}` affiche PASS, "
         f"puis cree {rel_run}/DONE (ou {rel_run}/FAILED avec la raison si c'est impossible). Ne pose aucune question."
     )
 
@@ -759,9 +794,9 @@ def build_resume(run_dir: Path, task: Path, repo: Path, n: int) -> str:
         f"images cles, sorties deja rendues) et poursuis {rel_task} jusqu'au bout. Si un rendu video.mjs detache "
         f"tourne encore (logs/video.log avance), ne le relance pas : attends-le. En suivant la boucle de revue visuelle "
         f"(images cles regardees, REVIEW.md, passes 1 et 2) puis la revue de la video rendue (passe 3 : "
-        f"scripts/review_sheets.py, planches contact horodatees regardees, corrections, re-rendu ; passe 4, 5... jusqu'a une "
-        f"passe sans defaut) et le budget de rendu. "
-        f"Verifie que {rel_run}/deliverable/ est complet et que scripts/validate_deliverable.py affiche PASS, "
+        f"python3 -m grain_de_sable.qc.review_sheets, planches contact horodatees regardees, corrections, re-rendu ; "
+        f"passe 4, 5... jusqu'a une passe sans defaut) et le budget de rendu. "
+        f"Verifie que {rel_run}/deliverable/ est complet et que `gds qc --run-dir {rel_run}` affiche PASS, "
         f"puis cree {rel_run}/DONE (ou {rel_run}/FAILED avec la raison si c'est impossible). Ne pose aucune question."
     )
 
@@ -793,7 +828,7 @@ def submit_prompt(tui: TUI, log: Log, prompt: str) -> None:
         pane_now = tui.capture()
         if quota_exhausted(pane_now):
             log.snapshot("quota epuise", pane_now)
-            raise RuntimeError(QUOTA_MSG)
+            raise QuotaExhaustedError(QUOTA_MSG)
         tui.keys("C-u")
         time.sleep(0.3)
         if attempt % 2 == 1:
@@ -811,7 +846,7 @@ def submit_prompt(tui: TUI, log: Log, prompt: str) -> None:
             pane_now = tui.capture()
             if quota_exhausted(pane_now):
                 log.snapshot("quota epuise", pane_now)
-                raise RuntimeError(QUOTA_MSG)
+                raise QuotaExhaustedError(QUOTA_MSG)
             continue
         log(f"soumission essai {attempt} ({mode}) : texte visible dans la saisie, appui sur Entree")
         tui.keys("Enter")
@@ -924,15 +959,20 @@ def main() -> int:
 
     def graceful_exit(end_session: bool) -> None:
         try:
+            if not tui.alive():
+                return
             if end_session:
                 tui.send_line("/end-session")
                 time.sleep(4.0)
+            if not tui.alive():
+                return
             tui.keys("C-u")
             time.sleep(0.2)
             tui.paste("/exit")
             time.sleep(0.3)
-            tui.keys("Enter")
-            time.sleep(3.0)
+            if tui.alive():
+                tui.keys("Enter")
+                time.sleep(3.0)
         except Exception:
             pass
 
@@ -1258,7 +1298,7 @@ def main() -> int:
             time.sleep(3.0)
         else:
             log.snapshot("timeout", tui.capture() if tui.alive() else "")
-            raise TimeoutError(f"aucun fichier DONE apres {args.timeout}s")
+            raise AgentTimeoutError(f"aucun fichier DONE apres {args.timeout}s")
 
         log("DONE detecte. Attente de la fin du tour ...")
         last, stable_since = None, time.time()
@@ -1273,14 +1313,20 @@ def main() -> int:
         graceful_exit(end_session=True)
         log.snapshot("sortie", tui.capture())
     except Exception as exc:  # noqa: BLE001
-        log(f"ECHEC : {exc}")
+        if isinstance(exc, AgentError):
+            code = exc.exit_code
+        elif isinstance(exc, TimeoutError):
+            code = EXIT_TIMEOUT
+        else:
+            code = EXIT_FAILED
+        log(f"ECHEC (code {code}) : {exc}")
         try:
             if tui.alive():
                 log.snapshot("dernier ecran (echec)", tui.capture())
         except Exception:
             pass
         print(f"FREEBUFF_CI: FAIL — {exc}", file=sys.stderr)
-        return 1
+        return code
     finally:
         try:
             if tui.alive():

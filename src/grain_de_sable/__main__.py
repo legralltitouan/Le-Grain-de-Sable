@@ -11,6 +11,7 @@ HELP = """usage: gds <commande> [options]
 
 Commandes:
   prepare   prepare un run (work/<run_id>/TASK.md, run.json, published_summary.txt)
+  produce   prepare (optionnel) puis lance l'agent freebuff/opencode/kilo/auto
   publish   valide le livrable puis publie sur YouTube (ou simule avec --dry-run)
   qc        valide un livrable (equivalent de scripts/validate_deliverable.py)
   voice     genere la voix Qwen3-TTS (equivalent de scripts/qwen_tts.py)
@@ -40,6 +41,10 @@ def main(argv: list[str] | None = None) -> int:
 
         sys.argv = [prog, cmd, *rest]
         return pipeline.main()
+    if cmd == "produce":
+        from .agents import runner
+
+        return runner.main(rest)
     if cmd == "qc":
         from .qc import deliverable
 

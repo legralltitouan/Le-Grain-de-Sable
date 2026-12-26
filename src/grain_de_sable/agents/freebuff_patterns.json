@@ -1,0 +1,31 @@
+{
+  "quota_re": "\\b(?:0:00|00:00)\\s*/\\s*\\d+:\\d+\\s+hours remaining\\b",
+  "model_prefer": "DeepSeek V4\\.1 Flash(?!\\s*Efficient)",
+  "default_effort": "Max",
+  "effort_labels": ["Instant", "Minimal", "Low", "Balanced", "High", "Extra high", "Max", "Ultra"],
+  "effort_fallback": ["Max", "Ultra", "Extra high", "High", "Balanced", "Low", "Minimal", "Instant"],
+  "effort_row_re": "^[›>]?\\s*(Instant|Minimal|Low|Balanced|High|Extra high|Max|Ultra)\\b",
+  "admission_labels": [
+    "Enter: confirm and send",
+    "Enter: retry",
+    "Enter: take over",
+    "Enter: choose another model",
+    "Enter: change model"
+  ],
+  "admission_re": "Enter: (?:confirm and send|retry|take over|choose another model|change model)",
+  "ad_banners": [
+    "Upgrade to Freebuff",
+    "Freebuff Pro",
+    "Upgrade your plan",
+    "Refer a friend",
+    "Invite friends",
+    "Get 2x more usage"
+  ],
+  "boot_ready": ["for history", "/model to change", "Enter a coding task"],
+  "boot_login": ["Press ENTER to login", "Open this URL", "Please open the URL"],
+  "idle_session_re": "✕\\s*End session\\b",
+  "idle_welcome_re": "Enter a coding task",
+  "busy_re": "■\\s*Esc\\b|high demand — in line|Can't reach Freebuff's servers|Press Ctrl-C again to exit",
+  "input_empty": ["Enter a coding task", "Add to the current task", "Ctrl-C to cancel queued messages"],
+  "ask_user_mark": "Some questions for you"
+}

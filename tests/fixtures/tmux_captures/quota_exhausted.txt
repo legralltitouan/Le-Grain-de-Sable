@@ -1,0 +1,5 @@
+╭──────────────────────────────────────────────╮
+│  Enter a coding task                         │
+│  0:00/4:00 hours remaining                   │
+╰──────────────────────────────────────────────╯
+DeepSeek V4.1 Flash • Max · ~/repo · /model to change · Chat: 0 messages

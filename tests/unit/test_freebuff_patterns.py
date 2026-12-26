@@ -1,0 +1,298 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from grain_de_sable.agents import base, freebuff_creds, freebuff_tmux, runner
+from grain_de_sable.agents.kilo_provider import KiloProvider
+from grain_de_sable.agents.opencode_provider import OpencodeProvider
+
+FIX = Path(__file__).resolve().parents[1] / "fixtures" / "tmux_captures"
+
+
+def fx(name: str) -> str:
+    return (FIX / name).read_text(encoding="utf-8")
+
+
+class FakeTUI:
+    def __init__(self, panes: list[str]) -> None:
+        self.panes = panes
+        self.i = 0
+        self.sent: list[tuple[str, Any]] = []
+        self.session = "fb-test"
+        self._alive = True
+
+    def alive(self) -> bool:
+        return self._alive
+
+    def capture(self) -> str:
+        pane = self.panes[min(self.i, len(self.panes) - 1)]
+        self.i += 1
+        return pane
+
+    def keys(self, *keys: str) -> None:
+        self.sent.append(("keys", keys))
+
+    def send_line(self, text: str) -> None:
+        self.sent.append(("line", text))
+
+    def paste(self, text: str, buf: str = "fb") -> None:
+        self.sent.append(("paste", text))
+
+    def type_literal(self, text: str, **kwargs: Any) -> None:
+        self.sent.append(("type", text))
+
+
+def test_patterns_json_is_externalized() -> None:
+    pat = freebuff_tmux.load_patterns()
+    for key in (
+        "quota_re",
+        "model_prefer",
+        "admission_labels",
+        "ad_banners",
+        "boot_ready",
+        "boot_login",
+        "busy_re",
+        "idle_welcome_re",
+    ):
+        assert key in pat
+    assert "admission_labels" in pat and len(pat["admission_labels"]) >= 4
+
+
+def test_quota_detection_strict_000_only() -> None:
+    assert freebuff_tmux.quota_exhausted(fx("quota_exhausted.txt"))
+    assert freebuff_tmux.quota_exhausted("00:00 / 5:00 hours remaining")
+    # 0:09 = 9 minutes restantes : PAS un quota epuise (B15/B16)
+    assert not freebuff_tmux.quota_exhausted(fx("quota_remaining_009.txt"))
+    assert not freebuff_tmux.quota_exhausted(fx("boot_ready.txt"))
+
+
+def test_wait_boot_normal_login_and_quota(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(freebuff_tmux.time, "sleep", lambda _s: None)
+    log = freebuff_tmux.Log(tmp_path / "t.log", verbose=False)
+    try:
+        tui = FakeTUI([fx("boot_ready.txt")])
+        pane = freebuff_tmux.wait_boot(cast(freebuff_tmux.TUI, tui), log, timeout=5)
+        assert "DeepSeek V4.1 Flash" in pane
+
+        tui_login = FakeTUI([fx("boot_login.txt")])
+        with pytest.raises(RuntimeError, match="pas connecte"):
+            freebuff_tmux.wait_boot(cast(freebuff_tmux.TUI, tui_login), log, timeout=5)
+
+        tui_quota = FakeTUI([fx("quota_exhausted.txt")])
+        with pytest.raises(base.QuotaExhaustedError) as excinfo:
+            freebuff_tmux.wait_boot(cast(freebuff_tmux.TUI, tui_quota), log, timeout=5)
+        assert excinfo.value.exit_code == 42
+    finally:
+        log.close()
+
+
+def test_admission_box_parsed_from_fixture() -> None:
+    box = freebuff_tmux.admission_box(fx("admission_box.txt"))
+    assert box["label"] == "Enter: retry"
+    assert "Session limit reached" in box["text"]
+    assert freebuff_tmux.pane_admission(fx("admission_box.txt")) == "Enter: retry"
+
+
+def test_ad_banner_filtered_from_activity() -> None:
+    pane = fx("ad_banner.txt")
+    banner_lines = [line for line in pane.splitlines() if freebuff_tmux.is_ad_banner(line)]
+    assert banner_lines
+    act = freebuff_tmux.pane_activity(pane)
+    assert "Upgrade to Freebuff" not in act
+    assert act
+
+
+def test_resume_continue_footer_and_model_match() -> None:
+    pane = fx("resume_continue.txt")
+    foot = freebuff_tmux.chat_footer(pane)
+    assert foot["model"] == "DeepSeek V4.1 Flash"
+    assert foot["effort"] == "Max"
+    assert freebuff_tmux.model_match(foot["head"], freebuff_tmux.DEFAULT_MODEL_PREFER)
+    eff = "DeepSeek V4.1 Flash Efficient • Max · ~/repo · /model to change · Chat: 2 messages"
+    assert not freebuff_tmux.model_match(freebuff_tmux.chat_footer(eff)["head"], freebuff_tmux.DEFAULT_MODEL_PREFER)
+
+
+def test_done_pane_is_idle_turn_ended() -> None:
+    pane = fx("done.txt")
+    assert not freebuff_tmux.pane_is_busy(pane)
+    assert freebuff_tmux.pane_turn_ended(pane)
+
+
+def test_log_redacts_secrets_in_snapshots_and_messages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FREEBUFF_AUTH_TOKEN", "raw-token-ultra-secret-98765")
+    log_path = tmp_path / "freebuff-transcript.log"
+    log = freebuff_tmux.Log(log_path, verbose=False)
+    log.snapshot("capture brute", fx("secrets_capture.txt"))
+    log("token = raw-token-ultra-secret-98765")
+    log.close()
+    text = log_path.read_text(encoding="utf-8")
+    assert "agent.factice@example.com" not in text
+    assert "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890" not in text
+    assert "sk-1234567890abcdefghijklmnop" not in text
+    assert "rawtoken-super-secret-12345" not in text
+    assert "raw-token-ultra-secret-98765" not in text
+    assert "***" in text
+
+
+def test_prompts_point_to_gds_qc(tmp_path: Path) -> None:
+    repo = tmp_path
+    run = repo / "work" / "r1"
+    run.mkdir(parents=True)
+    task = run / "TASK.md"
+    task.write_text("BRIEF-SECRET-CONTENT " * 50, encoding="utf-8")
+    kickoff = freebuff_tmux.build_kickoff(run, task, repo)
+    nudge = freebuff_tmux.build_nudge(run, task, repo)
+    resume = freebuff_tmux.build_resume(run, task, repo, 2)
+    assert "gds qc --run-dir work/r1" in kickoff
+    assert "gds qc --run-dir work/r1" in nudge
+    assert "gds qc --run-dir work/r1" in resume
+    assert "scripts/validate_deliverable.py" not in nudge
+    assert "scripts/validate_deliverable.py" not in resume
+    assert "scripts/review_sheets.py" not in resume
+    assert "BRIEF-SECRET-CONTENT" not in kickoff and len(kickoff) < 900
+
+
+def test_exit_codes_distincts() -> None:
+    assert (base.EXIT_DONE, base.EXIT_FAILED, base.EXIT_QUOTA, base.EXIT_TIMEOUT) == (0, 1, 42, 43)
+    assert base.QuotaExhaustedError("x").exit_code == 42
+    assert base.AgentTimeoutError("x").exit_code == 43
+    assert base.AgentFailedError("x").exit_code == 1
+
+
+def test_gds_help_lists_produce() -> None:
+    from grain_de_sable import __main__ as cli
+
+    assert "produce" in cli.HELP
+
+
+class FakeProc:
+    def __init__(self, rc: int = 0, stdout: str = "", stderr: str = "") -> None:
+        self.returncode = rc
+        self.stdout = stdout
+        self.stderr = stderr
+
+
+def test_opencode_and_kilo_receive_short_prompt_and_detect_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path
+    run = repo / "work" / "r1"
+    run.mkdir(parents=True)
+    task = run / "TASK.md"
+    task.write_text("X" * 40000, encoding="utf-8")
+    captured: dict[str, list[str]] = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = list(cmd)
+        return FakeProc(0, "ok", "")
+
+    for provider, module in (
+        (OpencodeProvider(binary="opencode-fake"), "grain_de_sable.agents.opencode_provider"),
+        (KiloProvider(binary="kilo-fake"), "grain_de_sable.agents.opencode_provider"),
+    ):
+        monkeypatch.setattr(provider, "available", lambda: True)
+        captured.clear()
+        monkeypatch.setattr(f"{module}.subprocess.run", fake_run)
+        res = runner.run_agent(provider.name, run, repo=repo, providers={provider.name: provider})
+        assert res.ok is False
+        cmd = captured["cmd"]
+        prompt = cmd[-1]
+        assert len(prompt) < 1200
+        assert "TASK.md" in prompt
+        assert "XXXX" not in prompt
+
+        # FAILED ecrit pendant l'execution : detecte comme echec explicite.
+        def fake_failed(cmd, _run=run, _module=module, **kwargs):
+            (_run / "FAILED").write_text("quota modele", encoding="utf-8")
+            return FakeProc(0, "", "")
+
+        monkeypatch.setattr(f"{module}.subprocess.run", fake_failed)
+        res2 = runner.run_agent(provider.name, run, repo=repo, providers={provider.name: provider})
+        assert not res2.ok
+        assert "FAILED" in res2.message and "quota modele" in res2.message
+        (run / "FAILED").unlink()
+        (run / "DONE").unlink(missing_ok=True)
+
+
+def test_auto_falls_back_to_opencode_short_prompt_and_stops_on_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path
+    run = repo / "work" / "r1"
+    run.mkdir(parents=True)
+    (run / "TASK.md").write_text("Y" * 40000, encoding="utf-8")
+    kilo_calls: list[str] = []
+
+    class Unavailable:
+        name = "freebuff"
+
+        def available(self) -> bool:
+            return False
+
+        def run(self, *args, **kwargs):
+            raise AssertionError("freebuff ne doit pas etre appele")
+
+    class FakeKilo:
+        name = "kilo"
+
+        def available(self) -> bool:
+            return True
+
+        def run(self, *args, **kwargs):
+            kilo_calls.append("called")
+            return base.AgentResult("kilo", True)
+
+    oc = OpencodeProvider(binary="oc-fake")
+    monkeypatch.setattr(oc, "available", lambda: True)
+    seen: dict[str, list[str]] = {}
+
+    def fake_run(cmd, **kwargs):
+        seen["cmd"] = list(cmd)
+        (run / "DONE").write_text("ok", encoding="utf-8")
+        return FakeProc(0, "", "")
+
+    monkeypatch.setattr("grain_de_sable.agents.opencode_provider.subprocess.run", fake_run)
+    providers: dict[str, Any] = {"freebuff": Unavailable(), "opencode": oc, "kilo": FakeKilo()}
+    res = runner.run_agent("auto", run, repo=repo, providers=providers)
+    assert res.ok and res.provider == "opencode"
+    assert len(seen["cmd"][-1]) < 1200
+    assert not kilo_calls
+
+    # FAILED explicite : arret immediat, pas de fallback kilo.
+    (run / "DONE").unlink()
+    monkeypatch.setattr(
+        "grain_de_sable.agents.opencode_provider.subprocess.run",
+        lambda cmd, **kwargs: ((run / "FAILED").write_text("stop"), FakeProc(0))[1],
+    )
+    res2 = runner.run_agent("auto", run, repo=repo, providers=providers)
+    assert not res2.ok
+    assert res2.exit_code == base.EXIT_FAILED
+    assert "FAILED" in res2.message
+    assert not kilo_calls
+
+
+def test_freebuff_creds_guard_null_efforts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FREEBUFF_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("FREEBUFF_AUTH_TOKEN", "tok-123456")
+    monkeypatch.setenv("FREEBUFF_PRESET_EFFORTS", '{"deepseek/deepseek-v4.1-flash":"high"}')
+    (tmp_path / "settings.json").write_text('{"freebuffReasoningEfforts": null}', encoding="utf-8")
+    assert freebuff_creds.seed_main() == 0
+    settings = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert settings["freebuffReasoningEfforts"] == {"deepseek/deepseek-v4.1-flash": "high"}
+
+
+def test_freebuff_creds_export_json_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FREEBUFF_CONFIG_DIR", str(tmp_path))
+    cred = tmp_path / "credentials.json"
+    cred.write_text("{not json", encoding="utf-8")
+    with pytest.raises(SystemExit) as ei:
+        freebuff_creds.export_main([])
+    assert "illisible" in str(ei.value)
+    cred.write_text('{"default": {}}', encoding="utf-8")
+    with pytest.raises(SystemExit) as ei2:
+        freebuff_creds.export_main([])
+    assert "vide ou invalide" in str(ei2.value)

@@ -33,6 +33,12 @@ from pathlib import Path
 from ..common.paths import repo_root
 
 ROOT = repo_root()
+CREDENTIAL_FIELDS = ("id", "name", "email", "authToken", "fingerprintId", "fingerprintHash")
+
+
+def clean_profile(profile: dict) -> dict:
+    """Schema partage du profil credentials.json (memes champs pour export et seed)."""
+    return {key: profile.get(key, "") for key in CREDENTIAL_FIELDS}
 
 
 def config_dir() -> Path:
@@ -105,9 +111,19 @@ def seed_main() -> int:
     if efforts:
         # ex. FREEBUFF_PRESET_EFFORTS='{"deepseek/deepseek-v4.1-flash":"high"}'
         try:
-            settings.setdefault("freebuffReasoningEfforts", {}).update(json.loads(efforts))
+            parsed_efforts = json.loads(efforts)
         except json.JSONDecodeError:
+            parsed_efforts = None
             print("seed_freebuff: FREEBUFF_PRESET_EFFORTS ignore (JSON invalide)", file=sys.stderr)
+        if isinstance(parsed_efforts, dict):
+            # B17 : settings["freebuffReasoningEfforts"] peut valoir null -> ne jamais appeler .update() dessus.
+            current = settings.get("freebuffReasoningEfforts")
+            if not isinstance(current, dict):
+                current = {}
+            current.update(parsed_efforts)
+            settings["freebuffReasoningEfforts"] = current
+        elif parsed_efforts is not None:
+            print("seed_freebuff: FREEBUFF_PRESET_EFFORTS ignore (objet JSON attendu)", file=sys.stderr)
     settings_path.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     keys = sorted(k for k in default.keys() if k != "authToken")
@@ -178,9 +194,16 @@ def export_main(argv: list[str] | None = None) -> int:
         sys.exit(
             f"credentials.json introuvable : {cred_path}\n  Connecte-toi d'abord dans Freebuff Desktop ou avec `freebuff login`."
         )
-    data = json.loads(cred_path.read_text(encoding="utf-8"))
-    profile = data.get("default") or data
-    token = profile.get("authToken") or ""
+    try:
+        data = json.loads(cred_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        sys.exit(f"export_freebuff_creds: credentials.json illisible ({cred_path}) : {exc}")
+    if not isinstance(data, dict):
+        sys.exit(f"export_freebuff_creds: format inattendu dans {cred_path} (objet JSON attendu)")
+    profile = data["default"] if "default" in data else data
+    if not isinstance(profile, dict) or not any(profile.get(k) for k in ("authToken", "id", "fingerprintId")):
+        sys.exit(f"export_freebuff_creds: profil 'default' vide ou invalide dans {cred_path}")
+    token = str(profile.get("authToken") or "")
     source = "credentials.json"
     if not token:
         token = read_keychain(cred_path) or ""
@@ -194,16 +217,8 @@ def export_main(argv: list[str] | None = None) -> int:
     if args.check:
         print(f"OK : jeton Freebuff lisible ({source}, {len(token)} caracteres).")
         return 0
-    clean = {
-        "default": {
-            "id": profile.get("id", ""),
-            "name": profile.get("name", ""),
-            "email": profile.get("email", ""),
-            "authToken": token,
-            "fingerprintId": profile.get("fingerprintId", ""),
-            "fingerprintHash": profile.get("fingerprintHash", ""),
-        }
-    }
+    clean = {"default": clean_profile(profile)}
+    clean["default"]["authToken"] = token
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(clean, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

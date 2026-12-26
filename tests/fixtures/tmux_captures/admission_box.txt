@@ -1,0 +1,6 @@
+╭──────────────────────────────────────────────╮
+│  Session limit reached for this model        │
+│  Your message is saved.                      │
+│  Enter: retry                                │
+│  Enter: choose another model                 │
+╰──────────────────────────────────────────────╯
