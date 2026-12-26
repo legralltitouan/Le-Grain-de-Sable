@@ -68,7 +68,7 @@ on:
         default: freebuff
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: shorts-publish
@@ -143,8 +143,11 @@ jobs:
     needs: guard
     if: ${{ needs.guard.outputs.should_run == 'true' }}
     runs-on: ubuntu-latest
-    # Job 6 h max (limite GitHub) ; l'agent a un budget de 5 h (AGENT_TIMEOUT_SEC=18000),
-    # le reste couvre setup, validation (video_qc) et publication.
+    # Le job ecrit state/ (commit chore(state)) : seule permission en ecriture du workflow.
+    permissions:
+      contents: write
+    # Job 6 h max (limite GitHub) ; l'agent a un budget issu de config/channel.json
+    # (limits.agent_timeout_minutes * 60), le reste couvre setup, validation (video_qc) et publication.
     timeout-minutes: 360
 
     steps:
@@ -163,45 +166,67 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Lire config/versions.lock.env (versions verrouillees)
+        id: lock
+        run: |
+          set -euo pipefail
+          lock="config/versions.lock.env"
+          [ -f "$lock" ] || { echo "::error::$lock introuvable"; exit 1; }
+          get() { sed -n "s/^$1=//p" "$lock" | head -1; }
+          for key in LEMO_OPUSCAR_SHA SPEECHCPP_VERSION SPEECHCPP_SHA_LINUX SPEECHCPP_SHA_MACOS \
+            SPEECHCPP_MODEL_QWEN3_TTS_1_7B_SHA256 SPEECHCPP_MODEL_QWEN3_ASR_0_6B_SHA256 \
+            FREEBUFF_VERSION FFMPEG_STATIC_URL FFMPEG_STATIC_SHA256; do
+            [ -n "$(get "$key")" ] || { echo "::error::$key absent de $lock"; exit 1; }
+          done
+          while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+              ''|'#'*) continue ;;
+            esac
+            echo "$line" >> "$GITHUB_ENV"
+          done < "$lock"
+          timeout_sec="$(python3 -c "import json; cfg=json.load(open('config/channel.json', encoding='utf-8')); print(int(cfg['limits']['agent_timeout_minutes']) * 60)")"
+          echo "AGENT_TIMEOUT_SEC=${timeout_sec}" >> "$GITHUB_ENV"
+          {
+            echo "lemo_sha=$(get LEMO_OPUSCAR_SHA)"
+            echo "speechcpp_version=$(get SPEECHCPP_VERSION)"
+            echo "ffmpeg_sha=$(get FFMPEG_STATIC_SHA256)"
+            echo "agent_timeout_sec=${timeout_sec}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Versions verrouillees chargees (agent_timeout=${timeout_sec}s)."
+
+      - name: Cache ffmpeg statique (verifie par SHA-256)
+        uses: actions/cache@v4
+        with:
+          path: ~/ffmpeg-static
+          key: ffmpeg-${{ runner.os }}-${{ steps.lock.outputs.ffmpeg_sha }}
+
       - name: Install system tools (ffmpeg 7+, tmux, unzip, polices)
         run: |
           set -euo pipefail
-          echo "::group::Dependances apt & ffmpeg"
+          echo "::group::Dependances apt"
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends tmux unzip xz-utils libnss3 libnspr4 libgbm1 libasound2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libpango-1.0-0 libcairo2 fonts-liberation || \
           sudo apt-get install -y -qq --no-install-recommends tmux unzip xz-utils libnss3 libnspr4 libgbm1 libasound2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libatk1.0-0 libatk-bridge2.0-0 libcups2 libpango-1.0-0 libcairo2 fonts-liberation
-          fetch_ok=0
-          for url in \
-            "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz" \
-            "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz"; do
-            for try in 1 2 3; do
-              rm -f /tmp/ffmpeg.tar.xz
-              if curl -fsSL --connect-timeout 20 --max-time 240 -o /tmp/ffmpeg.tar.xz "$url" && xz -t /tmp/ffmpeg.tar.xz; then
-                echo "ffmpeg telecharge : $url (essai $try)"
-                fetch_ok=1
-                break 2
-              fi
-              echo "::warning::telechargement ffmpeg invalide ($url, essai $try), nouvel essai"
-              sleep 5
-            done
-          done
-          if [ "$fetch_ok" != "1" ]; then echo "::error::impossible de telecharger une archive ffmpeg valide"; exit 1; fi
-          rm -rf /tmp/ffmpeg-static && mkdir -p /tmp/ffmpeg-static
-          tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ffmpeg-static --strip-components=1
-          FFMPEG_BIN="$(find /tmp/ffmpeg-static -type f -name ffmpeg | head -1)"
-          FFPROBE_BIN="$(find /tmp/ffmpeg-static -type f -name ffprobe | head -1)"
-          sudo install -m 755 "$FFMPEG_BIN" /usr/local/bin/ffmpeg
-          sudo install -m 755 "$FFPROBE_BIN" /usr/local/bin/ffprobe
+          echo "::endgroup::"
+          mkdir -p "$HOME/ffmpeg-static"
+          if [ -x "$HOME/ffmpeg-static/ffmpeg" ] && [ -x "$HOME/ffmpeg-static/ffprobe" ]; then
+            echo "ffmpeg statique restaure du cache."
+          else
+            echo "::group::Telechargement ffmpeg statique (SHA-256 verifie)"
+            tmp="$(mktemp -d)"
+            trap 'rm -rf "$tmp"' EXIT
+            curl -fsSL --retry 3 --connect-timeout 20 --max-time 300 -o "$tmp/ffmpeg.tar.xz" "$FFMPEG_STATIC_URL"
+            echo "${FFMPEG_STATIC_SHA256}  $tmp/ffmpeg.tar.xz" | sha256sum -c -
+            tar -xJf "$tmp/ffmpeg.tar.xz" -C "$HOME/ffmpeg-static" --strip-components=1
+            echo "::endgroup::"
+          fi
+          sudo install -m 755 "$HOME/ffmpeg-static/ffmpeg" /usr/local/bin/ffmpeg
+          sudo install -m 755 "$HOME/ffmpeg-static/ffprobe" /usr/local/bin/ffprobe
           ffmpeg -version | head -1
           tmux -V
-          echo "::endgroup::"
 
       - name: Install pipeline Python deps
-        run: python3 -m pip install --quiet --disable-pip-version-check -r requirements.txt
-
-      - name: Date (cache hebdomadaire)
-        id: date
-        run: echo "week=$(date -u +%Y-W%V)" >> "$GITHUB_OUTPUT"
+        run: python3 -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock
 
       - name: Cache Lemo-Opuscar (bibliotheque + venv + Chromium)
         uses: actions/cache@v4
@@ -209,17 +234,17 @@ jobs:
           path: |
             ~/lemo-opuscar
             ~/.cache/ms-playwright
-          key: lemo-v2-${{ runner.os }}-${{ steps.date.outputs.week }}
-          restore-keys: lemo-v2-${{ runner.os }}-
+          key: lemo-v3-${{ runner.os }}-${{ steps.lock.outputs.lemo_sha }}
+          restore-keys: lemo-v3-${{ runner.os }}-
 
       - name: Cache modeles Qwen (TTS + ASR)
         uses: actions/cache@v4
         with:
           path: ~/.cache/speech.cpp
-          key: speechcpp-${{ env.TTS_MODEL }}-${{ env.ASR_MODEL }}-v1
-          restore-keys: speechcpp-
+          key: speechcpp-${{ runner.os }}-${{ env.TTS_MODEL }}-${{ env.ASR_MODEL }}-${{ steps.lock.outputs.speechcpp_version }}
+          restore-keys: speechcpp-${{ runner.os }}-${{ env.TTS_MODEL }}-${{ env.ASR_MODEL }}-
 
-      - name: Install Lemo-Opuscar (coeur)
+      - name: Install Lemo-Opuscar (coeur, commit epingle)
         run: |
           echo "::group::Setup Lemo-Opuscar"
           bash scripts/setup_lemo_ci.sh
@@ -234,7 +259,8 @@ jobs:
       - name: Install Freebuff CLI
         if: ${{ (inputs.agent_provider || 'freebuff') == 'freebuff' || (inputs.agent_provider || 'freebuff') == 'auto' || github.event_name == 'schedule' }}
         run: |
-          npm install -g freebuff@latest
+          : "${FREEBUFF_VERSION:?FREEBUFF_VERSION absent de config/versions.lock.env}"
+          npm install -g "freebuff@${FREEBUFF_VERSION}"
           freebuff --version
 
       - name: Seed Freebuff credentials (secret -> ~/.config/manicode)
@@ -262,7 +288,6 @@ jobs:
       - name: Production (agent + Qwen TTS + Lemo-Opuscar)
         env:
           AGENT_PROVIDER: ${{ inputs.agent_provider || (vars.AGENT_PROVIDER || 'freebuff') }}
-          AGENT_TIMEOUT_SEC: "18000"
           FREEBUFF_EFFORT: ${{ vars.FREEBUFF_EFFORT || 'Max' }}
           FREEBUFF_REQUIRE_EFFORT: ${{ vars.FREEBUFF_REQUIRE_EFFORT || vars.FREEBUFF_REQUIRE_HIGH || '0' }}
           FREEBUFF_MODEL_PREFER: ${{ vars.FREEBUFF_MODEL_PREFER }}
@@ -305,50 +330,66 @@ jobs:
           PUB_TITLE: ${{ steps.publish.outputs.title }}
           PUBLISH_AT_LOCAL: ${{ needs.guard.outputs.publish_at_local }}
         run: |
-          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json, os
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY" || true
+          import json
+          import os
           from pathlib import Path
-          run_dir = Path(os.environ.get("RUN_DIR") or ".")
-          print("## Bilan Shorts Factory")
-          print(f"- **Run** : `{run_dir}`")
-          print(f"- **Style** : `{os.environ.get('STYLE', '?')}`")
-          print(f"- **Creneau cible** : `{os.environ.get('PUBLISH_AT_LOCAL', '?')}`")
-          if os.environ.get("PUB_URL"):
-              print(f"- **YouTube** : {os.environ['PUB_URL']} — **{os.environ.get('PUB_TITLE','')}**")
-          val_p = run_dir / "deliverable" / "validation.json"
-          if val_p.is_file():
-              val = json.loads(val_p.read_text(encoding="utf-8"))
-              print(f"- **Validation** : `{'PASS' if val.get('ok') else 'FAIL'}`")
-              info = val.get("info", {})
-              if info.get("duration_s"):
-                  print(f"- **Duree** : {info['duration_s']} s | **Loudness** : {info.get('lufs')} LUFS | **Peak** : {info.get('true_peak_dbfs')} dBFS")
-              vp = info.get("voice_pace")
-              if vp:
-                  print(f"- **Voix** : debit median `{vp.get('median_sps')}` syl/s (min `{vp.get('min_sps')}`, max `{vp.get('max_sps')}`)")
-              va = info.get("voice_asr")
-              if va:
-                  print(f"- **ASR voix** : `{'OK' if va.get('ok') else 'KO'}` (min sim `{va.get('min_similarity')}`)")
-              errs = val.get("errors", [])
-              if errs:
-                  print("\n### Erreurs bloquantes")
-                  for e in errs[:15]:
-                      print(f"- {e}")
-          journal = run_dir / "JOURNAL.md"
-          if journal.is_file():
-              lines = [l.rstrip() for l in journal.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
-              print("\n### Dernieres entrees du JOURNAL.md")
-              print("```")
-              for l in lines[-20:]:
-                  print(l)
-              print("```")
+
+          try:
+              run_dir = Path(os.environ.get("RUN_DIR") or ".")
+              print("## Bilan Shorts Factory")
+              print(f"- **Run** : `{run_dir}`")
+              print(f"- **Style** : `{os.environ.get('STYLE', '?')}`")
+              print(f"- **Creneau cible** : `{os.environ.get('PUBLISH_AT_LOCAL', '?')}`")
+              if os.environ.get("PUB_URL"):
+                  print(f"- **YouTube** : {os.environ['PUB_URL']} — **{os.environ.get('PUB_TITLE', '')}**")
+              val_p = run_dir / "deliverable" / "validation.json"
+              if val_p.is_file():
+                  try:
+                      val = json.loads(val_p.read_text(encoding="utf-8"))
+                  except Exception as exc:
+                      print(f"- **Validation** : illisible ({exc})")
+                      val = None
+                  if isinstance(val, dict):
+                      print(f"- **Validation** : `{'PASS' if val.get('ok') else 'FAIL'}`")
+                      info = val.get("info", {})
+                      if isinstance(info, dict):
+                          if info.get("duration_s"):
+                              print(f"- **Duree** : {info['duration_s']} s | **Loudness** : {info.get('lufs')} LUFS | **Peak** : {info.get('true_peak_dbfs')} dBFS")
+                          vp = info.get("voice_pace")
+                          if vp:
+                              print(f"- **Voix** : debit median `{vp.get('median_sps')}` syl/s (min `{vp.get('min_sps')}`, max `{vp.get('max_sps')}`)")
+                          va = info.get("voice_asr")
+                          if va:
+                              print(f"- **ASR voix** : `{'OK' if va.get('ok') else 'KO'}` (min sim `{va.get('min_similarity')}`)")
+                      errs = val.get("errors", [])
+                      if errs:
+                          print("\n### Erreurs bloquantes")
+                          for e in errs[:15]:
+                              print(f"- {e}")
+              journal = run_dir / "JOURNAL.md"
+              if journal.is_file():
+                  lines = [line.rstrip() for line in journal.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
+                  print("\n### Dernieres entrees du JOURNAL.md")
+                  print("```")
+                  for line in lines[-20:]:
+                      print(line)
+                  print("```")
+          except Exception as exc:
+              print("## Bilan Shorts Factory")
+              print(f"- Resume indisponible : {exc}")
           PY
 
       - name: Update state (rotation des styles + registre)
-        if: ${{ success() }}
+        if: ${{ success() && inputs.dry_run != true && vars.SHORTS_DRY_RUN != '1' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          if [ "${{ inputs.dry_run || (vars.SHORTS_DRY_RUN == '1') }}" = "true" ]; then
+            echo "DRY-RUN : state/ non commite (aucun commit chore(state) sur la branche)."
+            exit 0
+          fi
           git config user.name "shorts-factory[bot]"
           git config user.email "shorts-factory[bot]@users.noreply.github.com"
           git add state/rotation.json state/published.json state/published.txt
@@ -358,16 +399,63 @@ jobs:
           fi
           run_style="$(python3 -c "import json;print(json.load(open('state/rotation.json')).get('history', [{}])[-1].get('style', 'style'))")"
           git commit -m "chore(state): rotation -> ${run_style}"
-          git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          pushed=0
+          for attempt in 1 2 3; do
+            if git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              pushed=1
+              break
+            fi
+            git rebase --abort 2>/dev/null || true
+            echo "::warning::push state/ en echec (essai ${attempt}/3), nouvel essai dans $((attempt * 5))s"
+            sleep $((attempt * 5))
+          done
+          if [ "${pushed}" != "1" ]; then
+            echo "::error::impossible de pousser state/ apres 3 essais"
+            exit 1
+          fi
 
-      - name: Upload artifacts (film, miniature, metadonnees, transcript)
+      - name: Upload artifacts (film, miniature, metadonnees, sans captures brutes)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: short-${{ steps.prep.outputs.run_id || github.run_id }}
           path: |
-            work/
+            work/**/deliverable/
+            work/**/TASK.md
+            work/**/run.json
+            work/**/JOURNAL.md
+            work/**/DONE
+            work/**/FAILED
+            work/**/logs/*.log
+            !work/**/logs/freebuff-transcript.log
             state/published.txt
           retention-days: 14
           if-no-files-found: warn
+
+  alert:
+    name: "🚨 Alerte pipeline"
+    needs: [guard, produce]
+    if: ${{ always() && !cancelled() && (needs.guard.result == 'failure' || needs.produce.result != 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Ouvrir ou fermer l'issue unique pipeline-alert
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRODUCE_RESULT: ${{ needs.produce.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search 'pipeline-alert in:title' --json number,title --jq '.[] | select(.title == "pipeline-alert") | .number' | head -1)"
+          if [ "$PRODUCE_RESULT" != "success" ]; then
+            body="Le run ${RUN_URL} a echoue (resultat : ${PRODUCE_RESULT}). Verifier les logs : quota Freebuff epuise, modele refuse, validation en echec ou erreur d'infrastructure."
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "pipeline-alert" --body "$body"
+            fi
+          elif [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "Run ${RUN_URL} reussi : alerte resolue."
+          fi
