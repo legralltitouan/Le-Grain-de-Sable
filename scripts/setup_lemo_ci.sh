@@ -4,12 +4,14 @@
 # ses dependances coeur (npm, Chromium headless, venv Python), les sources des demos des styles
 # de la rotation (moteur, sous-titres, score, foley, mix) et les banques d'echantillons qu'elles
 # utilisent (core/audio/sampler.py). Utilise par le workflow CI.
+# Le depot et les banques passent par les miroirs propres de config/versions.lock.env
+# (LEMO_OPUSCAR_REPO, LEMO_SAMPLES_BASE_URL + SHA-256 par banque) ; sans miroir des banques
+# (LEMO_SAMPLES_BASE_URL vide), repli sur tools/fetch.sh du depot.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOCK_FILE="$REPO_ROOT/config/versions.lock.env"
 LIB="${LEMO_LIB:-$HOME/lemo-opuscar}"
-REPO="${LEMO_OPUSCAR_REPO:-https://github.com/lemomo-ai/lemo-opuscar.git}"
 SAMPLE_PACKS=( vsco2ce vcsl karoryfer freepats )
 
 if [ ! -f "$LOCK_FILE" ]; then
@@ -24,6 +26,7 @@ if [ -z "${LEMO_OPUSCAR_SHA:-}" ]; then
   echo "setup_lemo_ci: LEMO_OPUSCAR_SHA absent de $LOCK_FILE." >&2
   exit 1
 fi
+REPO="${LEMO_OPUSCAR_REPO:-https://github.com/lemomo-ai/lemo-opuscar.git}"
 
 # Styles de la rotation (lecture stricte : aucune erreur avalee).
 STYLES="$(python3 - "$REPO_ROOT/config/channel.json" <<'PY'
@@ -86,10 +89,44 @@ done <<< "$STYLES"
 # setup.sh installe les paquets npm, Chromium headless et le venv Python (sans toucher au commit epingle).
 LEMO_OPUSCAR_HOME="$LIB" sh "$LIB/plugin/skills/lemo-opuscar/scripts/setup.sh" deps
 
-# Banques d'echantillons des musiques (telechargees une fois, puis gardees par le cache Actions de $LIB)
+# Banques d'echantillons des musiques (telechargees une fois, puis gardees par le cache Actions de $LIB).
+# Meme disposition que tools/fetch.sh : archive instruments-<pack>.tar (entrees core/audio/instruments/...)
+# telechargee dans $LIB/.release puis extraite dans la racine $LIB ; SHA-256 verifie avant extraction.
 for pack in "${SAMPLE_PACKS[@]}"; do
-  if [ ! -d "$LIB/core/audio/instruments/$pack" ]; then
-    echo "Banque d'echantillons Lemo : $pack ..."
+  if [ -d "$LIB/core/audio/instruments/$pack" ]; then
+    continue
+  fi
+  echo "Banque d'echantillons Lemo : $pack ..."
+  if [ -n "${LEMO_SAMPLES_BASE_URL:-}" ]; then
+    sha_key="LEMO_SAMPLE_$(printf '%s' "$pack" | tr '[:lower:]' '[:upper:]')_SHA256"
+    expected_sha="${!sha_key:-}"
+    if [ -z "$expected_sha" ]; then
+      echo "setup_lemo_ci: $sha_key absent de $LOCK_FILE." >&2
+      exit 1
+    fi
+    archive_name="instruments-$pack.tar"
+    archive_url="${LEMO_SAMPLES_BASE_URL%/}/$archive_name"
+    stage="$LIB/.release"
+    mkdir -p "$stage"
+    archive="$stage/$archive_name"
+    echo "Telechargement de $archive_name depuis le miroir (SHA-256 verifie) ..."
+    curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 -o "$archive" "$archive_url"
+    if ! echo "${expected_sha}  ${archive}" | sha256sum -c -; then
+      echo "setup_lemo_ci: SHA-256 invalide pour ${archive_name} (attendu ${expected_sha}, URL ${archive_url})." >&2
+      echo "sha256sum reel :" >&2
+      sha256sum "$archive" >&2
+      rm -f "$archive"
+      rmdir "$stage" 2>/dev/null || true
+      exit 1
+    fi
+    tar -xf "$archive" -C "$LIB"
+    rm -f "$archive"
+    rmdir "$stage" 2>/dev/null || true
+    if [ ! -d "$LIB/core/audio/instruments/$pack" ]; then
+      echo "setup_lemo_ci: banque '$pack' absente de ${archive_name} apres extraction." >&2
+      exit 1
+    fi
+  else
     ( cd "$LIB" && sh tools/fetch.sh instruments "$pack" )
   fi
 done

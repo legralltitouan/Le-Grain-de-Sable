@@ -175,7 +175,10 @@ jobs:
           lock="config/versions.lock.env"
           [ -f "$lock" ] || { echo "::error::$lock introuvable"; exit 1; }
           get() { sed -n "s/^$1=//p" "$lock" | head -1; }
-          for key in LEMO_OPUSCAR_SHA SPEECHCPP_VERSION SPEECHCPP_SHA_LINUX SPEECHCPP_SHA_MACOS \
+          for key in LEMO_OPUSCAR_REPO LEMO_OPUSCAR_SHA LEMO_SAMPLES_BASE_URL \
+            LEMO_SAMPLE_VSCO2CE_SHA256 LEMO_SAMPLE_VCSL_SHA256 \
+            LEMO_SAMPLE_KARORYFER_SHA256 LEMO_SAMPLE_FREEPATS_SHA256 \
+            SPEECHCPP_VERSION SPEECHCPP_SHA_LINUX SPEECHCPP_SHA_MACOS \
             SPEECHCPP_MODEL_QWEN3_TTS_1_7B_SHA256 SPEECHCPP_MODEL_QWEN3_ASR_0_6B_SHA256 \
             FREEBUFF_VERSION FFMPEG_STATIC_URL FFMPEG_STATIC_SHA256; do
             [ -n "$(get "$key")" ] || { echo "::error::$key absent de $lock"; exit 1; }
