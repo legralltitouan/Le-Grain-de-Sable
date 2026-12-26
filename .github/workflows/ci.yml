@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "refactor/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: "Qualité (ruff, mypy, pytest, schémas)"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dev dependencies
+        run: python -m pip install --quiet --disable-pip-version-check -e ".[dev]"
+
+      - name: Ruff (lint)
+        run: ruff check tests/unit
+
+      - name: Ruff (format)
+        run: ruff format --check tests/unit
+
+      - name: Mypy
+        run: mypy tests/unit
+
+      - name: Pytest
+        run: pytest tests/unit
+
+      - name: Validate config and state JSON
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          import jsonschema
+
+          root = Path(".")
+          schema = json.loads((root / "config" / "channel.schema.json").read_text(encoding="utf-8"))
+          cfg = json.loads((root / "config" / "channel.json").read_text(encoding="utf-8"))
+          jsonschema.Draft202012Validator(schema).validate(cfg)
+          print("config/channel.json : OK")
+
+          published = json.loads((root / "state" / "published.json").read_text(encoding="utf-8"))
+          assert isinstance(published.get("version"), int) and isinstance(published.get("videos"), list)
+          print("state/published.json : OK")
+
+          rotation = json.loads((root / "state" / "rotation.json").read_text(encoding="utf-8"))
+          assert isinstance(rotation.get("cursor"), int) and isinstance(rotation.get("history"), list)
+          print("state/rotation.json : OK")
+          PY
+
+  shellcheck:
+    name: "Shellcheck (scripts/*.sh)"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Shellcheck
+        run: shellcheck --severity=error scripts/*.sh

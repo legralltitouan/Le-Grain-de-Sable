@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/legralltitouan/Le-Grain-de-Sable/config/channel.schema.json",
+  "title": "Configuration de la chaîne (config/channel.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "channel",
+    "style",
+    "style_rotation",
+    "format",
+    "voice",
+    "thumbnail",
+    "youtube",
+    "limits"
+  ],
+  "properties": {
+    "channel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "language", "genre", "audience", "tone"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "language": {"type": "string", "pattern": "^[a-z]{2}-[A-Z]{2}$"},
+        "genre": {"type": "string", "minLength": 1},
+        "audience": {"type": "string", "minLength": 1},
+        "tone": {"type": "string", "minLength": 1}
+      }
+    },
+    "style": {
+      "type": "string",
+      "enum": [
+        "urban-sketch",
+        "impasto",
+        "halftone-dossier",
+        "flat-space-explainer",
+        "crayon-book",
+        "paper-lantern",
+        "silkscreen-poster",
+        "vintage-collage",
+        "spy-titles",
+        "assembly-line-diagram",
+        "rubber-hose"
+      ]
+    },
+    "style_rotation": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "urban-sketch",
+          "impasto",
+          "halftone-dossier",
+          "flat-space-explainer",
+          "crayon-book",
+          "paper-lantern",
+          "silkscreen-poster",
+          "vintage-collage",
+          "spy-titles",
+          "assembly-line-diagram",
+          "rubber-hose"
+        ]
+      }
+    },
+    "format": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height",
+        "fps",
+        "allowed_fps",
+        "duration_target_s",
+        "duration_min_s",
+        "duration_max_s"
+      ],
+      "properties": {
+        "width": {"type": "integer", "const": 1080},
+        "height": {"type": "integer", "const": 1920},
+        "fps": {"type": "integer", "enum": [24, 30]},
+        "allowed_fps": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "integer", "enum": [24, 30]}
+        },
+        "duration_target_s": {"type": "number", "minimum": 1},
+        "duration_min_s": {"type": "number", "minimum": 1},
+        "duration_max_s": {"type": "number", "minimum": 1}
+      }
+    },
+    "voice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "model",
+        "voice",
+        "language",
+        "speed",
+        "rate",
+        "gap_s",
+        "instruct",
+        "cast",
+        "asr_model"
+      ],
+      "properties": {
+        "engine": {"type": "string", "const": "qwen"},
+        "model": {"type": "string", "minLength": 1},
+        "voice": {"type": "string", "enum": ["ryan", "vivian"]},
+        "language": {"type": "string", "pattern": "^[a-z]{2}$"},
+        "speed": {"type": "number", "minimum": 0.9, "maximum": 1.25},
+        "rate": {"type": "number"},
+        "gap_s": {"type": "number", "minimum": 0, "maximum": 1},
+        "instruct": {"type": "string", "minLength": 1},
+        "cast": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["narrateur", "femme"],
+          "properties": {
+            "narrateur": {"type": "string", "enum": ["ryan", "vivian"]},
+            "femme": {"type": "string", "enum": ["ryan", "vivian"]}
+          }
+        },
+        "asr_model": {"type": "string", "minLength": 1}
+      }
+    },
+    "thumbnail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height"],
+      "properties": {
+        "width": {"type": "integer", "const": 1080},
+        "height": {"type": "integer", "const": 1920}
+      }
+    },
+    "youtube": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "category_id",
+        "privacy",
+        "made_for_kids",
+        "license",
+        "shorts_hashtag",
+        "default_tags"
+      ],
+      "properties": {
+        "category_id": {"type": "string", "pattern": "^[0-9]+$"},
+        "privacy": {"type": "string", "enum": ["public", "unlisted", "private"]},
+        "made_for_kids": {"type": "boolean"},
+        "license": {"type": "string", "enum": ["youtube", "creativeCommon"]},
+        "shorts_hashtag": {"type": "string", "pattern": "^#[^\\s#]+$"},
+        "default_tags": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent_timeout_minutes", "min_sources"],
+      "properties": {
+        "agent_timeout_minutes": {"type": "integer", "minimum": 1, "maximum": 360},
+        "min_sources": {"type": "integer", "minimum": 1}
+      }
+    }
+  }
+}
