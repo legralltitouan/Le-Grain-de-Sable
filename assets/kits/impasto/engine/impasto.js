@@ -1,7 +1,7 @@
 // KIT IMPASTO CI — moteur du demo styles/impasto/demo/engine/impasto.js + PLANCHES EN CACHE.
 //
 // Pourquoi : le moteur du demo repeint tous les coups de couteau de toutes les planches a chaque image.
-// C'est tenable sur GPU (~40 ms/image), pas sur les 2 vCPU sans GPU de la CI (19 s/image en 1080x1920, ss=2 ;
+// C'est tenable sur GPU (~40 ms/image), pas sur les 4 vCPU sans GPU de la CI (19 s/image en 1080x1920, ss=2 ;
 // 6-8 s en ss=1) -> un film de 58 s ne peut pas etre rendu ainsi dans le temps imparti.
 //
 // Ce moteur garde exactement le rendu du demo (memes shaders de coups de couteau, meme eclairage rasant,
@@ -19,8 +19,8 @@
 // par coup. Pour une transition : alpha/crossfade de la planche en cache, voile radial, ou coups dynamiques.
 //
 // Mesure locale (SwiftShader, 1080x1920) sur le film pilote : 1,3 s/image avec le moteur du demo,
-// 0,17 s/image avec ce kit (planches bakees a 2x). En CI (2 vCPU) : prevoir ~1,5-2 s/image
-// -> 1312 images / 2 workers ~ 15-20 min, plus ~3-5 min de bake au chargement de la page.
+// 0,17 s/image avec ce kit (planches bakees a 2x). En CI (4 vCPU) : prevoir ~1,5-2 s/image
+// -> 1312 images / 4 workers ~ 8-12 min, plus ~3-5 min de bake au chargement de la page.
 // Reglages : new Impasto(canvas, { W: 1080, H: 1920, ss: 1, bakeSS: 2 }) — ss=1 pour l'image
 // (la qualite 2x vient du bake des planches), bakeSS=2 (mettre 1 pour diviser le temps de bake par ~3
 // si le temps manque).
@@ -499,7 +499,7 @@ export class Strokes {
     const c = o.c || [1, 1, 1], c2 = o.c2 || c;
     a[i] = o.x; a[i + 1] = o.y; a[i + 2] = o.ang || 0; a[i + 3] = o.len; a[i + 4] = o.wid;
     a[i + 5] = c[0]; a[i + 6] = c[1]; a[i + 7] = c[2]; a[i + 8] = c2[0]; a[i + 9] = c2[1]; a[i + 10] = c2[2];
-    a[i + 11] = o.seed ?? Math.random() * 100; a[i + 12] = o.type ?? KNIFE; a[i + 13] = o.rev ?? 0; a[i + 14] = o.app ?? 0;
+    a[i + 11] = o.seed ?? ((this.n * 37.719) % 100); a[i + 12] = o.type ?? KNIFE; a[i + 13] = o.rev ?? 0; a[i + 14] = o.app ?? 0;
     a[i + 15] = o.alpha ?? 1; a[i + 16] = o.hgt ?? 1; a[i + 17] = o.bend ?? 0; a[i + 18] = o.skew ?? 0; a[i + 19] = o.taper ?? 0;
     return this;
   }

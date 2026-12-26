@@ -20,6 +20,9 @@
     "assembly-line-diagram",
     "rubber-hose"
   ],
+  "kits": {
+    "impasto": "assets/kits/impasto"
+  },
   "format": {
     "width": 1080,
     "height": 1920,

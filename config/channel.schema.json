@@ -64,6 +64,29 @@
         ]
       }
     },
+    "kits": {
+      "type": "object",
+      "description": "Kits CI valides par style : chemin du kit dans assets/kits/. Un style absent se rend avec le moteur du demo.",
+      "propertyNames": {
+        "enum": [
+          "urban-sketch",
+          "impasto",
+          "halftone-dossier",
+          "flat-space-explainer",
+          "crayon-book",
+          "paper-lantern",
+          "silkscreen-poster",
+          "vintage-collage",
+          "spy-titles",
+          "assembly-line-diagram",
+          "rubber-hose"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^assets/kits/[a-z0-9-]+$"
+      }
+    },
     "format": {
       "type": "object",
       "additionalProperties": false,
