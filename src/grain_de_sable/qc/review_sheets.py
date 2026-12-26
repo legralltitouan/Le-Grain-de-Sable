@@ -46,8 +46,9 @@ ALERT_STATIC_S = 1.5  # duree a partir de laquelle une suite d'images identiques
 
 
 def _bin(name: str) -> str:
+    env_var = {"ffmpeg": "FFMPEG", "ffprobe": "FFPROBE"}.get(name)
     try:
-        return find_bin(name, f"{name}.exe")
+        return find_bin(name, f"{name}.exe", env_var=env_var)
     except MissingBinaryError as exc:
         sys.exit(f"review_sheets: {exc}")
 

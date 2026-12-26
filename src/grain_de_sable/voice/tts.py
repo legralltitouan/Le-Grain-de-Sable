@@ -57,6 +57,7 @@ import wave
 from array import array
 from pathlib import Path
 
+from ..common.fs import sha256_file
 from ..common.paths import MissingBinaryError, find_bin
 from ..qc.audio_qc import count_syllables
 from . import vad as _vad
@@ -386,6 +387,20 @@ def main() -> int:
         if not isinstance(ln, dict) or "id" not in ln or ("text" not in ln and "say" not in ln):
             sys.exit(f"gds voice: ligne {i} invalide (id + text requis)")
 
+    # ids uniques : un doublon ecraserait un WAV et fausserait les rapports (ASR, pauses)
+    seen_ids: set[str] = set()
+    duplicate_ids: list[str] = []
+    for ln in lines:
+        lid = str(ln["id"])
+        if lid in seen_ids:
+            if lid not in duplicate_ids:
+                duplicate_ids.append(lid)
+        else:
+            seen_ids.add(lid)
+    if duplicate_ids:
+        sys.exit(f"gds voice: ids en double dans lines.json : {', '.join(duplicate_ids)}")
+    lines_sha256 = sha256_file(lines_path)
+
     # modes retires ou interdits avec la voix : refus avant toute synthese
     for ln in lines:
         problem = delivery_problem(ln.get("voice") or voice_default, ln.get("delivery"))
@@ -508,6 +523,7 @@ def main() -> int:
                     "takes": int(prev_entry.get("takes") or 0),
                     "speed": used_speeds.get(lid),
                     "hash": line_hash,
+                    "wav_sha256": sha256_file(wav_path),
                 }
                 tts_entries[lid] = dict(pause_info[lid])
                 continue
@@ -627,6 +643,7 @@ def main() -> int:
                 "takes": best["take"],
                 "speed": total_speed,
                 "hash": line_hash,
+                "wav_sha256": sha256_file(wav_path),
             }
             tts_entries[lid] = dict(pause_info[lid])
             extra_txt = ""
@@ -654,6 +671,7 @@ def main() -> int:
     tts_report = {
         "model": args.model,
         "voice_default": voice_default,
+        "lines_sha256": lines_sha256,
         "takes_requested": args.takes,
         "asr_selection": "disabled" if asr_disabled_reason else ("enabled" if args.takes > 1 else "off"),
         "asr_disabled_reason": asr_disabled_reason,
@@ -669,6 +687,7 @@ def main() -> int:
     pause_report = {
         "threshold_s": args.max_pause,
         "max_speed": args.max_speed,
+        "lines_sha256": lines_sha256,
         "asr_selection_threshold": args.min_asr if args.takes > 1 else None,
         "deliveries_used": used_deliveries,
         "rushed_lines": rushed_ids,

@@ -165,7 +165,10 @@ def test_truncate_description_never_breaks_url_or_hashtag() -> None:
     assert all(tok in tokens for tok in out.split())
     assert "https://example.com/" in long_desc
     desc = ("x" * 30) + " https://example.com/abc #Shorts"
-    assert youtube_client.truncate_description(desc, 35) == "x" * 30
+    out_short = youtube_client.truncate_description(desc, 35)
+    assert len(out_short) <= 35
+    assert out_short.startswith("x" * 27)
+    assert out_short.endswith(" #Shorts")
     short = "Texte court\n#Shorts"
     assert youtube_client.truncate_description(short, 100) == short
 

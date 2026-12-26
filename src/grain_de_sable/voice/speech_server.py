@@ -62,6 +62,23 @@ def _free_port() -> int:
         return int(sock.getsockname()[1])
 
 
+def _http_error_detail(exc: urllib.error.HTTPError) -> str:
+    """Message d'une HTTPError du serveur speech avec le corps de reponse (300 caracteres max)."""
+    body = ""
+    try:
+        raw = exc.read()
+    except Exception:  # noqa: BLE001
+        raw = b""
+    if isinstance(raw, (bytes, bytearray)):
+        body = bytes(raw).decode("utf-8", errors="replace").strip()
+    elif raw:
+        body = str(raw).strip()
+    detail = f"HTTP {exc.code}"
+    if body:
+        detail += f" : {body[:300]}"
+    return detail
+
+
 def _parse_asr_output(stdout: str) -> str:
     """Texte d'une sortie ``speech asr --format json`` (un objet JSON par fichier/ligne)."""
     lines = [ln.strip() for ln in (stdout or "").splitlines() if ln.strip()]
@@ -361,6 +378,9 @@ class SpeechSession:
                 out_wav.write_bytes(data)
                 self.served_tts += 1
                 return "server"
+            except urllib.error.HTTPError as exc:
+                self._tts_server_ok = False
+                self._warn_once("tts", _http_error_detail(exc))
             except Exception as exc:  # noqa: BLE001
                 self._tts_server_ok = False
                 self._warn_once("tts", exc)
@@ -396,6 +416,9 @@ class SpeechSession:
                     raise SpeechServerUnavailable(f"reponse transcription inattendue : {str(obj)[:120]}")
                 self.served_asr += 1
                 return {"text": str(obj.get("text") or ""), "returncode": 0, "error": "", "source": "server"}
+            except urllib.error.HTTPError as exc:
+                self._asr_server_ok = False
+                self._warn_once("asr", _http_error_detail(exc))
             except Exception as exc:  # noqa: BLE001
                 self._asr_server_ok = False
                 self._warn_once("asr", exc)

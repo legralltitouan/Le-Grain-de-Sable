@@ -290,7 +290,7 @@ jobs:
           TOPIC: ${{ inputs.topic }}
           STYLE: ${{ inputs.style }}
         run: |
-          args=(prepare --mode ci)
+          args=(--mode ci)
           if [ -n "${TOPIC:-}" ]; then args+=(--topic "$TOPIC"); fi
           if [ -n "${STYLE:-}" ] && [ "${STYLE:-}" != "auto" ]; then args+=(--style "$STYLE"); fi
           gds prepare "${args[@]}"
@@ -337,7 +337,7 @@ jobs:
           INPUT_PRIVACY: ${{ inputs.privacy }}
           PUBLISH_AT: ${{ needs.guard.outputs.publish_at }}
         run: |
-          args=(publish --run-dir "${{ steps.prep.outputs.run_dir }}")
+          args=(--run-dir "${{ steps.prep.outputs.run_dir }}")
           if [ "${DRY_RUN:-false}" = "true" ]; then args+=(--dry-run); fi
           if [ -n "${PUBLISH_AT:-}" ]; then
             args+=(--publish-at "$PUBLISH_AT")
@@ -475,6 +475,7 @@ jobs:
       - name: Ouvrir ou fermer l'issue unique pipeline-alert
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GUARD_RESULT: ${{ needs.guard.result }}
           PRODUCE_RESULT: ${{ needs.produce.result }}
           PRODUCE_RC: ${{ needs.produce.outputs.produce_rc }}
           DRY_RUN: ${{ inputs.dry_run || (vars.SHORTS_DRY_RUN == '1') }}
@@ -483,7 +484,9 @@ jobs:
           set -euo pipefail
           existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search 'pipeline-alert in:title' --json number,title --jq '.[] | select(.title == "pipeline-alert") | .number' | head -1)"
           if [ "$PRODUCE_RESULT" != "success" ]; then
-            if [ "${PRODUCE_RC:-}" = "0" ]; then
+            if [ "${GUARD_RESULT:-}" != "success" ]; then
+              body="Le run ${RUN_URL} a echoue sur **echec du job guard** (resultat : ${GUARD_RESULT:-?}). Verifier les etapes de guard : verification du jour, creneau de publication."
+            elif [ "${PRODUCE_RC:-}" = "0" ]; then
               body="Le run ${RUN_URL} a echoue en **validation ou publication** (production terminee, code 0, resultat : ${PRODUCE_RESULT}). Verifier deliverable/validation.json et le job publish."
             else
               case "${PRODUCE_RC:-}" in

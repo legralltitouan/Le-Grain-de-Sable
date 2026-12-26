@@ -163,3 +163,53 @@ def test_vad_fallback_uses_silencedetect(monkeypatch: Any) -> None:
     monkeypatch.setattr(vad, "silencedetect_regions", lambda *a, **k: ([(1.0, 1.4), (3.0, 4.0)], []))
     pauses = vad.detect_internal_pauses(Path("x.wav"), 5.0)
     assert pauses == [[1.0, 0.4], [3.0, 1.0]]
+
+
+def test_http_error_body_in_warning_for_tts_and_asr(tmp_path: Path, monkeypatch: Any, capsys: Any) -> None:
+    import io
+    import urllib.error
+    from email.message import Message
+
+    def fake_tts_cli(*args: Any, **kwargs: Any) -> None:
+        Path(args[7]).write_bytes(b"RIFF" + b"\0" * 2000)
+
+    monkeypatch.setattr(speech_server, "tts_cli", fake_tts_cli)
+    monkeypatch.setattr(
+        speech_server,
+        "asr_cli",
+        lambda *a, **k: {"text": "", "returncode": 1, "error": "cli", "source": "cli"},
+    )
+    session = speech_server.SpeechSession(
+        "speech", tts_model="qwen3-tts-1.7b", asr_model="qwen3-asr-0.6b", enabled=True
+    )
+    monkeypatch.setattr(session, "_ensure_available", lambda: True)
+
+    def raise_tts(*args: Any, **kwargs: Any) -> bytes:
+        raise urllib.error.HTTPError(
+            "http://127.0.0.1/v1/audio/speech",
+            400,
+            "Bad Request",
+            Message(),
+            io.BytesIO(b'{"error":"modele TTS inconnu"}'),
+        )
+
+    monkeypatch.setattr(session, "_post_json", raise_tts)
+    out = tmp_path / "l01.wav"
+    assert session.synthesize(text="Bonjour.", voice="ryan", language="fr", instruct="", seed=1, out_wav=out) == "cli"
+    err = capsys.readouterr().err
+    assert "HTTP 400" in err and "modele TTS inconnu" in err
+
+    def raise_asr(*args: Any, **kwargs: Any) -> bytes:
+        raise urllib.error.HTTPError(
+            "http://127.0.0.1/v1/audio/transcriptions",
+            500,
+            "Server Error",
+            Message(),
+            io.BytesIO(b"modele ASR absent"),
+        )
+
+    monkeypatch.setattr(session, "_post_multipart", raise_asr)
+    res = session.transcribe(out)
+    assert res["source"] == "cli"
+    err2 = capsys.readouterr().err
+    assert "HTTP 500" in err2 and "modele ASR absent" in err2

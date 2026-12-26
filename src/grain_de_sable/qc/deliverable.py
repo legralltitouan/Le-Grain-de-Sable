@@ -323,22 +323,40 @@ def check_pause_report(pause_path: Path, lines_path: Path, voice_dir: Path) -> d
                 + " — jamais grave/murmure/peur/urgence avec ryan (murmure/peur = vivian seulement ; "
                 "grave/urgence retires) ; remplace ces tons (voir 2.1), puis relance gds voice --force et python -m grain_de_sable.voice.asr_check"
             )
-    # Fraicheur : le rapport doit etre plus recent que lines.json, dur.json et les WAV.
-    dep_paths: list[Path] = [p for p in (lines_path, voice_dir / "dur.json") if p.is_file()]
-    for lid in expected_ids or report_ids:
-        wav = voice_dir / f"{lid}.wav"
-        if wav.is_file():
-            dep_paths.append(wav)
-    if dep_paths:
-        try:
-            newest = max(p.stat().st_mtime for p in dep_paths)
-            if pause_path.stat().st_mtime + 1.0 < newest:
+    # Fraicheur : priorite aux hashes (lines_sha256 + wav_sha256 par ligne). Le mtime n'est utilise
+    # que pour un vieux rapport sans hashes : un cp sans -p change les mtimes et ferait un faux "perime".
+    recorded_lines_sha = pr.get("lines_sha256") if isinstance(pr, dict) else None
+    has_hashes = bool(recorded_lines_sha) or any(isinstance(r, dict) and r.get("wav_sha256") for r in plines)
+    if has_hashes:
+        if recorded_lines_sha and lines_path.is_file() and str(recorded_lines_sha) != sha256_file(lines_path):
+            errors.append(
+                "voice/pause_report.json perime (lines.json modifie depuis) — relance gds voice pour le regenerer"
+            )
+        for r in plines:
+            if not isinstance(r, dict) or not r.get("wav_sha256"):
+                continue
+            lid = str(r.get("id", "?"))
+            wav = voice_dir / f"{lid}.wav"
+            if wav.is_file() and str(r.get("wav_sha256")) != sha256_file(wav):
                 errors.append(
-                    "voice/pause_report.json perime (anterieur a lines.json/dur.json/WAV) — relance gds voice "
-                    "pour le regenerer"
+                    f"voice/pause_report.json perime pour {lid} : hash WAV different — relance gds voice pour le regenerer"
                 )
-        except OSError:
-            pass
+    else:
+        dep_paths: list[Path] = [p for p in (lines_path, voice_dir / "dur.json") if p.is_file()]
+        for lid in expected_ids or report_ids:
+            wav = voice_dir / f"{lid}.wav"
+            if wav.is_file():
+                dep_paths.append(wav)
+        if dep_paths:
+            try:
+                newest = max(p.stat().st_mtime for p in dep_paths)
+                if pause_path.stat().st_mtime + 1.0 < newest:
+                    errors.append(
+                        "voice/pause_report.json perime (anterieur a lines.json/dur.json/WAV) — relance gds voice "
+                        "pour le regenerer"
+                    )
+            except OSError:
+                pass
     return {"errors": errors, "warnings": warnings, "info": info}
 
 

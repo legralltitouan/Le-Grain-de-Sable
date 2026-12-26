@@ -418,7 +418,7 @@ def mean_volume_db(audio: Path, start: float, dur: float) -> float | None:
         return None
     p = subprocess.run(
         [
-            "ffmpeg",
+            find_bin("ffmpeg", env_var="FFMPEG"),
             "-hide_banner",
             "-nostats",
             "-ss",

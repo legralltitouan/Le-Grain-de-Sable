@@ -354,6 +354,11 @@ def test_reasoning_switch_during_resume_does_not_false_stop_flash_to_flash_fast(
     assert freebuff_tmux.same_model("DeepSeek V4.1 Flash", "DeepSeek V4.1 Flash Fast")
     assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash", "Beam 1.0")
     assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash", "DeepSeek V4.1 Flash Efficient")
+    # Tolerance 'Fast' reservee a la famille DeepSeek V4.1 Flash hors Efficient.
+    assert not freebuff_tmux.same_model("Beam 1.0", "Beam 1.0 Fast")
+    assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash Efficient", "DeepSeek V4.1 Flash Efficient Fast")
+    assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash 10/17", "DeepSeek V4.1 Flash Fast")
+    assert freebuff_tmux.same_model("DeepSeek V4.1 Flash Fast", "deepseek v4.1 flash fast")
 
 
 def test_exit_codes_distincts() -> None:

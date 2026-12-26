@@ -33,6 +33,7 @@ import datetime as dt
 import json
 import os
 import random
+import re
 import sys
 import tempfile
 import time
@@ -69,9 +70,11 @@ def tags_length(tags: list[str]) -> int:
     return len(",".join(tags))
 
 
-def truncate_description(text: str, limit: int = DESCRIPTION_LIMIT) -> str:
-    """Tronque proprement sur frontiere de ligne/mot, sans casser URL ni hashtag."""
-    text = str(text or "")
+_HASHTAG_BLOCK_RE = re.compile(r"(?<!\S)(?:#[^\s#]+\s*)+$")
+
+
+def _cut_description(text: str, limit: int) -> str:
+    """Coupe proprement sur frontiere de ligne/mot, sans casser URL ni hashtag."""
     if limit <= 0:
         return ""
     if len(text) <= limit:
@@ -87,6 +90,28 @@ def truncate_description(text: str, limit: int = DESCRIPTION_LIMIT) -> str:
     if nl >= int(limit * 0.6):
         cut = cut[:nl]
     return cut.rstrip()
+
+
+def truncate_description(text: str, limit: int = DESCRIPTION_LIMIT) -> str:
+    """Tronque proprement en preservant le bloc final de hashtags (#Shorts inclus) s'il tient."""
+    text = str(text or "")
+    if limit <= 0:
+        return ""
+    if len(text) <= limit:
+        return text
+    match = _HASHTAG_BLOCK_RE.search(text)
+    if match:
+        block = match.group(0).strip()
+        prefix = text[: match.start()]
+        body = prefix.rstrip()
+        sep = "\n" if "\n" in prefix[len(body) :] else " "
+        if body and len(block) <= limit:
+            budget = limit - len(block) - len(sep)
+            cut = _cut_description(body, budget) if budget > 0 else ""
+            if cut:
+                return cut + sep + block
+            return block
+    return _cut_description(text, limit)
 
 
 def scopes_for(cfg: dict) -> list[str]:

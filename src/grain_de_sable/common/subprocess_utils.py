@@ -32,7 +32,7 @@ def probe_duration(path: Path | str, timeout: int = 120) -> float:
     """Duree (s) d'un fichier media via ffprobe ; 0.0 si illisible ou ffprobe absent."""
     try:
         cmd = [
-            find_bin("ffprobe", "ffprobe.exe"),
+            find_bin("ffprobe", "ffprobe.exe", env_var="FFPROBE"),
             "-v",
             "error",
             "-show_entries",
@@ -52,7 +52,16 @@ def probe_duration(path: Path | str, timeout: int = 120) -> float:
 
 def ffprobe_json(path: Path | str, timeout: int = 120) -> dict:
     """Metadonnees ffprobe (format + flux) en JSON ; leve RuntimeError si ffprobe echoue."""
-    cmd = [find_bin("ffprobe", "ffprobe.exe"), "-v", "error", "-show_format", "-show_streams", "-of", "json", str(path)]
+    cmd = [
+        find_bin("ffprobe", "ffprobe.exe", env_var="FFPROBE"),
+        "-v",
+        "error",
+        "-show_format",
+        "-show_streams",
+        "-of",
+        "json",
+        str(path),
+    ]
     p = run_cmd(cmd, timeout=timeout)
     if p.returncode != 0:
         raise RuntimeError(f"ffprobe a echoue sur {Path(path).name}: {(p.stderr or '').strip()[:300]}")

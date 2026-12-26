@@ -320,10 +320,26 @@ def canonical_model(name: str) -> str:
     return _FAST_SUFFIX_RE.sub("", (name or "").strip()).strip()
 
 
+_FLASH_FAMILY = "deepseek v4.1 flash"
+
+
 def same_model(a: str, b: str) -> bool:
-    """Vrai si deux libelles designent le meme modele (ex. 'DeepSeek V4.1 Flash' et '... Flash Fast')."""
-    ca, cb = canonical_model(a), canonical_model(b)
-    return bool(ca and cb and ca.casefold() == cb.casefold())
+    """Vrai si deux libelles designent le meme modele.
+
+    L'equivalence 'Flash' <-> 'Flash Fast' n'est toleree que pour la famille 'DeepSeek V4.1 Flash'
+    (jamais pour 'Efficient', ni pour un autre modele suffixe 'Fast' ni un libelle pollue par un
+    compteur comme 'DeepSeek V4.1 Flash 10/17').
+    """
+    ra, rb = (a or "").strip(), (b or "").strip()
+    if not ra or not rb:
+        return False
+    la, lb = ra.casefold(), rb.casefold()
+    if la == lb:
+        return True
+    if "efficient" in la or "efficient" in lb:
+        return False
+    ca, cb = canonical_model(ra).casefold(), canonical_model(rb).casefold()
+    return ca == _FLASH_FAMILY and cb == _FLASH_FAMILY
 
 
 def wait_resume_ready(
@@ -1015,7 +1031,7 @@ def main() -> int:
         inner = " ".join(parts)
         cmd = f"cd {shlex.quote(str(repo))} && exec {inner}"
         log(f"demarrage tmux (session {session}) : {inner}")
-        subprocess.run(["tmux", "new-session", "-d", "-s", session, "-x", "220", "-y", "50", cmd], check=True)
+        tui._tmux("new-session", "-d", "-s", session, "-x", "220", "-y", "50", cmd, check=True)
         wait_boot(tui, log)
         log("CLI Freebuff pret.")
         return inner

@@ -57,7 +57,13 @@ else
   trap 'rm -rf "$tmp"' EXIT
   echo "Telechargement de ${asset} ..."
   curl -fsSL --retry 3 -o "${tmp}/${asset}" "${url}"
-  echo "${sha}  ${tmp}/${asset}" | sha256sum -c - >/dev/null
+  if ! echo "${sha}  ${tmp}/${asset}" | sha256sum -c - >/dev/null; then
+    echo "install_speechcpp: SHA-256 invalide pour ${asset} :" >&2
+    echo "  attendu ${sha}" >&2
+    echo "  obtenu  $(sha256sum "${tmp}/${asset}" | awk '{print $1}')" >&2
+    sha256sum "${tmp}/${asset}" >&2
+    exit 1
+  fi
   rm -rf "${OPT_DIR:?}"/*
   unzip -q -o "${tmp}/${asset}" -d "${OPT_DIR}"
   chmod +x "${OPT_DIR}/speech"
