@@ -213,3 +213,17 @@ def test_http_error_body_in_warning_for_tts_and_asr(tmp_path: Path, monkeypatch:
     assert res["source"] == "cli"
     err2 = capsys.readouterr().err
     assert "HTTP 500" in err2 and "modele ASR absent" in err2
+
+
+def test_tts_mode_label_reports_fallback_reason(tmp_path: Path, monkeypatch: Any) -> None:
+    def fake_tts_cli(speech, model, voice, language, instruct, seed, text, out_tmp, **kw):
+        Path(out_tmp).write_bytes(b"RIFF" + b"\0" * 2000)
+
+    monkeypatch.setattr(speech_server, "tts_cli", fake_tts_cli)
+    session = speech_server.SpeechSession("speech", tts_model="qwen3-tts-1.7b", enabled=False)
+    out = tmp_path / "l01.wav"
+    assert session.synthesize(text="Bonjour.", voice="ryan", language="fr", instruct="", seed=1, out_wav=out) == "cli"
+    label = session.tts_mode_label("cli")
+    assert label.startswith("cli (")
+    assert "serve desactive" in label or "SPEECH_SERVE=0" in label
+    assert session.tts_mode_label("server") == "serve"

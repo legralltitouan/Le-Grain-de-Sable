@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Voix hors-ligne Qwen3-TTS via speech.cpp (voix aiden, ryan, vivian, ...).
+"""Voix hors-ligne Qwen3-TTS via speech.cpp (voix validees au showroom : ryan, vivian).
 
 Usage :
   gds voice --lines voice/lines.json --out voice \
@@ -9,22 +9,25 @@ Usage :
       [--seed 42] [--threads 4] [--force]
 
 lines.json : [{"id": "l01", "text": "...", "say": "texte prononce (optionnel)",
-               "voice": "ryan", "delivery": "suspense", "speed": 0.95,
+               "asr": "forme attendue ASR (optionnel)",
+               "voice": "ryan", "delivery": "doc_dynamique", "speed": 1.12,
                "pause_before": 0.0, "pause_after": 0.4, "instruct": "...", "seed": 7}]
 
-- `voice` : ryan (narrateur) et vivian (femme) ; les autres voix Qwen existent mais sont deconseillees
-  en francais (aiden = accent anglais). Surchargeable ligne par ligne.
-- `delivery` : ton de la ligne (presets : narration, normal, murmure, cri, peur, suspense, doux,
-  triste, colere, moqueur). Ajoute sa direction de jeu a l'instruction de base et donne une vitesse
-  par defaut (les tons poses ralentissent legerement : 0.95-0.96). Les modes `grave` et `urgence`
-  sont retires ; `murmure` et `peur` sont interdits avec `ryan` (trop lents/robotiques, retour du
-  25/12) et reserves a `vivian` — le script refuse la ligne.
-- `speed` : vitesse demandee (atempo ffmpeg, hauteur conservee ; de 0.9 a 1.25). Surcharge la vitesse
-  du preset ; `--speed` (defaut 1.10) multiplie celle des presets.
+- `voice` : ryan (narrateur) et vivian (femme, dialogue/citation seulement) ; seules ces voix
+  validees au showroom sont acceptees (liste blanche `ALLOWED_BY_VOICE`, deliveries.py).
+- `delivery` : preset valide de la voix (liste blanche : ryan = doc_dynamique, hook_choc,
+  conteur_captivant, tension_propre, curieux, sceptique, cri_bref ; vivian = hook_choc,
+  doc_dynamique). Ajoute sa direction de jeu anglaise exacte a l'instruction de base et donne une
+  vitesse par defaut de 1.10 a 1.15 (aucun multiplicateur < 1.05). Les presets bannis (`grave`,
+  `murmure`, `peur`, `urgence`, `suspense`, `triste`, anciens tons, presets showroom non retenus)
+  sont refuses avant toute synthese.
+- `speed` : vitesse demandee (atempo ffmpeg, hauteur conservee ; de 1.05 a 1.25). Surcharge la
+  vitesse du preset ; `--speed` (defaut 1.10 = `SPEED_DEFAULT`) conserve la vitesse exacte des
+  presets et l'echelle proportionnellement si on le change.
 - Debit : par defaut `--rate 0` = pas de calage force ; le modele garde son rythme naturel et les
-  pauses des virgules et des points (style des echantillons de voix valides : narration, suspense,
-  murmure, doux). Mettre `--rate 4.8` (ou autre) pour ramener les lignes vers ce debit en
-  accelerant seulement (jamais ralenti).
+  pauses des virgules et des points (style des echantillons de voix valides au showroom).
+  Mettre `--rate 4.8` (ou autre) pour ramener les lignes vers ce debit en accelerant seulement
+  (jamais ralenti).
 - Texte : `prepare_french_tts_text` met nombres, symboles et abreviations en toutes lettres et retire
   guillemets/parentheses, mais CONSERVE virgules, points et points d'interrogation (pauses naturelles).
 - `pause_before` / `pause_after` : blancs en secondes autour de la ligne dans la piste concatenee
@@ -39,8 +42,9 @@ ligne, blancs compris) pour caler la timeline et les sous-titres.
 - `--takes N` (defaut 3) : chaque ligne est generee en N prises au plus ; le script garde la prise
   la mieux notee par Qwen3-ASR (similarite >= `--min-asr`, defaut 0.93), la plus proche du preset et
   sans trou de parole >= `--max-pause` (defaut 1.5 s : en dessous, ce sont les pauses naturelles des
-  virgules et des points). Ecrit aussi <out>/pause_report.json (trous internes par ligne, liste
-  `choppy` : lignes a couper en deux).
+  virgules et des points). Une prise dont la transcription ASR finit par un rire ou bruit parasite
+  (`ha ha`, `haha`, `rire`) est ecartee. Ecrit aussi <out>/pause_report.json (trous internes par
+  ligne, liste `choppy` : lignes a couper en deux).
 """
 
 from __future__ import annotations
@@ -71,13 +75,15 @@ from .deliveries import (
     SPEED_MAX,
     SPEED_MIN,
     SPEED_WARN,
+    allowed_text,
     delivery_problem,
     normalize_delivery,
+    preset_speed,
     speed_problem,
     speed_warning,
 )
 from .speech_server import SpeechSession, asr_cli, find_speech_bin
-from .text_norm_fr import prepare_french_tts_text
+from .text_norm_fr import prepare_french_tts_text, trailing_asr_artifact
 from .text_norm_fr import similarity as text_similarity
 
 DEFAULT_MODEL = "qwen3-tts-1.7b"
@@ -278,6 +284,38 @@ def asr_similarity(
     return sim if sim > 0 else None
 
 
+def requested_speed(ln: dict, delivery: str, global_speed: float) -> float:
+    """Vitesse d'une ligne : `speed` explicite, sinon vitesse exacte du preset a DEFAULT_SPEED."""
+    raw = ln.get("speed")
+    if raw is not None:
+        return float(raw)
+    return preset_speed(delivery, global_speed)
+
+
+def asr_take_problem(heard: str, sim: float | None, min_asr: float) -> str | None:
+    """Raison d'ecarter une prise : rire/bruit parasite en fin de transcription ou ASR trop bas."""
+    artifact = trailing_asr_artifact(heard)
+    if artifact:
+        return f"artefact en fin de phrase ({artifact!r})"
+    if sim is not None and sim < min_asr:
+        return f"similarite ASR {sim:.2f} < {min_asr}"
+    return None
+
+
+def take_score(
+    *, pause_bad: bool, artifact: str | None, total_speed: float, sim: float | None, max_pause: float
+) -> tuple[int, int, int, float, float, float]:
+    """Note d'une prise : sans trou, sans artefact ASR, vitesse raisonnable, ASR eleve, pause faible."""
+    return (
+        0 if pause_bad else 1,
+        0 if artifact else 1,
+        0 if total_speed > 1.25 else 1,
+        round(sim, 4) if sim is not None else -1.0,
+        -max_pause,
+        -abs(total_speed - 1.0),
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--lines", required=True, help="lines.json")
@@ -285,7 +323,7 @@ def main() -> int:
     ap.add_argument(
         "--voice",
         default=os.environ.get("TTS_VOICE") or DEFAULT_VOICE,
-        help="voix par defaut : aiden|ryan|vivian|... (defaut ryan)",
+        help="voix par defaut : ryan|vivian (voix validees au showroom ; defaut ryan)",
     )
     ap.add_argument("--model", default=os.environ.get("QWEN_TTS_MODEL", DEFAULT_MODEL))
     ap.add_argument("--language", default=os.environ.get("QWEN_TTS_LANG", DEFAULT_LANG))
@@ -298,7 +336,7 @@ def main() -> int:
         "--speed",
         type=float,
         default=float(os.environ.get("TTS_SPEED", str(DEFAULT_SPEED))),
-        help=f"multiplicateur de vitesse des presets ({SPEED_MIN}-{SPEED_MAX} ; defaut {DEFAULT_SPEED} = rythme Short dense)",
+        help=f"vitesse globale ({SPEED_MIN}-{SPEED_MAX} ; defaut {DEFAULT_SPEED} = vitesses exactes des presets validees au showroom)",
     )
     ap.add_argument(
         "--rate",
@@ -322,7 +360,7 @@ def main() -> int:
         "--min-speed",
         type=float,
         default=SPEED_MIN,
-        help=f"vitesse totale minimale (defaut {SPEED_MIN} : les presets poses ralentissent jusqu'a {SPEED_MIN})",
+        help=f"vitesse totale minimale (defaut {SPEED_MIN} : aucun preset ni ligne sous {SPEED_MIN})",
     )
     ap.add_argument(
         "--asr-timeout",
@@ -459,9 +497,9 @@ def main() -> int:
             if problem:
                 sys.exit(f"gds voice: ligne {lid} : {problem}")
             delivery = normalize_delivery(ln.get("delivery"))
-            preset_instruct, preset_speed = DELIVERIES[delivery]
-            speed_req = float(ln.get("speed", preset_speed * args.speed))
-            if "speed" in ln:
+            preset_instruct = DELIVERIES[delivery][0]
+            speed_req = requested_speed(ln, delivery, args.speed)
+            if ln.get("speed") is not None:
                 sp_problem = speed_problem(speed_req, explicit=True)
                 if sp_problem:
                     sys.exit(f"gds voice: ligne {lid} : {sp_problem}")
@@ -521,6 +559,7 @@ def main() -> int:
                     "pauses": ps,
                     "choppy": mp >= args.max_pause,
                     "asr_similarity": prev_entry.get("asr_similarity"),
+                    "asr_artifact": prev_entry.get("asr_artifact"),
                     "takes": int(prev_entry.get("takes") or 0),
                     "speed": used_speeds.get(lid),
                     "hash": line_hash,
@@ -541,7 +580,7 @@ def main() -> int:
             best: dict | None = None
             for take in range(n_takes):
                 take_seed = seed + take * 7919
-                session.synthesize(
+                take_mode = session.synthesize(
                     text=text,
                     voice=line_voice,
                     language=line_lang,
@@ -581,6 +620,7 @@ def main() -> int:
                 max_pause = max((p[1] for p in pauses), default=0.0)
                 pause_bad = max_pause >= args.max_pause
                 sim = None
+                heard = ""
                 if n_takes > 1 and not asr_disabled_reason:
                     res = session.transcribe(cand, timeout=args.asr_timeout)
                     heard = str(res.get("text") or "")
@@ -601,13 +641,14 @@ def main() -> int:
                                 f"[asr] ATTENTION selection ASR desactivee pour les lignes restantes : {asr_disabled_reason}",
                                 flush=True,
                             )
-                asr_bad = sim is not None and sim < args.min_asr
-                score = (
-                    0 if pause_bad else 1,
-                    0 if total_speed > 1.25 else 1,
-                    round(sim, 4) if sim is not None else -1.0,
-                    -max_pause,
-                    -abs(total_speed - 1.0),
+                artifact = trailing_asr_artifact(heard)
+                asr_bad = asr_take_problem(heard, sim, args.min_asr) is not None
+                score = take_score(
+                    pause_bad=pause_bad,
+                    artifact=artifact,
+                    total_speed=total_speed,
+                    sim=sim,
+                    max_pause=max_pause,
                 )
                 if best is None or score > best["score"]:
                     best = {
@@ -618,6 +659,8 @@ def main() -> int:
                         "pauses": pauses,
                         "max_pause": max_pause,
                         "sim": sim,
+                        "artifact": artifact,
+                        "mode": take_mode,
                         "take": take + 1,
                     }
                 if not pause_bad and not asr_bad and total_speed <= 1.18:
@@ -641,6 +684,7 @@ def main() -> int:
                 "pauses": pauses,
                 "choppy": choppy,
                 "asr_similarity": round(sim, 3) if sim is not None else None,
+                "asr_artifact": best["artifact"],
                 "takes": best["take"],
                 "speed": total_speed,
                 "hash": line_hash,
@@ -652,10 +696,17 @@ def main() -> int:
                 extra_txt += f", prises {best['take']}"
             if sim is not None:
                 extra_txt += f", asr {sim:.2f}"
+            if best["artifact"]:
+                extra_txt += f", artefact ASR {best['artifact']!r}"
             extra_txt += f", trou max {max_pause:.2f}s"
             print(
                 f"[ok] {lid} {d:.2f}s (voix {line_voice}, {delivery}, x{total_speed:.2f}, {syll} syl, {rate_sps:.2f} syl/s{extra_txt}) "
                 f"({time.time() - t_line:.1f}s) {str(ln.get('text', ''))[:70]}",
+                flush=True,
+            )
+            mode_label = session.tts_mode_label(str(best["mode"]))
+            print(
+                f"[voice] mode={mode_label} duree={time.time() - t_line:.1f}s ligne={lid} prises={best['take']}",
                 flush=True,
             )
             if choppy:
@@ -707,7 +758,7 @@ def main() -> int:
     if len(used_deliveries) < 3 and len(lines) >= 6:
         print(
             f"[voix] conseil : seulement {len(used_deliveries)} ton(s) utilise(s) ({', '.join(used_deliveries)}) — "
-            f"varie delivery (narration, suspense, cri, triste, colere, moqueur ; vivian : doux, murmure, peur...) pour plus de vie",
+            f"varie delivery parmi les presets valides ({allowed_text()}) pour plus de vie",
             flush=True,
         )
     if choppy_ids:
@@ -757,10 +808,7 @@ def main() -> int:
                     "delivery": normalize_delivery(ln.get("delivery")),
                     "speed": used_speeds.get(
                         fn_id(ln),
-                        round(
-                            float(ln.get("speed", DELIVERIES[normalize_delivery(ln.get("delivery"))][1] * args.speed)),
-                            3,
-                        ),
+                        round(requested_speed(ln, normalize_delivery(ln.get("delivery")), args.speed), 3),
                     ),
                     "syllables": syl_counts.get(fn_id(ln), count_syllables(str(ln.get("say") or ln.get("text") or ""))),
                     "rate_sps": round(

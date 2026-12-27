@@ -56,6 +56,10 @@ def test_thresholds_come_from_real_code_and_config(tmp_path: Path) -> None:
         "{{SPEED_WARN}}": f"{deliveries.SPEED_WARN:g}",
         "{{SPEED_FAIL}}": f"{deliveries.SPEED_FAIL:g}",
         "{{SPEED_DEFAULT}}": f"{deliveries.DEFAULT_SPEED:g}",
+        "{{VOICES_ALLOWED}}": ", ".join(deliveries.ALLOWED_BY_VOICE),
+        "{{DELIVERIES_DETAIL}}": deliveries.presets_detail(),
+        "{{DELIVERIES_BANNED}}": ", ".join(deliveries.BANNED_DELIVERIES),
+        "{{DEFAULT_DELIVERY}}": deliveries.DEFAULT_DELIVERY,
         "{{VOICE_MEDIAN_MIN_SPS}}": f"{audio_qc.VOICE_MIN_MEDIAN_SPS:g}",
         "{{VOICE_TARGET_MIN_SPS}}": f"{audio_qc.VOICE_TARGET_MIN_SPS:g}",
         "{{VOICE_TARGET_MAX_SPS}}": f"{audio_qc.VOICE_TARGET_MAX_SPS:g}",
@@ -117,8 +121,45 @@ def test_thresholds_come_from_real_code_and_config(tmp_path: Path) -> None:
         "22 %",
         "140 px",
         "1 brouillon + 1 rendu final maximum",
+        "portes/echelles/supports",
+        "flottant au bord d'un",
+        "silhouettes raides ou naives",
+        "L 1234 5678 A",
+        "NUMEROS FBI",
+        "Siateul",
+        "Niou York",
+        "Portlande",
+        "Rino",
+        "Dé Bé Couper",
+        "une seule voix principale coherente par Short",
     ):
         assert token in text, token
+
+
+def test_prompt_deliveries_and_voices_are_injected_dynamically(tmp_path: Path) -> None:
+    template = (ROOT / "prompts" / "freebuff_task.md").read_text(encoding="utf-8")
+    for placeholder in ("{{VOICES_ALLOWED}}", "{{DELIVERIES_DETAIL}}", "{{DELIVERIES_BANNED}}", "{{DEFAULT_DELIVERY}}"):
+        assert placeholder in template, placeholder
+    for banned in deliveries.BANNED_DELIVERIES:
+        assert f"`{banned}`" not in template, banned
+    text = _render(tmp_path)
+    for presets in deliveries.ALLOWED_BY_VOICE.values():
+        for preset in presets:
+            assert f"`{preset}`" in text, preset
+    detail = deliveries.presets_detail()
+    assert detail in text
+    assert "x1.15" in detail and "x1.12" in detail
+    assert ", ".join(deliveries.BANNED_DELIVERIES) in text
+    assert deliveries.DEFAULT_DELIVERY in text
+
+
+def test_pronunciation_brief_requires_say_and_asr(tmp_path: Path) -> None:
+    template = (ROOT / "prompts" / "freebuff_task.md").read_text(encoding="utf-8")
+    rendered = _render(tmp_path)
+    for token in ("`say`", "`asr`", "`asr_report.json`", "`config/pronunciation_fr.json`"):
+        assert token in template, token
+    for token in ("Seattle -> « Siateul »", "New York -> « Niou York »", "D. B. Cooper -> « Dé Bé Couper »"):
+        assert token in rendered, token
 
 
 def test_prompt_has_no_legacy_contradictory_thresholds(tmp_path: Path) -> None:

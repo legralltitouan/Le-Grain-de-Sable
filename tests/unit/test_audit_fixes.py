@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def _write_voice(tmp_path: Path, ids: tuple[str, ...] = ("l01", "l02")) -> Path:
     voice = tmp_path / "voice"
     voice.mkdir()
-    lines = [{"id": lid, "text": "bonjour", "voice": "ryan", "delivery": "narration"} for lid in ids]
+    lines = [{"id": lid, "text": "bonjour", "voice": "ryan", "delivery": "doc_dynamique"} for lid in ids]
     (voice / "lines.json").write_text(json.dumps(lines), encoding="utf-8")
     for lid in ids:
         (voice / f"{lid}.wav").write_bytes(b"wav-" + lid.encode())
@@ -76,11 +76,11 @@ def test_pause_report_duplicate_ids_refused(tmp_path: Path) -> None:
     voice = _write_voice(tmp_path)
     rep = {
         "threshold_s": 1.5,
-        "deliveries_used": ["narration", "suspense", "cri"],
+        "deliveries_used": ["doc_dynamique", "hook_choc", "cri_bref"],
         "lines": [
-            {"id": "l01", "choppy": False, "max_pause_s": 0.2, "speed": 1.0},
-            {"id": "l02", "choppy": False, "max_pause_s": 0.2, "speed": 1.0},
-            {"id": "l01", "choppy": False, "max_pause_s": 0.2, "speed": 1.0},
+            {"id": "l01", "choppy": False, "max_pause_s": 0.2, "speed": 1.12},
+            {"id": "l02", "choppy": False, "max_pause_s": 0.2, "speed": 1.12},
+            {"id": "l01", "choppy": False, "max_pause_s": 0.2, "speed": 1.12},
         ],
     }
     pr = voice / "pause_report.json"
@@ -152,7 +152,7 @@ def test_line_cache_hash_includes_all_voice_args() -> None:
     ln = {"id": "l01", "text": "Bonjour.", "speed": 1.0, "seed": 7}
     base: dict[str, Any] = {
         "voice": "ryan",
-        "delivery": "narration",
+        "delivery": "doc_dynamique",
         "model": "qwen3-tts-1.7b",
         "base_seed": 42,
         "speed_scale": 1.0,

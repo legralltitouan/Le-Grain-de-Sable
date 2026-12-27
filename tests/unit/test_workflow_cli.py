@@ -161,8 +161,8 @@ def _write_voice(tmp_path: Path) -> Path:
     voice = tmp_path / "voice"
     voice.mkdir()
     lines = [
-        {"id": "l01", "text": "bonjour", "voice": "ryan", "delivery": "narration"},
-        {"id": "l02", "text": "salut", "voice": "ryan", "delivery": "suspense"},
+        {"id": "l01", "text": "bonjour", "voice": "ryan", "delivery": "doc_dynamique"},
+        {"id": "l02", "text": "salut", "voice": "ryan", "delivery": "hook_choc"},
     ]
     (voice / "lines.json").write_text(json.dumps(lines), encoding="utf-8")
     for lid in ("l01", "l02"):
@@ -184,7 +184,7 @@ def test_pause_report_freshness_uses_hashes_not_mtime(tmp_path: Path) -> None:
     ]
     report: dict[str, object] = {
         "threshold_s": 1.5,
-        "deliveries_used": ["narration", "suspense", "cri"],
+        "deliveries_used": ["doc_dynamique", "hook_choc", "cri_bref"],
         "lines_sha256": sha256_file(voice / "lines.json"),
         "lines": records,
     }

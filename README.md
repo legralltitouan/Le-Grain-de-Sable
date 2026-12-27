@@ -110,15 +110,20 @@ gds analytics --days 7
   (2 à 4 répliques courtes quand une femme parle) ; `aiden` est écarté (accent anglais).
 - **Français fluide** : `--language fr` + instruction `voice.instruct` de `config/channel.json` (français
   standard naturel, jamais d'anglais).
-- **Jeu par ligne** (`voice/lines.json`) : `delivery` = `narration`, `normal`, `cri`, `suspense`, `doux`,
-  `triste`, `colere`, `moqueur`, `murmure` et `peur` (`vivian` seulement). **Interdits avec `ryan` :
-  `grave`, `murmure`, `peur`, `urgence`** (`grave`/`urgence` retirés). `speed` : 0.9 à 1.25 (1.0 = rythme
-  du modèle ; tons posés 0.94–0.96 ; 1.04–1.08 = action). `pause_before`/`pause_after` : 0 à 0.8 s.
+- **Jeu par ligne** (`voice/lines.json`) : presets verrouillés au showroom (liste blanche par voix) :
+  `ryan` = `doc_dynamique` (x1.12), `hook_choc` (x1.15), `conteur_captivant`, `tension_propre`, `curieux`,
+  `sceptique` (x1.10), `cri_bref` (x1.12) ; `vivian` = `hook_choc`, `doc_dynamique`. Presets bannis : `grave`,
+  `murmure`, `peur`, `urgence`, `suspense`, `triste`, anciens tons (`narration`, `normal`, `cri`, `doux`,
+  `colere`, `moqueur`) et presets non retenus (`journal_tv`, `twist_sec`, `indigne`, `boucle_finale`,
+  `confident_calme`). `speed` : 1.05 à 1.25 (défaut : vitesse du preset ; `--speed` 1.10 la conserve).
+  `pause_before`/`pause_after` : 0 à 0.8 s. Noms propres/villes anglophones : phonétique FR dans `say` +
+  `asr` (règles `config/pronunciation_fr.json`, ex. Seattle -> Siateul).
 - **Naturel, jamais pressé** : `--rate 0` par défaut (pas de calage forcé) ; virgules et points conservés
   (pauses naturelles 0,2–0,8 s). 3 prises par ligne (`--takes 3`), ASR prise ≥ 0,93, rapport ASR ≥ 0,86,
-  trou ≥ 1,5 s = ligne `choppy` (`voice/pause_report.json`, bloquant). Accélération plafonnée à x1.28
-  (`--max-speed`), refus au-delà de x1.32. Débit validé : médiane ≥ 3,0 syll/s, ligne ≥ 1,6 syll/s,
-  ≤ 6,0 s (`gds qc`).
+  trou ≥ 1,5 s = ligne `choppy` (`voice/pause_report.json`, bloquant) ; une prise dont l'ASR finit par un
+  rire/bruit parasite (`ha ha`, `haha`, `rire`) est écartée. Accélération plafonnée à x1.28
+  (`--max-speed`), refus au-delà de x1.32. Débit validé : médiane ≥ 3,8 syll/s (cible 4,2–4,8), ligne
+  ≥ 2,6 syll/s, ≤ 6,0 s (`gds qc`).
 - **Sorties** : `<id>.wav`, `dur.json`, `narration.wav`, `narration.json`, `pause_report.json` ;
   `asr_report.json` (avec SHA-256 de chaque WAV, relance après toute régénération).
 

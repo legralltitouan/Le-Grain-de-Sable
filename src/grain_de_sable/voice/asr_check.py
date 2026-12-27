@@ -20,7 +20,7 @@ from pathlib import Path
 
 from ..common.fs import atomic_write_text, sha256_file
 from .speech_server import SpeechSession, find_speech_bin
-from .text_norm_fr import similarity
+from .text_norm_fr import similarity, trailing_asr_artifact
 
 DEFAULT_THRESHOLD = 0.86  # similarite minimale texte attendu / transcription ASR
 
@@ -65,7 +65,8 @@ def main() -> int:
             heard = str(res.get("text") or "")
             rc = int(res.get("returncode", -1))
             sim = similarity(expected, heard) if rc == 0 else 0.0
-            ok = rc == 0 and sim >= args.threshold
+            artifact = trailing_asr_artifact(heard) if rc == 0 else None
+            ok = rc == 0 and sim >= args.threshold and artifact is None
             ok_all = ok_all and ok
             results.append(
                 {
@@ -75,13 +76,15 @@ def main() -> int:
                     "expected": expected,
                     "heard": heard,
                     "returncode": rc,
+                    "artifact": artifact,
                     "wav_sha256": sha256_file(wav),
                     "source": res.get("source", ""),
                 }
             )
+            extra = f" rire parasite: {artifact!r}" if artifact else ""
             print(
                 f"[{'ok' if ok else 'KO'}] {lid} sim={sim:.2f} ({res.get('source', '?')}) | "
-                f"attendu: {expected[:60]} | entendu: {heard[:60]}",
+                f"attendu: {expected[:60]} | entendu: {heard[:60]}{extra}",
                 flush=True,
             )
 

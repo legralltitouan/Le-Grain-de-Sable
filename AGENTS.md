@@ -64,13 +64,19 @@ Ce fichier donne les **invariants durs**. Le brief operationnel du run est `work
   couleur ou fin trait (jamais de boite translucide), >= 44 px, zone sure x 80–1000 / y 1050–1620, ligne de
   base stable y ≈ 1440–1500 (+/- 30 px), jamais au milieu, chaque replique visible >= 1,8 s.
 - **Voix Qwen3-TTS** : une seule voix principale coherente par Short (`ryan` narrateur ; `vivian` seulement
-  pour un vrai dialogue/citation explicite, jamais une phrase isolee) ; jamais `aiden`. 1–2 phrases courtes par
-  ligne (1,5–5 s, max 6 s), virgules/points conserves, `--rate 0`, vitesse par defaut 1.10 (`speed` 0,9–1,25,
-  plafond 1,28, refus > 1.32). Modes interdits avec `ryan` : `grave`, `murmure`, `peur`, `urgence` ;
-  `murmure`/`peur` reserves a `vivian`. 3 prises, ASR prise >= 0.93, rapport ASR >= 0.86, trou >= 1,5 s =
-  `choppy`. Rapports `film/voice/asr_report.json` et `pause_report.json` obligatoires et a jour (hash WAV
-  verifies). Debit median >= 3,8 syll/s (cible 4,2–4,8), aucune ligne < 2,6 syll/s ni > 6,0 s ; debut de voix
-  <= 0,25 s, pauses medianes <= 0,35 s / max <= 0,80 s (au plus 1 > 0,50 s), voix active >= 78 % hors queue.
+  pour un vrai dialogue/citation explicite, jamais une phrase isolee) ; voix autorisees : `ryan`, `vivian`
+  (jamais `aiden`). Presets valides (liste blanche par voix) : `ryan` = `doc_dynamique` (x1.12), `hook_choc`
+  (x1.15), `conteur_captivant`, `tension_propre`, `curieux`, `sceptique` (x1.10), `cri_bref` (x1.12) ;
+  `vivian` = `hook_choc`, `doc_dynamique`. Presets bannis : `grave`, `murmure`, `peur`, `urgence`, `suspense`,
+  `triste`, anciens tons (`narration`, `normal`, `cri`, `doux`, `colere`, `moqueur`) et presets showroom non
+  retenus (`journal_tv`, `twist_sec`, `indigne`, `boucle_finale`, `confident_calme`). 1–2 phrases courtes par
+  ligne (1,5–5 s, max 6 s), virgules/points conserves, `--rate 0`, vitesse par defaut 1.10 (`speed` 1,05–1,25,
+  plafond 1,28, refus > 1.32). Noms propres/villes anglophones : phonetique FR dans `say` + `asr` (regles
+  `config/pronunciation_fr.json`, ex. Seattle -> Siateul). 3 prises, ASR prise >= 0.93, rapport ASR >= 0.86,
+  trou >= 1,5 s = `choppy` ; prise avec rire/bruit parasite en fin d'ASR ecartee. Rapports
+  `film/voice/asr_report.json` et `pause_report.json` obligatoires et a jour (hash WAV verifies). Debit median
+  >= 3,8 syll/s (cible 4,2–4,8), aucune ligne < 2,6 syll/s ni > 6,0 s ; debut de voix <= 0,25 s, pauses medianes
+  <= 0,35 s / max <= 0,80 s (au plus 1 > 0,50 s), voix active >= 78 % hors queue.
 - **Son** : voix > musique > foley ; musique >= 12 dB sous la voix pendant les lignes (validateur >= 11 dB),
   <= voix - 9 dB dans les pauses (validateur <= -8 dB), foley >= 5 dB sous la musique (validateur <= -3 dB
   moyen). Jamais de coupure totale (< -50 dB >= 0,3 s) ; fin : coupe nette 0,35–0,70 s apres le dernier mot
@@ -87,7 +93,11 @@ Ce fichier donne les **invariants durs**. Le brief operationnel du run est `work
   a >= 30 px des autres objets/visages ; personnage pas a moitie cache ; accessoire de temps ne recule pas ;
   pas de papier nu > 0,3 s ; carte finale entiere au-dessus du sous-titre ; bras/tuyau/jambe sort du cadre ou
   reste cache ; deux mains non superposees ; doigt qui pointe >= 20 px ; contenu de bulle dans son contour ;
-  pages volantes derriere le carton date ; aucun reste d'annotation d'un plan sur l'autre.
+  pages volantes derriere le carton date ; aucun reste d'annotation d'un plan sur l'autre. **Finition visuelle** :
+  personnages aligns sur les portes/echelles/supports (jamais decales devant un avion) ; aucune main ni objet
+  partiel flottant au bord d'un cadre ou d'une valise ; proportions credibles en exterieur/action (pas de
+  silhouettes raides ou naives) ; aucun numero factice invente (ex. `L 1234 5678 A`) : libelle documentaire
+  sobre (`NUMEROS FBI`) si le vrai numero n'est pas cite.
 - **Jamais de diaporama** : le mp4 est le rendu image par image de `window.render(t)` par `video.mjs`
   (24/30 i/s). Interdit : images cles fixes, `-loop 1`, zoom/pan ffmpeg, sous-titres figes. Le validateur
   compare 5 images du mp4 au rendu HTML (ecart normalise median <= 0,20, max <= 0,35).

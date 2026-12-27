@@ -16,7 +16,7 @@ from grain_de_sable.qc import audio_qc, deliverable, render_budget, review_sheet
 def _write_voice(tmp_path: Path, ids: tuple[str, ...] = ("l01", "l02")) -> Path:
     voice = tmp_path / "voice"
     voice.mkdir()
-    lines = [{"id": lid, "text": "bonjour", "voice": "ryan", "delivery": "narration"} for lid in ids]
+    lines = [{"id": lid, "text": "bonjour", "voice": "ryan", "delivery": "doc_dynamique"} for lid in ids]
     (voice / "lines.json").write_text(json.dumps(lines), encoding="utf-8")
     for lid in ids:
         (voice / f"{lid}.wav").write_bytes(b"wav-" + lid.encode())
@@ -79,10 +79,10 @@ def test_pause_report_stale_refused(tmp_path: Path) -> None:
     voice = _write_voice(tmp_path)
     rep = {
         "threshold_s": 1.5,
-        "deliveries_used": ["narration", "suspense", "cri"],
+        "deliveries_used": ["doc_dynamique", "hook_choc", "cri_bref"],
         "lines": [
-            {"id": "l01", "choppy": False, "max_pause_s": 0.2, "speed": 1.0},
-            {"id": "l02", "choppy": False, "max_pause_s": 0.2, "speed": 1.0},
+            {"id": "l01", "choppy": False, "max_pause_s": 0.2, "speed": 1.12},
+            {"id": "l02", "choppy": False, "max_pause_s": 0.2, "speed": 1.12},
         ],
     }
     pr = voice / "pause_report.json"
@@ -95,6 +95,61 @@ def test_pause_report_stale_refused(tmp_path: Path) -> None:
     os.utime(pr, (now + 60, now + 60))
     res2 = deliverable.check_pause_report(pr, voice / "lines.json", voice)
     assert res2["errors"] == []
+
+
+def test_pause_report_refuses_banned_delivery_and_lists_allowed(tmp_path: Path) -> None:
+    voice = _write_voice(tmp_path)
+    lines = [{"id": "l01", "text": "bonjour", "voice": "ryan", "delivery": "murmure"}]
+    (voice / "lines.json").write_text(json.dumps(lines), encoding="utf-8")
+    rep = {
+        "threshold_s": 1.5,
+        "deliveries_used": ["doc_dynamique"],
+        "lines": [
+            {
+                "id": "l01",
+                "choppy": False,
+                "max_pause_s": 0.2,
+                "speed": 1.12,
+                "wav_sha256": sha256_file(voice / "l01.wav"),
+            }
+        ],
+    }
+    pr = voice / "pause_report.json"
+    pr.write_text(json.dumps(rep), encoding="utf-8")
+    res = deliverable.check_pause_report(pr, voice / "lines.json", voice)
+    errs = [e for e in res["errors"] if "tons interdits" in e]
+    assert errs
+    assert "murmure" in errs[0]
+    assert "presets valides uniquement (ryan : doc_dynamique, hook_choc" in errs[0]
+    assert "vivian : hook_choc, doc_dynamique" in errs[0]
+    assert "presets bannis :" in errs[0]
+    assert "murmure/peur = vivian seulement" not in errs[0]
+
+
+def test_pause_report_low_variety_warning_lists_allowed_presets(tmp_path: Path) -> None:
+    ids = tuple(f"l{i:02d}" for i in range(1, 7))
+    voice = _write_voice(tmp_path, ids=ids)
+    rep = {
+        "threshold_s": 1.5,
+        "deliveries_used": ["doc_dynamique"],
+        "lines": [
+            {
+                "id": lid,
+                "choppy": False,
+                "max_pause_s": 0.2,
+                "speed": 1.12,
+                "wav_sha256": sha256_file(voice / f"{lid}.wav"),
+            }
+            for lid in ids
+        ],
+    }
+    pr = voice / "pause_report.json"
+    pr.write_text(json.dumps(rep), encoding="utf-8")
+    res = deliverable.check_pause_report(pr, voice / "lines.json", voice)
+    warns = [w for w in res["warnings"] if "voix peu variee" in w]
+    assert warns
+    assert "hook_choc" in warns[0] and "cri_bref" in warns[0]
+    assert "suspense" not in warns[0]
 
 
 def test_smil_animate_refused_but_boil_fixed_seed_allowed(tmp_path: Path) -> None:

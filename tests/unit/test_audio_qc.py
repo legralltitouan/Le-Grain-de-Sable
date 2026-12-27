@@ -138,6 +138,32 @@ def test_gap_loudness_measures_pauses_from_020s(tmp_path: Path) -> None:
     assert res["gaps"][0]["start"] == 1.0
 
 
+def test_voice_pace_with_validated_speeds(tmp_path: Path) -> None:
+    voice = tmp_path / "voice"
+    voice.mkdir()
+    texts = {
+        "l01": "Un avion détourné, deux cent mille dollars, et un homme qui disparaît dans la nuit.",
+        "l02": "Le FBI a clos l'enquête en 2016. Mais le dossier n'a jamais livré son nom.",
+    }
+    lines = [
+        {"id": lid, "text": txt, "say": txt, "voice": "ryan", "delivery": "doc_dynamique"} for lid, txt in texts.items()
+    ]
+    (voice / "lines.json").write_text(json.dumps(lines, ensure_ascii=False), encoding="utf-8")
+    durs = {lid: round(audio_qc.count_syllables(txt) / 4.8, 3) for lid, txt in texts.items()}
+    (voice / "dur.json").write_text(json.dumps(durs), encoding="utf-8")
+    pace = audio_qc.voice_pace(voice / "lines.json")
+    assert pace["available"] is True
+    assert pace["median_sps"] == pytest.approx(4.8, abs=0.05)
+    assert pace["slow_lines"] == []
+    assert pace["fast_lines"] == []
+    assert pace["long_lines"] == []
+
+
+def test_count_syllables_handles_phonetic_terms() -> None:
+    assert audio_qc.count_syllables("Siateul") == 2
+    assert audio_qc.count_syllables("Portlande") == 2
+
+
 def test_transition_sfx_checks_all_sfx_on_same_transition(tmp_path: Path) -> None:
     events = tmp_path / "events.json"
     shots = [0, 10, 20, 30, 40, 50, 60]

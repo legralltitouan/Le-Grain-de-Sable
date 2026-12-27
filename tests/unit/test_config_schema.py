@@ -64,6 +64,41 @@ def test_default_voice_speed_is_dense(config: dict[str, Any]) -> None:
     assert config["voice"]["speed"] == 1.1
 
 
+def test_channel_schema_keeps_additional_properties_false(schema: dict[str, Any]) -> None:
+    voice_schema = schema["properties"]["voice"]
+    assert schema["additionalProperties"] is False
+    assert voice_schema["additionalProperties"] is False
+    assert voice_schema["properties"]["cast"]["additionalProperties"] is False
+
+
+def test_voice_schema_restricts_voices_and_speed(schema: dict[str, Any], config: dict[str, Any]) -> None:
+    voice_schema = schema["properties"]["voice"]
+    assert set(voice_schema["properties"]["voice"]["enum"]) == {"ryan", "vivian"}
+    assert set(voice_schema["properties"]["cast"]["properties"]["narrateur"]["enum"]) == {"ryan", "vivian"}
+    assert set(voice_schema["properties"]["cast"]["properties"]["femme"]["enum"]) == {"ryan", "vivian"}
+    assert voice_schema["properties"]["speed"]["minimum"] >= 1.05
+    assert config["voice"]["voice"] in {"ryan", "vivian"}
+    assert config["voice"]["cast"] == {"narrateur": "ryan", "femme": "vivian"}
+
+
+@pytest.mark.parametrize("bad_voice", ["aiden", "serena", "sohee", "eric", "dylan"])
+def test_unlisted_voice_is_rejected(schema: dict[str, Any], config: dict[str, Any], bad_voice: str) -> None:
+    broken = copy.deepcopy(config)
+    broken["voice"]["voice"] = bad_voice
+    assert _errors(schema, broken), f"voice.voice={bad_voice} devrait etre refuse"
+    broken_cast = copy.deepcopy(config)
+    broken_cast["voice"]["cast"]["femme"] = bad_voice
+    assert _errors(schema, broken_cast), f"voice.cast.femme={bad_voice} devrait etre refuse"
+
+
+def test_slow_voice_speed_is_rejected(schema: dict[str, Any], config: dict[str, Any]) -> None:
+    broken = copy.deepcopy(config)
+    broken["voice"]["speed"] = 1.0
+    assert _errors(schema, broken), "voice.speed=1.0 (< 1.05) devrait etre refuse"
+    broken["voice"]["speed"] = 1.05
+    assert _errors(schema, broken) == []
+
+
 @pytest.mark.parametrize(
     ("section", "key"),
     [

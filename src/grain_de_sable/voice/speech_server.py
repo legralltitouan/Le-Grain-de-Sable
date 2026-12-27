@@ -190,6 +190,8 @@ class SpeechSession:
         self._available = False
         self._tts_server_ok = True
         self._asr_server_ok = True
+        self._serve_reason = ""
+        self.tts_cli_reason = ""
         self._proc: subprocess.Popen[bytes] | None = None
         self._log: Any = None
         self._base_url = ""
@@ -251,18 +253,29 @@ class SpeechSession:
             return self._available
         self._checked = True
         if not self.enabled:
+            self._serve_reason = (
+                "SPEECH_SERVE=0" if os.environ.get("SPEECH_SERVE", "1").strip() == "0" else "serve desactive"
+            )
             return False
         if not self._probe_supported():
-            self._warn_once("serve", "sous-commande `serve` absente")
+            self._serve_reason = "sous-commande `serve` absente"
+            self._warn_once("serve", self._serve_reason)
             return False
         try:
             self._start()
             self._available = True
         except Exception as exc:  # noqa: BLE001
+            self._serve_reason = str(exc)
             self._warn_once("serve", exc)
             self.close()
             self._available = False
         return self._available
+
+    def tts_mode_label(self, source: str) -> str:
+        """Libelle de log du mode TTS : `serve` ou `cli (raison)`."""
+        if source == "server":
+            return "serve"
+        return f"cli ({self.tts_cli_reason or self._serve_reason or 'serve indisponible'})"
 
     def _start(self) -> None:
         port = _free_port()
@@ -380,10 +393,14 @@ class SpeechSession:
                 return "server"
             except urllib.error.HTTPError as exc:
                 self._tts_server_ok = False
-                self._warn_once("tts", _http_error_detail(exc))
+                self.tts_cli_reason = _http_error_detail(exc)
+                self._warn_once("tts", self.tts_cli_reason)
             except Exception as exc:  # noqa: BLE001
                 self._tts_server_ok = False
+                self.tts_cli_reason = str(exc)
                 self._warn_once("tts", exc)
+        if not self.tts_cli_reason:
+            self.tts_cli_reason = self._serve_reason or "serve deja en echec"
         tts_cli(
             self.speech,
             self.tts_model or "",

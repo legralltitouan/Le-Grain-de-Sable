@@ -20,6 +20,11 @@
   ],
   "proper_names": [
     {"pattern": "(?i)\\bMary Celeste\\b", "replacement": "Mari Celeste"},
-    {"pattern": "(?i)\\bDei Gratia\\b", "replacement": "Deï Gratia"}
+    {"pattern": "(?i)\\bDei Gratia\\b", "replacement": "Deï Gratia"},
+    {"pattern": "(?i)\\bNew\\s+York\\b", "replacement": "Niou York"},
+    {"pattern": "(?i)\\bD\\.\\s*B\\.\\s*Cooper\\b", "replacement": "Dé Bé Couper"},
+    {"pattern": "(?i)\\bPortland\\b", "replacement": "Portlande"},
+    {"pattern": "(?i)\\bReno\\b", "replacement": "Rino"},
+    {"pattern": "(?i)\\bSeattle\\b", "replacement": "Siateul"}
   ]
 }

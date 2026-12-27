@@ -23,6 +23,7 @@ from ..common.fs import atomic_write_text, sha256_file
 from ..common.paths import find_bin, repo_root
 from ..common.subprocess_utils import ffprobe_json, run_cmd
 from ..state import registry
+from ..voice import deliveries as voice_deliveries
 from ..voice import tts as voice_tts
 from ..voice.deliveries import SPEED_FAIL, SPEED_WARN
 from . import audio_qc, motion_audit, sources_qc, video_qc
@@ -314,7 +315,7 @@ def check_pause_report(pause_path: Path, lines_path: Path, voice_dir: Path) -> d
     if isinstance(deliv_used, list) and len(plines) >= 6 and len(deliv_used) < MIN_DISTINCT_DELIVERIES:
         warnings.append(
             f"voix peu variee : seulement {len(deliv_used)} ton(s) ({', '.join(deliv_used)}) — "
-            "varie delivery (narration, suspense, cri, triste, colere, moqueur, normal ; vivian : doux, murmure, peur, cri)"
+            f"varie delivery parmi les presets valides ({voice_deliveries.allowed_text()})"
         )
     expected_ids = _lines_ids(lines_path) if lines_path.is_file() else None
     report_ids = [str(r.get("id")) for r in plines if isinstance(r, dict) and r.get("id") is not None]
@@ -343,7 +344,7 @@ def check_pause_report(pause_path: Path, lines_path: Path, voice_dir: Path) -> d
         for _ln in lines_data:
             if not isinstance(_ln, dict):
                 continue
-            _v = str(_ln.get("voice") or "ryan").strip().lower()
+            _v = str(_ln.get("voice") or voice_deliveries.DEFAULT_VOICE).strip().lower()
             _pb = voice_tts.delivery_problem(_v, _ln.get("delivery"))
             if _pb:
                 bad_deliv.append(f"{_ln.get('id', '?')} ({_v}/{_ln.get('delivery')})")
@@ -351,8 +352,9 @@ def check_pause_report(pause_path: Path, lines_path: Path, voice_dir: Path) -> d
             errors.append(
                 "tons interdits dans voice/lines.json : "
                 + ", ".join(bad_deliv[:6])
-                + " — jamais grave/murmure/peur/urgence avec ryan (murmure/peur = vivian seulement ; "
-                "grave/urgence retires) ; remplace ces tons (voir 2.1), puis relance gds voice --force et python -m grain_de_sable.voice.asr_check"
+                + f" — presets valides uniquement ({voice_deliveries.allowed_text()}) ; presets bannis : "
+                + f"{', '.join(voice_deliveries.BANNED_DELIVERIES)} ; remplace ces tons (voir 2.1), puis relance "
+                "gds voice --force et python -m grain_de_sable.voice.asr_check"
             )
     # Fraicheur : priorite aux hashes (lines_sha256 + wav_sha256 par ligne). Le mtime n'est utilise
     # que pour un vieux rapport sans hashes : un cp sans -p change les mtimes et ferait un faux "perime".

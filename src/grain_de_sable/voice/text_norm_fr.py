@@ -44,8 +44,21 @@ _FALLBACK_RULES: dict[str, list[dict[str, str]]] = {
     "proper_names": [
         {"pattern": r"(?i)\bMary Celeste\b", "replacement": "Mari Celeste"},
         {"pattern": r"(?i)\bDei Gratia\b", "replacement": "Deï Gratia"},
+        {"pattern": r"(?i)\bNew\s+York\b", "replacement": "Niou York"},
+        {"pattern": r"(?i)\bD\.\s*B\.\s*Cooper\b", "replacement": "Dé Bé Couper"},
+        {"pattern": r"(?i)\bPortland\b", "replacement": "Portlande"},
+        {"pattern": r"(?i)\bReno\b", "replacement": "Rino"},
+        {"pattern": r"(?i)\bSeattle\b", "replacement": "Siateul"},
     ],
 }
+
+# Rire ou bruit parasite evident en fin de transcription ASR (prise a ecarter).
+_TRAILING_ASR_ARTIFACT_RE = re.compile(
+    r"(?:^|[\s,.;:!?()\[\]\"'\-–—])"
+    r"((?:ha\s*){2,}h?|(?:h[aeiou]\s*){2,}h?|rires?|fou\s+rire|lol|mdr)"
+    r"\s*[.!?…]*[)\]\"']*$",
+    re.IGNORECASE,
+)
 
 
 @lru_cache(maxsize=8)
@@ -115,6 +128,17 @@ def normalize_for_asr(text: str, rules_path: str | None = None) -> str:
 def asr_expected(text: str, rules_path: str | None = None) -> str:
     """Transcription normalisee attendue pour une ligne (coherente avec tts_text)."""
     return normalize_for_asr(text, rules_path)
+
+
+def trailing_asr_artifact(heard: str) -> str | None:
+    """Rire ou bruit parasite evident en fin de transcription (`ha ha`, `haha`, `rire`), sinon None."""
+    text = str(heard or "").strip()
+    if not text:
+        return None
+    m = _TRAILING_ASR_ARTIFACT_RE.search(text)
+    if not m:
+        return None
+    return m.group(1).strip(" .,!?;:()[]\"'-") or m.group(1).strip()
 
 
 def similarity(expected: str, heard: str, rules_path: str | None = None) -> float:

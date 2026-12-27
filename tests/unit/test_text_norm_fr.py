@@ -52,6 +52,11 @@ def test_number_to_french_direct() -> None:
         ("Pierre & Paul", "Pierre et Paul"),
         ("Mary Celeste", "Mari Celeste"),
         ("Dei Gratia", "Deï Gratia"),
+        ("Seattle", "Siateul"),
+        ("New York", "Niou York"),
+        ("Portland", "Portlande"),
+        ("Reno", "Rino"),
+        ("D. B. Cooper", "Dé Bé Couper"),
     ],
 )
 def test_tts_text_rules(text: str, fragment: str) -> None:
@@ -62,6 +67,23 @@ def test_dei_gratia_pronunciation_is_coherent() -> None:
     assert tnf.tts_text("Dei Gratia") == "Deï Gratia."
     assert tnf.asr_expected("Dei Gratia") == "dei gratia"
     assert tnf.similarity("Dei Gratia", "Deï Gratia") == 1.0
+
+
+@pytest.mark.parametrize(
+    ("written", "spoken"),
+    [
+        ("Seattle", "Siateul"),
+        ("New York", "Niou York"),
+        ("Portland", "Portlande"),
+        ("Reno", "Rino"),
+        ("D. B. Cooper", "Dé Bé Couper"),
+        ("Dei Gratia", "Deï Gratia"),
+    ],
+)
+def test_anglophone_names_are_coherent_for_tts_and_asr(written: str, spoken: str) -> None:
+    assert tnf.tts_text(written) == spoken + "."
+    assert tnf.tts_text(spoken) == spoken + "."
+    assert tnf.similarity(written, spoken) == 1.0
 
 
 def test_no_split_of_large_numbers_bug() -> None:
@@ -108,19 +130,19 @@ def test_similarity_handles_symbols_on_both_sides() -> None:
 
 
 def test_deliveries_single_source_and_speed_ranges() -> None:
-    assert deliveries.delivery_problem("ryan", "suspense") is None
-    assert deliveries.delivery_problem("ryan", "murmure") is not None
-    assert deliveries.delivery_problem("ryan", "peur") is not None
-    assert deliveries.delivery_problem("ryan", "grave") is not None
-    assert deliveries.delivery_problem("ryan", "urgence") is not None
-    assert deliveries.delivery_problem("vivian", "murmure") is None
-    assert deliveries.delivery_problem("vivian", "peur") is None
-    assert deliveries.SPEED_MIN == 0.9
+    assert deliveries.delivery_problem("ryan", "doc_dynamique") is None
+    assert deliveries.delivery_problem("ryan", "hook_choc") is None
+    assert deliveries.delivery_problem("vivian", "doc_dynamique") is None
+    assert deliveries.delivery_problem("vivian", "cri_bref") is not None
+    for banned in ("grave", "murmure", "peur", "urgence", "suspense", "triste", "narration", "normal"):
+        assert deliveries.delivery_problem("ryan", banned) is not None
+    assert deliveries.delivery_problem("serena", "doc_dynamique") is not None
+    assert deliveries.SPEED_MIN == 1.05
     assert deliveries.SPEED_MAX == 1.25
     assert deliveries.DEFAULT_SPEED == 1.10
     assert deliveries.SPEED_MIN <= deliveries.DEFAULT_SPEED <= deliveries.SPEED_MAX
     assert deliveries.speed_problem(1.25) is None
-    assert deliveries.speed_problem(0.85) is not None
+    assert deliveries.speed_problem(1.0) is not None
     assert deliveries.speed_problem(1.33) is not None
     assert deliveries.speed_warning(1.27) is not None
     assert deliveries.speed_warning(1.2) is None

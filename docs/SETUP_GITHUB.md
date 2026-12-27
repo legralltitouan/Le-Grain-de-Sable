@@ -133,15 +133,16 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 
 - Voix par defaut : **Qwen3-TTS** (`qwen3-tts-1.7b` via speech.cpp), langue `fr`, instruction de
   base qui impose un francais standard sans accent anglais (`Speak fluent standard French with a natural
-  French accent, clear articulation, expressive film narration. Never speak English.`). Deux voix :
-  `ryan` (narrateur), `vivian` (femme, 2–4 repliques courtes quand une femme parle) ; `aiden` est ecarte.
-  Reglages dans `config/channel.json` -> `voice` (`speed` 1.0, `rate` 0 = rythme naturel, `gap_s` 0.3 ;
-  `--takes 3`, `--max-pause 1.5`, `--max-speed 1.28`) ; jeu par ligne dans `voice/lines.json`
-  (`delivery`, `speed` entre 0.9 et 1.25, `pause_before` / `pause_after`). Les presets posés ralentissent
-  seuls (suspense/murmure/doux x0.96, triste x0.95) et les virgules/points donnent des pauses naturelles ;
-  modes interdits avec `ryan` : `grave`, `murmure`, `peur`, `urgence` (`grave` et `urgence` retires,
-  `murmure`/`peur` reserves a `vivian`) ; le validateur refuse une voix trop lente (debit median < 3,0 syll/s,
-  ligne < 1,6 syll/s ou > 6,0 s).
+  French accent, clear articulation, expressive film narration. Never speak English.`). Deux voix
+  validees au showroom : `ryan` (narrateur), `vivian` (femme, dialogue/citation explicite seulement) ;
+  `aiden` et les autres voix sont ecartees. Reglages dans `config/channel.json` -> `voice` (`speed` 1.1,
+  `rate` 0 = rythme naturel, `gap_s` 0.3 ; `--takes 3`, `--max-pause 1.5`, `--max-speed 1.28`) ; jeu par
+  ligne dans `voice/lines.json` (presets valides en liste blanche par voix : `doc_dynamique` x1.12,
+  `hook_choc` x1.15, `conteur_captivant`, `tension_propre`, `curieux`, `sceptique`, `cri_bref` ; `vivian` :
+  `hook_choc`, `doc_dynamique` ; presets bannis : `grave`, `murmure`, `peur`, `urgence`, `suspense`, `triste`
+  et anciens tons ; `speed` entre 1.05 et 1.25, `pause_before` / `pause_after`). Noms propres/villes
+  anglophones : phonetique FR dans `say` + `asr` (`config/pronunciation_fr.json`, ex. Seattle -> Siateul) ;
+  le validateur refuse une voix trop lente (debit median < 3,8 syll/s, ligne < 2,6 syll/s ou > 6,0 s).
 - Les modeles Qwen sont telecharges par `scripts/install_speechcpp.sh --pull "qwen3-tts-1.7b qwen3-asr-0.6b"`
   et mis en cache (`~/.cache/speech.cpp`).
 

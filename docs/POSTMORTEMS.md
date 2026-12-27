@@ -25,11 +25,14 @@ Il n'est **pas** injecte dans le brief de chaque run : les regles bloquantes cor
 ### Voix et modele (runs 6, 7, 13, 14, retour du 25/12)
 - `aiden` (voix anglaise) a produit les lignes les plus hachees : seul `ryan` (narrateur, personnages
   masculins) et `vivian` (2 a 4 repliques feminines courtes) sont utilises.
-- `grave` et `urgence` sont retires ; `murmure` et `peur` sont reserves a `vivian` (juges trop lents et
-  robotiques avec `ryan`). Le TTS et le validateur refusent la ligne.
+- Presets verrouilles au showroom du 27/12/2026 (liste blanche par voix) : `ryan` = `doc_dynamique`
+  (x1.12), `hook_choc` (x1.15), `conteur_captivant`, `tension_propre`, `curieux`, `sceptique` (x1.10),
+  `cri_bref` (x1.12) ; `vivian` = `hook_choc`, `doc_dynamique`. Presets bannis : `grave`, `murmure`,
+  `peur`, `urgence`, `suspense`, `triste`, anciens tons et presets non retenus. Le TTS et le validateur
+  refusent la ligne.
 - Un calage force a 4,8 syll/s a produit 6 lignes accelerees a x1.28, virgules supprimees, voix plate :
-  `--rate 0` par defaut, presets poses ralentis (suspense/murmure/doux x0.96, triste x0.95), plafond
-  d'acceleration x1.28 (refus > x1.32). Une ligne trop longue se raccourcit ou se coupe en deux.
+  `--rate 0` par defaut, presets calibres a 1.10–1.15 (aucun < 1.05), plafond d'acceleration x1.28
+  (refus > x1.32). Une ligne trop longue se raccourcit ou se coupe en deux.
 - Les trous internes >= 1,5 s sont refuses (`pause_report.json`, lignes `choppy`) ; les pauses de
   0,2–0,8 s aux virgules et aux points sont le style attendu.
 - Le run 14 a tourne 3 h sur « Beam 1.0 » (modele gratuit sans lecture d'images) parce qu'une carte du

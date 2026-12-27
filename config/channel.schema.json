@@ -134,7 +134,7 @@
         "model": {"type": "string", "minLength": 1},
         "voice": {"type": "string", "enum": ["ryan", "vivian"]},
         "language": {"type": "string", "pattern": "^[a-z]{2}$"},
-        "speed": {"type": "number", "minimum": 0.9, "maximum": 1.25},
+        "speed": {"type": "number", "minimum": 1.05, "maximum": 1.25},
         "rate": {"type": "number"},
         "gap_s": {"type": "number", "minimum": 0, "maximum": 1},
         "instruct": {"type": "string", "minLength": 1},

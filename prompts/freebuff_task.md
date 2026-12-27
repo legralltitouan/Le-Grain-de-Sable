@@ -76,13 +76,13 @@ veux un exemple, mais ce brief et les seuils ci-dessous sont la reference. Seuil
   (`{{LIB}}/styles/{{STYLE}}/demo/` : moteur de dessin, `film.js`, sous-titres, `audio/score.py`, `foley.py`,
   `mix.py`). Copie dans ton film les briques techniques utiles et adapte-les ; ne reinvente pas un moteur
   simplifie ni une musique pauvre.
-- **Voix niveau studio** : `{{SPEAKER}}` (`ryan`) narrateur et personnages masculins ; `vivian` pour 2 a 4
-  repliques feminines courtes ; **jamais `aiden`** ni d'autre voix. Alterne >= {{MIN_DISTINCT_DELIVERIES}} tons
-  distincts par film (viser 4). **Modes INTERDITS avec `ryan` : `grave`, `murmure`, `peur`, `urgence`** (refuses
-  par le TTS et le validateur ; `murmure`/`peur` reserves a `vivian`). Ne force jamais `speed > {{SPEED_MAX}}`
-  ni `--max-speed > {{SPEED_HARD_MAX}}` (refus au-dela de x{{SPEED_FAIL}}). Ecris les noms propres/mots etrangers
-  phonetiquement dans `say` et relis `heard` de `asr_report.json`. Chaine vocale dans `mix.py` : passe-haut
-  ~80 Hz, compression douce ~2.5:1, EQ de presence +2 dB vers 3 kHz.
+- **Voix niveau studio** : une seule voix principale coherente par Short (`{{SPEAKER}}`) ; `vivian` seulement
+  pour un vrai dialogue/citation explicite. Voix autorisees : {{VOICES_ALLOWED}} (jamais les autres). Alterne
+  >= {{MIN_DISTINCT_DELIVERIES}} tons distincts par film parmi les presets valides (viser 4) : {{DELIVERIES_DETAIL}}.
+  Presets bannis : {{DELIVERIES_BANNED}}. Ne force jamais `speed > {{SPEED_MAX}}` ni `--max-speed >
+  {{SPEED_HARD_MAX}}` (refus au-dela de x{{SPEED_FAIL}}). Pour tout nom propre/ville anglophone : phonetique FR
+  dans `say` + forme attendue dans `asr`, relis `heard` de `asr_report.json`. Chaine vocale dans `mix.py` :
+  passe-haut ~80 Hz, compression douce ~2.5:1, EQ de presence +2 dB vers 3 kHz.
 - **Grain & poids du mp4** : styles plats/vectoriels/halftone/dossier : grain faible (0–2) dans `mux.sh` ; vise
   **15–50 Mo** nets en `yuv420p` / `{{COLOR_SPACE}}`.
 - **Miniature** : **image peinte dediee du sujet dans le style**, 1080x1920, **sans aucun texte ni
@@ -112,7 +112,11 @@ veux un exemple, mais ce brief et les seuils ci-dessous sont la reference. Seuil
   >= 20 px ; le contenu d'une bulle reste dans son contour ; aucun texte avec lettres collees ; les pages volantes
   ne passent pas devant un carton date ; aucune annotation d'un plan ne resurgit sur un autre ; aucun trait/cerne
   par-dessus un personnage ; une note de sources se pose sur un carton papier lisible (encre foncee >= 30 px,
-  toutes les sources listees).
+  toutes les sources listees). **Finition visuelle** (retour D. B. Cooper) : personnages aligns sur les
+  portes/echelles/supports (jamais decales devant un avion) ; aucune main ni objet partiel flottant au bord d'un
+  cadre ou d'une valise ; proportions credibles en exterieur/action (pas de silhouettes raides ou naives) ;
+  aucun numero factice invente (ex. « L 1234 5678 A ») : libelle documentaire sobre (« NUMEROS FBI ») si le vrai
+  numero n'est pas cite.
 
 - **Coherence et finition** : ne jamais inverser gauche/droite d'un personnage d'un plan au suivant sur le meme
   decor (pas de teleportation). Silhouettes/accessoires sans ambiguite : pas de chevauchement entre personnages,
@@ -158,23 +162,21 @@ dans `{{RUN_DIR}}/deliverable/film/FACTS.md` chaque fait important avec sa sourc
   **1,5 a 5 s (max {{VOICE_LINE_MAX_S}} s)**. Une ligne trop longue/lente se raccourcit ou se coupe en deux ;
   on n'accelere pas au-dela de {{SPEED_MAX}}.
 - **Voix** : **une seule voix principale coherente par Short** : `{{SPEAKER}}` (`ryan` par defaut) = narrateur
-  (`narration`, `normal`, `suspense`, `cri`, `triste`, `colere`, `moqueur`) et personnages masculins. `vivian`
-  uniquement pour un vrai dialogue/citation explicite (2 repliques liees, jamais une phrase isolee ; tons
-  `normal`, `doux`, `murmure`, `triste`, `peur`, `cri`). Pas d'autre voix (`aiden` = accent anglais).
-- **Tons (`delivery`)** : `narration` (recit, x1.0), `normal` (conversation, x1.0), `cri` (hurle, x1.04),
-  `suspense` (bas, tenu, x0.96), `doux` (tendre, x0.96, `vivian`), `triste` (abattu, x0.95), `colere` (rage
-  froide, x1.05), `moqueur` (suffisant, x1.02), `murmure` (chuchote, x0.96, `vivian` seulement), `peur`
-  (tremblant, x1.04, `vivian` seulement). **Interdits avec `ryan` : `grave`, `murmure`, `peur`, `urgence`**
-  (`grave`/`urgence` retires). Un cri ou un murmure doit etre justifie par la scene.
-- **Vitesse** : `speed` optionnel entre **{{SPEED_MIN}} et {{SPEED_MAX}}** ; **defaut recommande {{SPEED_DEFAULT}}**
-  (`--speed {{SPEED_DEFAULT}}`, multiplie les presets ; tons poses 0,94–0,96 : ne compense pas). Avertissement
-  au-dela de x{{SPEED_WARN}} ; refus au-dela de x{{SPEED_FAIL}} ; plafond `--max-speed` x{{SPEED_HARD_MAX}}.
+  et personnages masculins. `vivian` uniquement pour un vrai dialogue/citation explicite (2 repliques liees,
+  jamais une phrase isolee). Voix autorisees : {{VOICES_ALLOWED}} ; pas d'autre voix (`aiden` = accent anglais).
+- **Tons (`delivery`)** : presets valides uniquement (voix : presets et vitesses par defaut) :
+  {{DELIVERIES_DETAIL}}. Tout autre ton ({{DELIVERIES_BANNED}}) est refuse par le TTS et le validateur.
+- **Vitesse** : `speed` optionnel entre **{{SPEED_MIN}} et {{SPEED_MAX}}** ; **defaut : vitesse du preset**
+  (calibree au showroom), `--speed {{SPEED_DEFAULT}}` la conserve. Avertissement au-dela de x{{SPEED_WARN}} ;
+  refus au-dela de x{{SPEED_FAIL}} ; plafond `--max-speed` x{{SPEED_HARD_MAX}}.
 - **Blancs et densite** : `pause_before` / `pause_after` <= 0,3 s (un seul silence dramatique <= 0,6 s) ;
   `gap_s` = {{GAP_S}} s. Premiere ligne a <= {{MAX_START_DELAY_S}} s ; pauses inter-lignes : mediane <=
   {{MAX_MEDIAN_GAP_S}} s, max <= {{MAX_GAP_S}} s, au plus {{MAX_LONG_GAPS}} pause > {{LONG_GAP_S}} s ; voix
   active >= {{MIN_ACTIVE_VOICE_PCT}} % hors queue. Jamais plus de 1 s sans voix ni mouvement.
-- **Noms propres** : ecris-les phonetiquement dans `say` si besoin (« Mary Celeste » -> « Mari Celeste ») et
-  verifie `heard` dans `asr_report.json`.
+- **Noms propres et villes anglophones** : mets la phonetique FR dans `say` + la forme attendue dans `asr`
+  (ex. Seattle -> « Siateul » ; New York -> « Niou York » ; Portland -> « Portlande » ; Reno -> « Rino » ;
+  D. B. Cooper -> « Dé Bé Couper » ; regles partagees : `config/pronunciation_fr.json`). Verifie `heard` dans
+  `asr_report.json`.
 
 ### 2.2 Sous-titres incrustes dynamiques (mot-a-mot)
 
@@ -289,12 +291,12 @@ montre qui le prouve. Un plan sans preuve visuelle liee a la phrase est a revoir
 ### 4.2 Voix Qwen3-TTS (obligatoire)
 
 1. Ecris `{{RUN_DIR}}/voice/lines.json` : liste d'objets
-   `{"id":"l01","text":"...","say":"...","voice":"ryan","delivery":"narration","speed":{{SPEED_DEFAULT}},"pause_after":0.25}`.
+   `{"id":"l01","text":"...","say":"...","voice":"ryan","delivery":"{{DEFAULT_DELIVERY}}","pause_after":0.25}`.
    - `text` = sous-titre affiche (chiffres en chiffres) ; `say` = texte prononce (nombres en lettres, noms
-     propres simplifies).
+     propres et villes anglophones en phonetique FR) ; `asr` = forme attendue par l'ASR (meme phonetique).
    - `voice` : `{{SPEAKER}}` (voix principale unique) ou `vivian` pour un vrai dialogue/citation explicite ;
-     jamais `aiden`, ni `grave`/`urgence` (retires), ni `murmure`/`peur` avec `ryan`. `delivery` : ton (2.1).
-     `speed` : optionnel, {{SPEED_MIN}} a {{SPEED_MAX}} (recommande {{SPEED_DEFAULT}}). `pause_before` /
+     voix autorisees : {{VOICES_ALLOWED}}. `delivery` : preset valide (2.1) ; presets bannis : {{DELIVERIES_BANNED}}.
+     `speed` : optionnel, {{SPEED_MIN}} a {{SPEED_MAX}} (defaut : vitesse du preset). `pause_before` /
      `pause_after` : optionnels (s). `instruct` : optionnel (anglais). `seed` : optionnel.
    - Une ligne = **une phrase ou deux phrases courtes**, 1,5–5 s (max {{VOICE_LINE_MAX_S}} s). Virgules et points
      **restent** (pauses naturelles 0,2–0,8 s). Au-dela de 6 s ou d'un trou de {{MAX_PAUSE_S}} s, coupe la ligne
