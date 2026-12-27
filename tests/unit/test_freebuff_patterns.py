@@ -294,7 +294,8 @@ def test_resume_wait_settles_when_still_new_chat_after_timeout(tmp_path: Path, m
 class ReasoningTUI:
     """Simule la transition du run reel : New chat (Flash High) -> /reasoning Max -> Flash Fast Max."""
 
-    def __init__(self) -> None:
+    def __init__(self, start_pane: str = RESUME_NEW_CHAT_PANE) -> None:
+        self.start_pane = start_pane
         self.phase = "new_chat"
         self.sent: list[tuple[str, Any]] = []
 
@@ -303,7 +304,7 @@ class ReasoningTUI:
             return RESUME_REASONING_PANE
         if self.phase == "restored":
             return RESUME_RESTORED_PANE
-        return RESUME_NEW_CHAT_PANE
+        return self.start_pane
 
     def keys(self, *keys: str) -> None:
         self.sent.append(("keys", keys))
@@ -354,11 +355,45 @@ def test_reasoning_switch_during_resume_does_not_false_stop_flash_to_flash_fast(
     assert freebuff_tmux.same_model("DeepSeek V4.1 Flash", "DeepSeek V4.1 Flash Fast")
     assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash", "Beam 1.0")
     assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash", "DeepSeek V4.1 Flash Efficient")
-    # Tolerance 'Fast' reservee a la famille DeepSeek V4.1 Flash hors Efficient.
+    # Tolerance 'Fast' et suffixe de date '10/17' reserves a la famille DeepSeek V4.1 Flash hors Efficient.
     assert not freebuff_tmux.same_model("Beam 1.0", "Beam 1.0 Fast")
+    assert not freebuff_tmux.same_model("Beam 1.0 10/17", "Beam 1.0")
     assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash Efficient", "DeepSeek V4.1 Flash Efficient Fast")
-    assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash 10/17", "DeepSeek V4.1 Flash Fast")
+    assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash Efficient 10/17", "DeepSeek V4.1 Flash")
+    assert freebuff_tmux.same_model("DeepSeek V4.1 Flash 10/17", "DeepSeek V4.1 Flash Fast")
+    assert freebuff_tmux.canonical_model("DeepSeek V4.1 Flash 10/17").casefold() == "deepseek v4.1 flash"
+    assert freebuff_tmux.canonical_model("DeepSeek V4.1 Flash Fast").casefold() == "deepseek v4.1 flash"
     assert freebuff_tmux.same_model("DeepSeek V4.1 Flash Fast", "deepseek v4.1 flash fast")
+
+
+def test_new_chat_10_17_to_flash_fast_is_allowed_and_logged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(freebuff_tmux.time, "sleep", lambda _s: None)
+    date_pane = (
+        "Resumed conversation (--continue)\n"
+        "DeepSeek V4.1 Flash 10/17 • High · ~/repo · /model to change · Chat: New chat (10/17 • High)\n"
+    )
+    tui = ReasoningTUI(start_pane=date_pane)
+    log = freebuff_tmux.Log(tmp_path / "date.log", verbose=False)
+    try:
+        freebuff_tmux.force_effort(
+            cast(freebuff_tmux.TUI, tui),
+            log,
+            require=False,
+            prefer_model=freebuff_tmux.DEFAULT_MODEL_PREFER,
+            target="Max",
+            require_model=True,
+        )
+    finally:
+        log.close()
+    text = (tmp_path / "date.log").read_text(encoding="utf-8")
+    assert "raisonnement force : Max" in text
+    assert "le choix du raisonnement a change le modele" not in text
+    assert "libelle de modele mis a jour" in text
+    assert "DeepSeek V4.1 Flash 10/17 -> DeepSeek V4.1 Flash Fast" in text
+    # Refus net vers Efficient ou vers un autre modele.
+    assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash 10/17", "DeepSeek V4.1 Flash Efficient")
+    assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash 10/17", "Beam 1.0")
+    assert not freebuff_tmux.same_model("DeepSeek V4.1 Flash 10/17", "GPT-6 Luna")
 
 
 def test_exit_codes_distincts() -> None:

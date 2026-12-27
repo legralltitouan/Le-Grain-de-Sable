@@ -313,22 +313,36 @@ RESUME_NEW_CHAT_MARK = "Chat: New chat"
 RESUME_READY_TIMEOUT_S = 15.0
 RESUME_SETTLE_S = 3.0
 _FAST_SUFFIX_RE = re.compile(r"\s+Fast\s*$", re.IGNORECASE)
-
-
-def canonical_model(name: str) -> str:
-    """Nom de modele sans le suffixe de variante 'Fast' (Flash Fast == Flash pendant la restauration)."""
-    return _FAST_SUFFIX_RE.sub("", (name or "").strip()).strip()
+_DATE_SUFFIX_RE = re.compile(r"\s+\d{1,2}/\d{1,2}\s*$")
 
 
 _FLASH_FAMILY = "deepseek v4.1 flash"
+_FLASH_FAMILY_RE = re.compile(r"^deepseek v4\.1 flash(?:\s|$)", re.IGNORECASE)
+
+
+def canonical_model(name: str) -> str:
+    """Nom canonique d'un modele, sans suffixe de variante 'Fast' ni suffixe de date 'MM/DD'.
+
+    Les suffixes 'Fast' et '10/17' ne sont retires que pour la famille 'DeepSeek V4.1 Flash' hors
+    'Efficient' (Flash Fast et Flash 10/17 designent le meme modele pendant la restauration).
+    """
+    s = (name or "").strip()
+    low = s.casefold()
+    if "efficient" in low or not _FLASH_FAMILY_RE.match(low):
+        return _FAST_SUFFIX_RE.sub("", s).strip()
+    while True:
+        t = _DATE_SUFFIX_RE.sub("", _FAST_SUFFIX_RE.sub("", s).strip()).strip()
+        if t == s:
+            return s
+        s = t
 
 
 def same_model(a: str, b: str) -> bool:
     """Vrai si deux libelles designent le meme modele.
 
-    L'equivalence 'Flash' <-> 'Flash Fast' n'est toleree que pour la famille 'DeepSeek V4.1 Flash'
-    (jamais pour 'Efficient', ni pour un autre modele suffixe 'Fast' ni un libelle pollue par un
-    compteur comme 'DeepSeek V4.1 Flash 10/17').
+    L'equivalence 'Flash' <-> 'Flash Fast' et les suffixes de date ('Flash 10/17') ne sont toleres
+    que pour la famille 'DeepSeek V4.1 Flash' hors 'Efficient' (jamais pour 'Efficient', ni pour un
+    autre modele suffixe 'Fast' ou date).
     """
     ra, rb = (a or "").strip(), (b or "").strip()
     if not ra or not rb:
@@ -643,10 +657,16 @@ def force_effort(
             shown = _wait_for(tui, lambda p: bool(rx.search(footer_line(p))), timeout=4.0, interval=0.5)
             foot = chat_footer(tui.capture())
             log(f"pied de page : {foot['raw'] or '(introuvable)'}")
-            if before_model and foot["model"] and not same_model(before_model, foot["model"]):
-                raise RuntimeError(
-                    f"le choix du raisonnement a change le modele ({before_model} -> {foot['model']}) — arret"
-                )
+            if before_model and foot["model"]:
+                if not same_model(before_model, foot["model"]):
+                    raise RuntimeError(
+                        f"le choix du raisonnement a change le modele ({before_model} -> {foot['model']}) — arret"
+                    )
+                if before_model.strip() != foot["model"].strip():
+                    log(
+                        f"libelle de modele mis a jour pour le meme modele : "
+                        f"{before_model} -> {foot['model']} (meme modele canonique)"
+                    )
             if shown:
                 suffix = "" if exact else f" ('{target}' indisponible pour ce modele)"
                 log(f"raisonnement force : {label}{suffix}")
