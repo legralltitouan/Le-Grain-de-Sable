@@ -113,6 +113,26 @@ def load_shots(events_path: Path, duration: float) -> list[tuple[float, float]]:
     return shots
 
 
+def load_cut_times(events_path: Path, duration: float) -> list[float]:
+    """Instants de coupe/transition documentes dans events.json (debut de chaque plan apres le 1er, transitions)."""
+    cuts = [a for a, _b in load_shots(events_path, duration) if a > 0.05]
+    try:
+        data = json.loads(Path(events_path).read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return sorted({round(c, 3) for c in cuts if c > 0})
+    items = data.get("ev") if isinstance(data, dict) else data
+    if isinstance(items, list):
+        for e in items:
+            if not isinstance(e, dict):
+                continue
+            if str(e.get("type") or "").lower() in ("transition", "cut", "wipe"):
+                try:
+                    cuts.append(float(e["t"]))
+                except (KeyError, TypeError, ValueError):
+                    continue
+    return sorted({round(c, 3) for c in cuts if c > 0 and (duration <= 0 or c < duration)})
+
+
 def audit_motion(
     video: Path | str,
     events_path: Path | str,

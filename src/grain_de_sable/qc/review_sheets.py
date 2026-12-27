@@ -33,6 +33,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 try:
@@ -42,12 +43,13 @@ except Exception as exc:  # noqa: BLE001
 
 from ..common.paths import MissingBinaryError, find_bin
 from ..common.subprocess_utils import probe_duration
-from .motion_audit import find_static_runs
+from .motion_audit import find_static_runs, load_cut_times
 
 EMPTY_STD = 14.0  # ecart-type de luminance sous lequel l'image est jugee quasi vide
 EMPTY_DOM = 0.80  # part de pixels colles a la mediane au-dela de laquelle l'image est quasi unie
 STATIC_DIFF = 0.8  # difference moyenne (0-255) sous laquelle deux images sont identiques
 ALERT_STATIC_S = 1.5  # duree a partir de laquelle une suite d'images identiques est un plan fixe
+CUT_EMPTY_MARGIN_S = 0.18  # fenetre +/- autour d'une coupe documentee ou l'alerte 'quasi vide' est ignoree
 
 # Preflight des stills : bandes exterieures nues (fond trop court sous zoom camera).
 BORDER_BAND_PX = 12  # epaisseur inspectee sur chaque bord
@@ -197,6 +199,25 @@ def preflight_frames(frames_dir: Path, band: int = BORDER_BAND_PX) -> dict:
     }
 
 
+def filter_empty_alerts(
+    frames: list[dict], cuts: Sequence[float], margin: float = CUT_EMPTY_MARGIN_S
+) -> tuple[list[float], list[float]]:
+    """Separe les alertes quasi vide : detection active partout sauf a +/- margin d'une coupe documentee."""
+    kept: list[float] = []
+    suppressed: list[float] = []
+    for f in frames:
+        if not f.get("empty"):
+            continue
+        t = float(f.get("t", 0.0))
+        if any(abs(t - float(c)) <= margin for c in cuts):
+            f["empty"] = False
+            f["empty_near_cut"] = True
+            suppressed.append(t)
+        else:
+            kept.append(t)
+    return kept, suppressed
+
+
 def load_font(size: int):
     try:
         return ImageFont.load_default(size=size)
@@ -244,6 +265,7 @@ def main() -> int:
     ap.add_argument("--prefix", default="sheet", help="prefixe des planches (defaut sheet)")
     ap.add_argument("--stills", default="", help="instants en pleine resolution, separes par des virgules : 1.5,18.9")
     ap.add_argument("--stills-dir", default="", help="dossier des arrets sur image (defaut: <out>/stills)")
+    ap.add_argument("--events", default="", help="events.json du film (defaut: <film>/events.json deduit de la video)")
     args = ap.parse_args()
 
     video = Path(args.video)
@@ -263,6 +285,13 @@ def main() -> int:
     if dur <= 0:
         sys.exit(f"review_sheets: duree illisible pour {video}")
     fps = 1.0 / args.every
+    events_path = Path(args.events) if args.events else None
+    if events_path is None:
+        for cand in (video.parent.parent / "events.json", video.parent / "events.json"):
+            if cand.is_file():
+                events_path = cand
+                break
+    cuts = load_cut_times(events_path, dur) if events_path is not None and events_path.is_file() else []
 
     with tempfile.TemporaryDirectory(prefix="sheets_") as td:
         tmp = Path(td)
@@ -297,7 +326,9 @@ def main() -> int:
         static_runs = find_static_runs(
             diffs, args.every, diff_threshold=STATIC_DIFF, min_dur=ALERT_STATIC_S, duration=dur
         )
-        empty_times = [f["t"] for f in frames_info if f["empty"]]
+        empty_times, suppressed_empty = filter_empty_alerts(frames_info, cuts)
+        for tile, info in zip(tiles, frames_info):
+            tile["empty"] = info["empty"]
 
         sheets: list[str] = []
         per = max(1, args.cols * args.rows)
@@ -359,6 +390,9 @@ def main() -> int:
             "sheets": sheets,
             "grid": {"cols": args.cols, "rows": args.rows},
             "empty_frames": empty_times,
+            "empty_near_cut_suppressed": suppressed_empty,
+            "cuts": cuts,
+            "cut_empty_margin_s": CUT_EMPTY_MARGIN_S,
             "static_runs": static_runs,
             "stills": stills,
             "thresholds": {
@@ -369,7 +403,10 @@ def main() -> int:
         }
         (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    print(f"review_sheets: {len(tiles)} images, {len(sheets)} planche(s), {len(empty_times)} quasi vide(s)")
+    suppressed_note = f" ({len(suppressed_empty)} ignoree(s) pres de coupe)" if suppressed_empty else ""
+    print(
+        f"review_sheets: {len(tiles)} images, {len(sheets)} planche(s), {len(empty_times)} quasi vide(s){suppressed_note}"
+    )
     for run in static_runs:
         print(f"  alerte plan fixe : {run['start']:.1f}-{run['end']:.1f} s")
     if empty_times:

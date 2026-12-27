@@ -161,6 +161,25 @@ def tags_length(tags: list[str]) -> int:
     return len(",".join(tags))
 
 
+PASS_HEADER_RE = r"(?im)^#{1,3}[ \t]+(?:revue[ \t]+visuelle[ \t]*[—–-][ \t]*)?passe[ \t]+{n}(?!\d)\b[^\n]*$"
+
+
+def _pass_header(text: str, n: int) -> re.Match[str] | None:
+    """En-tete Markdown de passe strict : `## Passe 1` ou `# Revue visuelle — passe 1`."""
+    return re.search(PASS_HEADER_RE.replace("{n}", str(int(n))), text)
+
+
+def _pass_rows(text: str, n: int) -> int:
+    """Lignes `| ... | oui |` du seul bloc ouvert par l'en-tete de la passe n."""
+    m = _pass_header(text, n)
+    if not m:
+        return 0
+    rest = text[m.end() :]
+    nxt = re.search(r"(?m)^#{1,6}[ \t]+\S", rest)
+    section = rest[: nxt.start()] if nxt else rest
+    return len(re.findall(r"(?im)^\s*\|[^|\n]*\|\s*oui\s*\|", section))  # 'oui' ou 'OUI'
+
+
 def _lines_ids(lines_path: Path) -> list[str] | None:
     try:
         data = json.loads(lines_path.read_text(encoding="utf-8"))
@@ -700,9 +719,11 @@ def validate(
             )
         else:
             rev = review.read_text(encoding="utf-8", errors="replace")
-            has_p1 = re.search(r"(?im)^#+.*\bpasse\s*1\b", rev) is not None
-            has_p2 = re.search(r"(?im)^#+.*\bpasse\s*2\b", rev) is not None
-            m3 = re.search(r"(?im)^#+.*\bpasse\s*3\b", rev)
+            m1 = _pass_header(rev, 1)
+            m2 = _pass_header(rev, 2)
+            m3 = _pass_header(rev, 3)
+            has_p1 = m1 is not None
+            has_p2 = m2 is not None
             if not (has_p1 and has_p2):
                 err(
                     "REVIEW.md doit contenir deux passes distinctes ('# Passe 1' et '# Passe 2') "
@@ -717,12 +738,6 @@ def validate(
                 err("REVIEW.md doit finir par 'VERDICT: OK' apres la derniere passe (aucun defaut restant)")
             elif m3 and rev.rfind("VERDICT") < m3.start():
                 err("REVIEW.md : 'VERDICT: OK' doit venir apres la passe 3 (revue de la video)")
-
-            def _pass_rows(text: str, n: int) -> int:
-                m = re.search(r"(?ims)^#+.*\bpasse\s*" + str(n) + r"\b(.*?)(?=^#+ |\Z)", text)
-                if not m:
-                    return 0
-                return len(re.findall(r"(?im)^\s*\|[^|\n]*\|\s*oui\s*\|", m.group(1)))  # 'oui' ou 'OUI'
 
             n1, n2 = _pass_rows(rev, 1), _pass_rows(rev, 2)
             n3 = _pass_rows(rev, 3)

@@ -16,6 +16,7 @@ assets/kits/
 │   ├── cache.js         # hachage déterministe, cache hors-écran LRU (plateKey, OffscreenCache, sprite)
 │   ├── textures.js      # bruit/hash déterministes, textures Canvas2D/WebGL
 │   ├── paper.js         # fonds papier déterministes (grain, fibres, mottling)
+│   ├── transitions.js   # 6 transitions Canvas 2D fluides (0.14–0.28 s, sans maintien figé)
 │   ├── index.js         # export unique des helpers
 │   └── parity_check.py  # contrôle SSIM/PSNR sur 5 images clés
 ├── impasto/             # kit validé (référence) : moteur + planches bakees
@@ -70,6 +71,34 @@ Helpers fournis :
 | `textures.js` | `hash2`, `valueNoise1D`, `valueNoise2D`, `makeGrainTexture`, `uploadCanvasTexture` | bruits déterministes, grain, upload WebGL |
 | `paper.js` | `makePaper(w, h, opts)`, `cachedPaper(style, w, h, opts, cache)` | fond papier crème (mottling, fibres, grain), version mise en cache |
 | `index.js` | tous les exports ci-dessus | point d'import unique |
+
+### 2.3 Transitions réutilisables (`_base/transitions.js`)
+
+Module Canvas 2D partagé (à copier dans `film/engine/` avec les helpers `_base` utilisés) : 6 transitions
+propres, **durée 0,14–0,28 s**, progression monotone sans phase de maintien figée :
+
+| Transition | Durée | Rôle |
+|---|---|---|
+| `punchCut` | 0,14 s | coupe franche sur le beat + micro zoom 1,04 → 1,0 |
+| `slideWipe` | 0,24 s | glissement / poussée directionnelle *cubic-out* (`dir`: left/right/up/down) |
+| `paperFlip` | 0,28 s | balayage page dossier avec ombre portée fine (`halftone-dossier`) |
+| `irisFocus` | 0,25 s | iris circulaire doux centré sur un point d'intérêt (`fx`, `fy`) |
+| `zoomMatch` | 0,22 s | plongée rapide `scale` vers l'élément suivant |
+| `softFade` | 0,20 s | fondu enchaîné rapide (≤ 0,20 s), réservé aux ellipses temporelles |
+
+```js
+import { TRANSITIONS, TRANSITION_DURATIONS, transitionDuration, drawTransition } from '../_base/index.js';
+const d = transitionDuration('slideWipe');             // 0.24 s (borné 0.14–0.28 s)
+const p = Math.max(0, Math.min(1, (t - cut) / d));     // progression monotone, aucune phase de maintien
+const prev = snapshotPlanPrecedent();                  // canvas 1080x1920 (ou fonction (ctx) => void)
+const next = snapshotPlanSuivant();
+drawTransition('slideWipe', ctx, p, prev, next, { w: 1080, h: 1920, dir: 'left' });
+```
+
+Contrat : `p = 0` rend le plan précédent exact, `p = 1` rend la première image du plan suivant exacte (aucun
+maintien figé) ; `prev`/`next` = canvas/ImageBitmap ou fonctions `(ctx) => void` ; options `w`, `h`, `cx`,
+`cy`, `dir`, `fx`/`fy`. Interdit dans les films : voiles plein écran à gros pois / damiers opaques, et deux
+fois la même transition d'affilée. Estimation et contrôle : `render_budget.py`, `video_qc.py`.
 
 ## 3. Déterminisme et invalidation par hash
 

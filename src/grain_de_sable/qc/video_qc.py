@@ -25,35 +25,62 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageStat
 
 from ..common.paths import find_bin, find_lemo_lib
 from .media_context import MediaContext
+from .motion_audit import load_cut_times
 
 SIZE = (270, 480)  # comparaison en basse resolution (moyenne les artefacts de compression)
 MAX_NMAD = 0.35  # ecart normalise tolere pour UNE image (en ecarts-types ; 0 = identique)
 MEDIAN_NMAD = 0.20  # ecart normalise median tolere
 MAX_CHROMA_MAD = 12.0  # ecart chroma moyen (Cb/Cr 0-255) tolere
 DEFAULT_SAMPLES = 5
+CUT_AVOID_MARGIN_S = 0.25  # fenetre +/- autour des coupes/transitions : jamais compares en plein milieu""
 
 
-def sample_times(duration: float, n: int = DEFAULT_SAMPLES, seed: str = "") -> list[float]:
-    """Un instant par quintile de la duree utile : exactement ``n`` images garanties (B18)."""
+def sample_times(
+    duration: float,
+    n: int = DEFAULT_SAMPLES,
+    seed: str = "",
+    cuts: Sequence[float] | None = None,
+    cut_margin: float = CUT_AVOID_MARGIN_S,
+) -> list[float]:
+    """Un instant par quintile de la duree utile : exactement ``n`` images garanties (B18).
+
+    Si ``cuts`` est fourni (debuts de plans apres le 1er, transitions d'events.json), un tirage
+    qui tombe a +/- ``cut_margin`` s d'une coupe est remplace par le point le plus eloigne de la
+    coupe a l'interieur du meme quintile : on ne compare jamais une frame en pleine transition.
+    """
     rng = random.Random(seed or "grain-de-sable")
     n = max(1, int(n))
     lo, hi = 1.8, max(2.0, duration - 1.8)
     if hi <= lo + 0.05:
         lo, hi = 0.0, max(0.2, duration)
     span = hi - lo
+    cut_list = sorted(float(c) for c in (cuts or []))
     out: list[float] = []
     for i in range(n):
         a = lo + span * i / n
         b = lo + span * (i + 1) / n
         width = max(0.0, b - a)
-        t = a + rng.uniform(0.05, 0.95) * width
-        out.append(round(min(hi, max(lo, t)), 2))
+        t = round(min(hi, max(lo, a + rng.uniform(0.05, 0.95) * width)), 2)
+        if cut_list and width > 0:
+            dmin = min(abs(t - c) for c in cut_list)
+            if dmin <= cut_margin:
+                best_t, best_d = t, dmin
+                steps = 24
+                for k in range(steps + 1):
+                    cand = round(min(hi, max(lo, a + width * (0.03 + 0.94 * k / steps))), 2)
+                    cand_d = min(abs(cand - c) for c in cut_list)
+                    if cand_d > best_d:
+                        best_t, best_d = cand, cand_d
+                if best_d > dmin:
+                    t = best_t
+        out.append(t)
     return out
 
 
@@ -139,7 +166,9 @@ def check_conformance(
             }
         times = [round(max(0.0, float(t)), 2) for t in ref_times]
     else:
-        times = sample_times(duration, n, seed=str(run_dir.name))
+        events_path = film / "events.json"
+        cuts = load_cut_times(events_path, duration) if events_path.is_file() else []
+        times = sample_times(duration, n, seed=str(run_dir.name), cuts=cuts)
     times_s = [f"{t:.2f}" for t in times]
     tmp = Path(tempfile.mkdtemp(prefix="videoqc_"))
     try:

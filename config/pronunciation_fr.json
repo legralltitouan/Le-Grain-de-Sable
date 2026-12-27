@@ -25,6 +25,7 @@
     {"pattern": "(?i)\\bD\\.\\s*B\\.\\s*Cooper\\b", "replacement": "Dé Bé Couper"},
     {"pattern": "(?i)\\bPortland\\b", "replacement": "Portlande"},
     {"pattern": "(?i)\\bReno\\b", "replacement": "Rino"},
-    {"pattern": "(?i)\\bSeattle\\b", "replacement": "Siateul"}
+    {"pattern": "(?i)\\bSeattle\\b", "replacement": "Siateul"},
+    {"pattern": "(?i)\\bYale\\b", "replacement": "Yeïl"}
   ]
 }

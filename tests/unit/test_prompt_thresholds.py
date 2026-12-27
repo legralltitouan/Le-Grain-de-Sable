@@ -130,8 +130,19 @@ def test_thresholds_come_from_real_code_and_config(tmp_path: Path) -> None:
         "Niou York",
         "Portlande",
         "Rino",
+        "Yale -> « Yeïl »",
         "Dé Bé Couper",
         "une seule voix principale coherente par Short",
+        "1–2 repliques ciblees",
+        "AVANT de lancer",
+        "assets/kits/_base/transitions.js",
+        "punchCut",
+        "paperFlip",
+        "softFade",
+        "gros pois",
+        "maintien",
+        "tampon opaque",
+        "loupe",
     ):
         assert token in text, token
 
@@ -191,7 +202,17 @@ def test_agents_md_has_core_invariants() -> None:
         "0,9 s",
     ):
         assert token in agents, token
-    for token in ("asr_report.json", "pause_report.json", "0.72", "0.86", "0.93", "DONE", "FAILED"):
+    for token in (
+        "asr_report.json",
+        "pause_report.json",
+        "0.72",
+        "0.86",
+        "0.93",
+        "DONE",
+        "FAILED",
+        "transitions.js",
+        "Yale -> Yeïl",
+    ):
         assert token in agents, token
 
 

@@ -56,6 +56,7 @@ def test_number_to_french_direct() -> None:
         ("New York", "Niou York"),
         ("Portland", "Portlande"),
         ("Reno", "Rino"),
+        ("Yale", "Yeïl"),
         ("D. B. Cooper", "Dé Bé Couper"),
     ],
 )
@@ -76,6 +77,7 @@ def test_dei_gratia_pronunciation_is_coherent() -> None:
         ("New York", "Niou York"),
         ("Portland", "Portlande"),
         ("Reno", "Rino"),
+        ("Yale", "Yeïl"),
         ("D. B. Cooper", "Dé Bé Couper"),
         ("Dei Gratia", "Deï Gratia"),
     ],

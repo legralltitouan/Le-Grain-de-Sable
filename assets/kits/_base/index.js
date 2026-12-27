@@ -21,3 +21,12 @@ export {
   valueNoise2D,
 } from './textures.js';
 export { PAPER_DEFAULT, cachedPaper, makePaper, paperKey } from './paper.js';
+export {
+  TRANSITION_DURATIONS,
+  TRANSITION_FNS,
+  TRANSITION_MAX_S,
+  TRANSITION_MIN_S,
+  TRANSITIONS,
+  drawTransition,
+  transitionDuration,
+} from './transitions.js';

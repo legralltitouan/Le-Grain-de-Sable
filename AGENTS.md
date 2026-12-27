@@ -63,8 +63,8 @@ Ce fichier donne les **invariants durs**. Le brief operationnel du run est `work
 - **Sous-titres mot-a-mot dynamiques** : design exact du demo (pas de surlignage invente), mot actif par
   couleur ou fin trait (jamais de boite translucide), >= 44 px, zone sure x 80–1000 / y 1050–1620, ligne de
   base stable y ≈ 1440–1500 (+/- 30 px), jamais au milieu, chaque replique visible >= 1,8 s.
-- **Voix Qwen3-TTS** : une seule voix principale coherente par Short (`ryan` narrateur ; `vivian` seulement
-  pour un vrai dialogue/citation explicite, jamais une phrase isolee) ; voix autorisees : `ryan`, `vivian`
+- **Voix Qwen3-TTS** : une seule voix principale coherente par Short (`ryan` narrateur ; `vivian` ponctuelle
+  pour 1–2 repliques ciblees si dialogue/citation/contraste narratif, jamais une phrase isolee gratuite) ; voix autorisees : `ryan`, `vivian`
   (jamais `aiden`). Presets valides (liste blanche par voix) : `ryan` = `doc_dynamique` (x1.12), `hook_choc`
   (x1.15), `conteur_captivant`, `tension_propre`, `curieux`, `sceptique` (x1.10), `cri_bref` (x1.12) ;
   `vivian` = `hook_choc`, `doc_dynamique`. Presets bannis : `grave`, `murmure`, `peur`, `urgence`, `suspense`,
@@ -72,7 +72,7 @@ Ce fichier donne les **invariants durs**. Le brief operationnel du run est `work
   retenus (`journal_tv`, `twist_sec`, `indigne`, `boucle_finale`, `confident_calme`). 1–2 phrases courtes par
   ligne (1,5–5 s, max 6 s), virgules/points conserves, `--rate 0`, vitesse par defaut 1.10 (`speed` 1,05–1,25,
   plafond 1,28, refus > 1.32). Noms propres/villes anglophones : phonetique FR dans `say` + `asr` (regles
-  `config/pronunciation_fr.json`, ex. Seattle -> Siateul). 3 prises, ASR prise >= 0.93, rapport ASR >= 0.86,
+  `config/pronunciation_fr.json`, ex. Seattle -> Siateul, Yale -> Yeïl). 3 prises, ASR prise >= 0.93, rapport ASR >= 0.86,
   trou >= 1,5 s = `choppy` ; prise avec rire/bruit parasite en fin d'ASR ecartee. Rapports
   `film/voice/asr_report.json` et `pause_report.json` obligatoires et a jour (hash WAV verifies). Debit median
   >= 3,8 syll/s (cible 4,2–4,8), aucune ligne < 2,6 syll/s ni > 6,0 s ; debut de voix <= 0,25 s, pauses medianes
@@ -85,8 +85,10 @@ Ce fichier donne les **invariants durs**. Le brief operationnel du run est `work
   pauses + 3 dB, pic <= pic de la voix - 6 dB (`shot` dans `events.json`, `voice_peak_db` + `foley_events` dans
   `mix_report.json`). `mix.py` ecrit `out/mix_report.json`.
 - **Animation** : personnages complets et colores des le premier plan (pas de figure blanche), poses credibles
-  (chute = pose au sol dediee), figurants propres (jamais de bonshommes-batons), transitions qui atterrissent sur
-  la premiere image du plan suivant.
+  (chute = pose au sol dediee), figurants propres (jamais de bonshommes-batons). Transitions fluides du module
+  `assets/kits/_base/transitions.js` (`punchCut`, `slideWipe`, `paperFlip`, `irisFocus`, `zoomMatch`, `softFade` ;
+  0.14–0.28 s, zero maintien fige, jamais deux fois la meme d'affilee, zero voile plein ecran a gros pois/damier
+  opaque) qui atterrissent sur la premiere image du plan suivant.
 - **Rien dans le vide, rien en morceaux** : chaque objet est pose, accroche ou tenu ; silhouette complete et
   lisible (support clair ou liseré >= 6 px) ; marge >= 60 px ; lieu recurrent identique ; un mot une fois par
   plan ; partie mobile attachee ; objet tenu touche la main ; rien ne flotte ni ne disparait ; plaque/etiquette
@@ -97,7 +99,9 @@ Ce fichier donne les **invariants durs**. Le brief operationnel du run est `work
   personnages aligns sur les portes/echelles/supports (jamais decales devant un avion) ; aucune main ni objet
   partiel flottant au bord d'un cadre ou d'une valise ; proportions credibles en exterieur/action (pas de
   silhouettes raides ou naives) ; aucun numero factice invente (ex. `L 1234 5678 A`) : libelle documentaire
-  sobre (`NUMEROS FBI`) si le vrai numero n'est pas cite.
+  sobre (`NUMEROS FBI`) si le vrai numero n'est pas cite ; aucun tampon opaque sur un dessin/etiquette cle
+  (`A/B/C`), aucun mot coupe sous une loupe, echelle coherente (pas d'objet geant sur une facade exterieure),
+  formes abstraites illisibles remplacees par un dessin concret.
 - **Jamais de diaporama** : le mp4 est le rendu image par image de `window.render(t)` par `video.mjs`
   (24/30 i/s). Interdit : images cles fixes, `-loop 1`, zoom/pan ffmpeg, sous-titres figes. Le validateur
   compare 5 images du mp4 au rendu HTML (ecart normalise median <= 0,20, max <= 0,35).

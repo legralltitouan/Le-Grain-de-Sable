@@ -53,6 +53,8 @@ veux un exemple, mais ce brief et les seuils ci-dessous sont la reference. Seuil
     l'affiche pas.
   - **SMIL interdit** : aucune balise `<animate...>` dans `film/index.html` (elle bloque `still.mjs` 30 s et
     fausse `render_budget`) ; filtre `#boil` seulement avec graine fixe `seed="4"` ou pilotee par `window.render(t)`.
+  - **Transitions** : interdits les voiles plein ecran a gros pois / damiers opaques et toute phase de maintien
+    figee sur une transition ; ne repete jamais deux fois la meme transition d'affilee.
   - **Zones sures YouTube Shorts** : aucune etiquette ni element cle dans les **22 % du bas** ni les **140 px de droite**.
   - **Pertinence** : a chaque instant l'image montre ce que la voix raconte (objet, geste, lieu, chiffre). Un plan
     = une idee. Pas de graphique decoratif sans legende claire et sans lien avec le chiffre dit ; schema sans
@@ -76,8 +78,9 @@ veux un exemple, mais ce brief et les seuils ci-dessous sont la reference. Seuil
   (`{{LIB}}/styles/{{STYLE}}/demo/` : moteur de dessin, `film.js`, sous-titres, `audio/score.py`, `foley.py`,
   `mix.py`). Copie dans ton film les briques techniques utiles et adapte-les ; ne reinvente pas un moteur
   simplifie ni une musique pauvre.
-- **Voix niveau studio** : une seule voix principale coherente par Short (`{{SPEAKER}}`) ; `vivian` seulement
-  pour un vrai dialogue/citation explicite. Voix autorisees : {{VOICES_ALLOWED}} (jamais les autres). Alterne
+- **Voix niveau studio** : une seule voix principale coherente par Short (`{{SPEAKER}}`) ; 2e voix validee
+  (`vivian`) ponctuellement pour 1–2 repliques ciblees si un dialogue, une citation ou un contraste narratif le
+  justifie vraiment. Voix autorisees : {{VOICES_ALLOWED}} (jamais les autres). Alterne
   >= {{MIN_DISTINCT_DELIVERIES}} tons distincts par film parmi les presets valides (viser 4) : {{DELIVERIES_DETAIL}}.
   Presets bannis : {{DELIVERIES_BANNED}}. Ne force jamais `speed > {{SPEED_MAX}}` ni `--max-speed >
   {{SPEED_HARD_MAX}}` (refus au-dela de x{{SPEED_FAIL}}). Pour tout nom propre/ville anglophone : phonetique FR
@@ -94,8 +97,10 @@ veux un exemple, mais ce brief et les seuils ci-dessous sont la reference. Seuil
 - **Animation zero bug** : un seul moteur de personnage (celui du demo), figurants dessines comme les heros
   (jamais de bonshommes-batons, corps-blobs, tetes flottantes, bras-tubes sans main). Aucun personnage/objet-cle
   en contour seul plus de 0,3 s (lavis complet des le premier plan, jamais de « vidage » de couleur). Poses
-  credibles (une chute = pose au sol dediee, jamais une pose de danse pliee). Transitions : la derniere image du
-  wipe/glissement = premiere image du plan suivant. Chaque plan lisible des sa premiere image (pas de papier nu).
+  credibles (une chute = pose au sol dediee, jamais une pose de danse pliee). Transitions fluides et variees
+  (`assets/kits/_base/transitions.js` : `punchCut`, `slideWipe`, `paperFlip`, `irisFocus`, `zoomMatch`,
+  `softFade` ; 0.14–0.28 s, zero maintien fige, jamais deux fois la meme d'affilee ; derniere image = premiere
+  image du plan suivant). Chaque plan lisible des sa premiere image (pas de papier nu).
 - **Rien dans le vide, rien en morceaux** : chaque objet est pose (sol, table, eau, carte), accroche (cadre, corde)
   ou tenu. Pas de meuble sans plateau, de pieds dans le vide, de bateau au-dessus de la ligne d'eau (coque posee
   SUR l'eau, jamais devant la falaise ni au-dessus de l'horizon), de rayon qui ne part pas de sa lampe, de forme
@@ -116,7 +121,9 @@ veux un exemple, mais ce brief et les seuils ci-dessous sont la reference. Seuil
   portes/echelles/supports (jamais decales devant un avion) ; aucune main ni objet partiel flottant au bord d'un
   cadre ou d'une valise ; proportions credibles en exterieur/action (pas de silhouettes raides ou naives) ;
   aucun numero factice invente (ex. « L 1234 5678 A ») : libelle documentaire sobre (« NUMEROS FBI ») si le vrai
-  numero n'est pas cite.
+  numero n'est pas cite ; jamais de tampon opaque sur un dessin/etiquette cle (`A/B/C`), jamais de mot coupe sous
+  une loupe, echelle coherente (pas d'objet geant colle sur une facade exterieure), formes abstraites illisibles
+  a remplacer par un dessin concret.
 
 - **Coherence et finition** : ne jamais inverser gauche/droite d'un personnage d'un plan au suivant sur le meme
   decor (pas de teleportation). Silhouettes/accessoires sans ambiguite : pas de chevauchement entre personnages,
@@ -162,8 +169,9 @@ dans `{{RUN_DIR}}/deliverable/film/FACTS.md` chaque fait important avec sa sourc
   **1,5 a 5 s (max {{VOICE_LINE_MAX_S}} s)**. Une ligne trop longue/lente se raccourcit ou se coupe en deux ;
   on n'accelere pas au-dela de {{SPEED_MAX}}.
 - **Voix** : **une seule voix principale coherente par Short** : `{{SPEAKER}}` (`ryan` par defaut) = narrateur
-  et personnages masculins. `vivian` uniquement pour un vrai dialogue/citation explicite (2 repliques liees,
-  jamais une phrase isolee). Voix autorisees : {{VOICES_ALLOWED}} ; pas d'autre voix (`aiden` = accent anglais).
+  et personnages masculins. 2e voix validee `vivian` : ponctuelle, 1–2 repliques ciblees, seulement si un
+  dialogue, une citation ou un contraste narratif le justifie vraiment (jamais une phrase isolee gratuite).
+  Voix autorisees : {{VOICES_ALLOWED}} ; pas d'autre voix (`aiden` = accent anglais).
 - **Tons (`delivery`)** : presets valides uniquement (voix : presets et vitesses par defaut) :
   {{DELIVERIES_DETAIL}}. Tout autre ton ({{DELIVERIES_BANNED}}) est refuse par le TTS et le validateur.
 - **Vitesse** : `speed` optionnel entre **{{SPEED_MIN}} et {{SPEED_MAX}}** ; **defaut : vitesse du preset**
@@ -175,8 +183,8 @@ dans `{{RUN_DIR}}/deliverable/film/FACTS.md` chaque fait important avec sa sourc
   active >= {{MIN_ACTIVE_VOICE_PCT}} % hors queue. Jamais plus de 1 s sans voix ni mouvement.
 - **Noms propres et villes anglophones** : mets la phonetique FR dans `say` + la forme attendue dans `asr`
   (ex. Seattle -> « Siateul » ; New York -> « Niou York » ; Portland -> « Portlande » ; Reno -> « Rino » ;
-  D. B. Cooper -> « Dé Bé Couper » ; regles partagees : `config/pronunciation_fr.json`). Verifie `heard` dans
-  `asr_report.json`.
+  Yale -> « Yeïl » ; D. B. Cooper -> « Dé Bé Couper » ; regles partagees : `config/pronunciation_fr.json`).
+  Verifie `heard` dans `asr_report.json`.
 
 ### 2.2 Sous-titres incrustes dynamiques (mot-a-mot)
 
@@ -290,12 +298,14 @@ montre qui le prouve. Un plan sans preuve visuelle liee a la phrase est a revoir
 
 ### 4.2 Voix Qwen3-TTS (obligatoire)
 
-1. Ecris `{{RUN_DIR}}/voice/lines.json` : liste d'objets
+1. **Finalise et relis `{{RUN_DIR}}/voice/lines.json` (phonetique, duree, nombre de lignes) AVANT de lancer
+   `gds voice` une seule fois** : ne tue pas un TTS deja demarre, corrige le JSON puis relance. Ecris
+   `{{RUN_DIR}}/voice/lines.json` : liste d'objets
    `{"id":"l01","text":"...","say":"...","voice":"ryan","delivery":"{{DEFAULT_DELIVERY}}","pause_after":0.25}`.
    - `text` = sous-titre affiche (chiffres en chiffres) ; `say` = texte prononce (nombres en lettres, noms
      propres et villes anglophones en phonetique FR) ; `asr` = forme attendue par l'ASR (meme phonetique).
-   - `voice` : `{{SPEAKER}}` (voix principale unique) ou `vivian` pour un vrai dialogue/citation explicite ;
-     voix autorisees : {{VOICES_ALLOWED}}. `delivery` : preset valide (2.1) ; presets bannis : {{DELIVERIES_BANNED}}.
+   - `voice` : `{{SPEAKER}}` (voix principale unique) ou `vivian` ponctuellement pour 1–2 repliques ciblees
+     (dialogue/citation/contraste narratif) ; voix autorisees : {{VOICES_ALLOWED}}. `delivery` : preset valide (2.1) ; presets bannis : {{DELIVERIES_BANNED}}.
      `speed` : optionnel, {{SPEED_MIN}} a {{SPEED_MAX}} (defaut : vitesse du preset). `pause_before` /
      `pause_after` : optionnels (s). `instruct` : optionnel (anglais). `seed` : optionnel.
    - Une ligne = **une phrase ou deux phrases courtes**, 1,5–5 s (max {{VOICE_LINE_MAX_S}} s). Virgules et points
@@ -495,8 +505,11 @@ montre qui le prouve. Un plan sans preuve visuelle liee a la phrase est a revoir
   en <= 0,3 s, jamais de heros blanc/contour seul qui traine, jamais de couleur qui se vide. **Poses credibles**
   (chute/au sol = dessin dedie, corps allonge, membres flechis). Au-dela de 3–4 figurants : foule simplifiee mais
   propre (tetes rondes attachees, corps en robe/manteau, jambes).
-- **Transitions sans saut** : une transition (wipe, page tournee, glissement) se termine sur exactement la premiere
-  image du plan suivant (meme zoom, meme cadrage).
+- **Transitions fluides et variees** : module `assets/kits/_base/transitions.js` (`punchCut`, `slideWipe`,
+  `paperFlip`, `irisFocus`, `zoomMatch`, `softFade` ; 0.14–0.28 s ; `softFade` <= 0.20 s pour les ellipses
+  temporelles). Zero phase de maintien figee, jamais deux fois la meme transition d'affilee, zero voile plein
+  ecran a gros pois / damier opaque. La derniere image de la transition = exactement la premiere image du plan
+  suivant (meme zoom, meme cadrage).
 - **`window.EV`** : pour chaque ligne, `{"t": <debut>, "type": "line", "id": "l01", "start": <debut>,
   "end": <fin>}` (memes temps que les sous-titres, en secondes film), plus foley/actions, **et les plans** :
   `{"t": <debut>, "type": "shot", "n": <1..N>, "t1": <fin>}` (`n` = 1 pour le premier plan). `events.json` (ecrit
@@ -666,8 +679,10 @@ titres et URLs deja publies. Ne refais jamais un de ces sujets.
 - **Rythme soutenu** : 12 a 20 plans ; changement visuel (coupe, mouvement, revelation, apparition) toutes les
   **1,5 a 2,5 s** ; aucun plan immobile plus de {{STATIC_RUN_MAX_S}} s. Les coupes tombent sur les accents de la
   voix. Alterne plans larges, gros plans, inserts, cartes, schemas.
-- **Transitions variees et expressives** (jamais un simple fondu partout) : coupe nette, whip-pan, match cut,
-  traversee par un objet, flash, zoom-punch, rideau de couleur — dans le vocabulaire du style.
+- **Transitions variees et expressives** (jamais un simple fondu partout) : 6 transitions du module
+  `assets/kits/_base/transitions.js` (`punchCut`, `slideWipe`, `paperFlip`, `irisFocus`, `zoomMatch`,
+  `softFade`), 0.14–0.28 s, sans maintien fige, jamais deux fois la meme d'affilee ; interdit : voiles plein
+  ecran a gros pois / damiers opaques.
 - Au moins 5 mouvements de camera differents (push, pull, pan, zoom, parallaxe, focus, rotation, tracking...) ;
   chaque plan a une raison et une micro-animation permanente.
 - **Montre l'action par l'image** (objets, gestes, silences, reactions) plutot que de la commenter en texte ;

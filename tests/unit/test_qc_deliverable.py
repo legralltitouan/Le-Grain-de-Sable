@@ -10,7 +10,16 @@ import pytest
 from PIL import Image, ImageDraw
 
 from grain_de_sable.common.fs import sha256_file
-from grain_de_sable.qc import audio_qc, deliverable, render_budget, review_sheets, sources_qc, thumbnail, video_qc
+from grain_de_sable.qc import (
+    audio_qc,
+    deliverable,
+    motion_audit,
+    render_budget,
+    review_sheets,
+    sources_qc,
+    thumbnail,
+    video_qc,
+)
 
 
 def _write_voice(tmp_path: Path, ids: tuple[str, ...] = ("l01", "l02")) -> Path:
@@ -331,3 +340,79 @@ def test_sources_domain_ignores_www(tmp_path: Path) -> None:
     res = sources_qc.check_sources(["https://www.lemonde.fr/a", "https://lemonde.fr/b"])
     assert not res["ok"]
     assert res["domains"] == ["lemonde.fr"]
+
+
+def test_pass_rows_only_count_strict_pass_headers() -> None:
+    text = "\n".join(
+        [
+            "passe 1 : mention en prose, ne compte pas",
+            "| t_0.jpg | oui | prose hors bloc |",
+            "La passe 2 et la passe 3 sont citees en prose.",
+            "## Note sur la passe 1",
+            "| t_1.jpg | oui | sous un autre titre |",
+            "# Revue visuelle — passe 1",
+            "| t_2.jpg | oui | defaut vu |",
+            "| t_3.jpg | non | — |",
+            "| t_4.jpg | OUI | ok |",
+            "la passe 2 est aussi citee dans le corps de la passe 1",
+            "# Revue visuelle — passe 2",
+            "| t_5.jpg | oui | ok |",
+            "## Passe 3 (revue video)",
+            "| t_6.jpg | oui | ok |",
+            "### Sous-titre passe 1",
+            "| t_7.jpg | oui | hors bloc passe 3 |",
+            "## Passe 10",
+            "| t_8.jpg | oui | ne doit pas compter en passe 1 |",
+        ]
+    )
+    assert deliverable._pass_rows(text, 1) == 2
+    assert deliverable._pass_rows(text, 2) == 1
+    assert deliverable._pass_rows(text, 3) == 1
+    assert deliverable._pass_rows(text, 4) == 0
+    assert deliverable._pass_header(text, 1) is not None
+
+
+def test_sample_times_avoid_documented_cut_windows() -> None:
+    cuts = [12.0, 25.5]
+    times = video_qc.sample_times(52.0, 7, seed="run-cut", cuts=cuts)
+    assert len(times) == 7
+    assert times == sorted(times)
+    for t in times:
+        assert all(abs(t - c) > video_qc.CUT_AVOID_MARGIN_S for c in cuts)
+
+    base = video_qc.sample_times(52.0, 5, seed="x")
+    avoided = video_qc.sample_times(52.0, 5, seed="x", cuts=[base[2]])
+    assert len(avoided) == 5
+    assert all(abs(t - base[2]) > video_qc.CUT_AVOID_MARGIN_S for t in avoided)
+
+
+def test_load_cut_times_and_empty_alert_suppressed_only_near_cut(tmp_path: Path) -> None:
+    events = tmp_path / "events.json"
+    events.write_text(
+        json.dumps(
+            {
+                "dur": 20.0,
+                "ev": [
+                    {"type": "shot", "t": 0.0, "t1": 8.0, "n": 1},
+                    {"type": "shot", "t": 8.0, "t1": 15.0, "n": 2},
+                    {"type": "transition", "t": 15.0},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    cuts = motion_audit.load_cut_times(events, 20.0)
+    assert cuts == [8.0, 15.0]
+    frames = [
+        {"t": 7.9, "empty": True},
+        {"t": 8.3, "empty": True},
+        {"t": 14.85, "empty": True},
+        {"t": 15.1, "empty": True},
+        {"t": 10.0, "empty": True},
+        {"t": 11.0, "empty": False},
+        {"t": 16.0, "empty": True},
+    ]
+    kept, suppressed = review_sheets.filter_empty_alerts(frames, cuts)
+    assert suppressed == [7.9, 14.85, 15.1]
+    assert kept == [8.3, 10.0, 16.0]  # detection toujours active loin des coupes
+    assert [f["empty"] for f in frames] == [False, True, False, False, True, False, True]
