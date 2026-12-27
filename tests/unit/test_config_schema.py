@@ -57,6 +57,11 @@ def test_style_rotation_is_consistent(config: dict[str, Any]) -> None:
 def test_duration_bounds_are_ordered(config: dict[str, Any]) -> None:
     fmt = config["format"]
     assert fmt["duration_min_s"] < fmt["duration_target_s"] < fmt["duration_max_s"]
+    assert (fmt["duration_min_s"], fmt["duration_target_s"], fmt["duration_max_s"]) == (40, 48, 55)
+
+
+def test_default_voice_speed_is_dense(config: dict[str, Any]) -> None:
+    assert config["voice"]["speed"] == 1.1
 
 
 @pytest.mark.parametrize(

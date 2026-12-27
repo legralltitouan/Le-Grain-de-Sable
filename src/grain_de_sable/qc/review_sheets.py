@@ -18,6 +18,11 @@ Usage :
 
 Sorties : <out>/<prefix>_NN.jpg, <out>/report.json, <stills-dir>/t_<T>.jpg (si --stills).
 Code 0 si l'analyse a reussi (les alertes sont des indices a verifier a l'oeil, pas un verdict).
+
+Preflight rapide des stills (avant le 1er rendu video) : ``preflight_frames()`` /
+``gds qc --preflight-frames <dir>`` inspecte les 4 bordures exterieures (12 px) pour detecter les
+bandes nues / fonds trop courts sous zoom camera. Overscan obligatoire :
+``fillRect(-200, -200, 1480, 2320)`` hors camera.
 """
 
 from __future__ import annotations
@@ -43,6 +48,15 @@ EMPTY_STD = 14.0  # ecart-type de luminance sous lequel l'image est jugee quasi 
 EMPTY_DOM = 0.80  # part de pixels colles a la mediane au-dela de laquelle l'image est quasi unie
 STATIC_DIFF = 0.8  # difference moyenne (0-255) sous laquelle deux images sont identiques
 ALERT_STATIC_S = 1.5  # duree a partir de laquelle une suite d'images identiques est un plan fixe
+
+# Preflight des stills : bandes exterieures nues (fond trop court sous zoom camera).
+BORDER_BAND_PX = 12  # epaisseur inspectee sur chaque bord
+BORDER_FLAT_STD = 4.0  # ecart-type de luminance sous lequel la bande est quasi unie
+BORDER_FLAT_DOM = 0.96  # part de pixels colles a la mediane d'une bande quasi unie
+BORDER_INNER_STD = 10.0  # la bande interieure voisine est detaillee -> bord nu probable
+BORDER_INNER_DELTA = 14.0  # ou sa luminance mediane differe nettement du bord
+BORDER_EDGES = ("haut", "bas", "gauche", "droite")
+OVERSCAN_HINT = "fillRect(-200, -200, 1480, 2320)"
 
 
 def _bin(name: str) -> str:
@@ -89,6 +103,98 @@ def thumb_diff(a: Image.Image, b: Image.Image) -> float:
     sa = a.convert("L").resize((36, 64), Image.Resampling.BILINEAR).tobytes()
     sb = b.convert("L").resize((36, 64), Image.Resampling.BILINEAR).tobytes()
     return sum(abs(x - y) for x, y in zip(sa, sb)) / max(1, len(sa))
+
+
+def _luma_stats(crop: Image.Image) -> tuple[float, float, float]:
+    px = crop.convert("L").tobytes()
+    if not px:
+        return 0.0, 1.0, 0.0
+    vals = list(px)
+    sd = statistics.pstdev(vals)
+    med = float(statistics.median(vals))
+    dom = sum(1 for v in vals if abs(v - med) <= 8) / len(vals)
+    return sd, dom, med
+
+
+def check_borders(img: Image.Image, band: int = BORDER_BAND_PX) -> dict:
+    """Inspecte les 4 bordures exterieures (12 px) : bande quasi unie differente de l'interieur = nue."""
+    rgb = img.convert("RGB")
+    w, h = rgb.size
+    b = max(1, min(int(band), w // 4, h // 4))
+    deep = 3 * b  # bande interieure elargie : detecte une bande nue jusqu'a ~36 px
+    boxes = {
+        "haut": ((0, 0, w, b), (0, b, w, min(h, deep))),
+        "bas": ((0, h - b, w, h), (0, max(0, h - deep), w, h - b)),
+        "gauche": ((0, 0, b, h), (b, 0, min(w, deep), h)),
+        "droite": ((w - b, 0, w, h), (max(0, w - deep), 0, w - b, h)),
+    }
+    edges: dict[str, dict] = {}
+    bare_edges: list[str] = []
+    for name in BORDER_EDGES:
+        outer_box, inner_box = boxes[name]
+        sd, dom, med = _luma_stats(rgb.crop(outer_box))
+        in_sd, _in_dom, in_med = _luma_stats(rgb.crop(inner_box))
+        inner_delta = abs(med - in_med)
+        bare = (
+            sd <= BORDER_FLAT_STD
+            and dom >= BORDER_FLAT_DOM
+            and (in_sd >= BORDER_INNER_STD or inner_delta >= BORDER_INNER_DELTA)
+        )
+        edges[name] = {
+            "std": round(sd, 2),
+            "dominant": round(dom, 2),
+            "inner_std": round(in_sd, 2),
+            "inner_delta": round(inner_delta, 1),
+            "bare": bare,
+        }
+        if bare:
+            bare_edges.append(name)
+    return {"ok": not bare_edges, "band_px": b, "edges": edges, "bare_edges": bare_edges}
+
+
+def preflight_frames(frames_dir: Path, band: int = BORDER_BAND_PX) -> dict:
+    """Check rapide des stills (4 bordures 12 px) avant le 1er rendu video."""
+    d = Path(frames_dir)
+    if not d.is_dir():
+        return {"ok": False, "frames": 0, "errors": [f"dossier introuvable : {d}"], "results": []}
+    files = sorted(p for p in d.iterdir() if p.is_file() and p.suffix.lower() in (".jpg", ".jpeg", ".png"))
+    if not files:
+        return {
+            "ok": False,
+            "frames": 0,
+            "errors": [f"aucune image .jpg/.png dans {d}"],
+            "results": [],
+        }
+    errors: list[str] = []
+    results: list[dict] = []
+    for p in files:
+        try:
+            with Image.open(p) as im:
+                res = check_borders(im, band=band)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"{p.name} : image illisible ({exc})")
+            results.append({"file": p.name, "ok": False, "bare_edges": [], "error": str(exc)})
+            continue
+        results.append({"file": p.name, "ok": res["ok"], "bare_edges": res["bare_edges"], "edges": res["edges"]})
+        if res["bare_edges"]:
+            errors.append(
+                f"{p.name} : bande(s) nue(s) sur bord {', '.join(res['bare_edges'])} "
+                f"({res['band_px']} px) — fond trop court sous zoom camera ; etends le decor hors cadre "
+                f"({OVERSCAN_HINT} hors camera)"
+            )
+    return {
+        "ok": not errors,
+        "frames": len(files),
+        "band_px": band,
+        "errors": errors,
+        "results": results,
+        "thresholds": {
+            "flat_std": BORDER_FLAT_STD,
+            "flat_dominant": BORDER_FLAT_DOM,
+            "inner_std": BORDER_INNER_STD,
+            "inner_delta": BORDER_INNER_DELTA,
+        },
+    }
 
 
 def load_font(size: int):

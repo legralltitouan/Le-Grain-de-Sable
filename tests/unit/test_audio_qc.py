@@ -61,6 +61,83 @@ def test_gap_loudness_uses_pcm_without_spawning_ffmpeg(tmp_path: Path, monkeypat
     assert len(res["gaps"]) == 1
 
 
+def test_pacing_thresholds_short_dynamic() -> None:
+    assert audio_qc.VOICE_MIN_MEDIAN_SPS == 3.8
+    assert audio_qc.VOICE_MIN_LINE_SPS == 2.6
+    assert (audio_qc.VOICE_TARGET_MIN_SPS, audio_qc.VOICE_TARGET_MAX_SPS) == (4.2, 4.8)
+    assert audio_qc.MAX_TAIL_S == 0.9
+    assert (audio_qc.TAIL_TARGET_MIN_S, audio_qc.TAIL_TARGET_MAX_S) == (0.35, 0.70)
+    assert audio_qc.MAX_START_DELAY_S == 0.25
+    assert audio_qc.MAX_MEDIAN_GAP_S == 0.35
+    assert audio_qc.MAX_GAP_S == 0.80
+    assert audio_qc.LONG_GAP_S == 0.50
+    assert audio_qc.MAX_LONG_GAPS == 1
+    assert audio_qc.MIN_ACTIVE_VOICE_RATIO == 0.78
+    assert audio_qc.MIN_PAUSE_S == 0.20
+
+
+def _line(lid: str, start: float, end: float) -> dict:
+    return {"id": lid, "start": start, "end": end}
+
+
+def test_pacing_check_accepts_dense_short_timeline() -> None:
+    lines = [_line("l01", 0.1, 1.6), _line("l02", 1.85, 3.4), _line("l03", 3.65, 5.1), _line("l04", 5.4, 6.9)]
+    errors, info = audio_qc.pacing_check(lines)
+    assert errors == []
+    assert info["checked"] is True
+    assert info["first_line_start_s"] == 0.1
+    assert info["active_ratio"] >= 0.78
+
+
+def test_pacing_check_rejects_late_first_voice() -> None:
+    errors, _ = audio_qc.pacing_check([_line("l01", 0.5, 2.0), _line("l02", 2.15, 3.8)])
+    assert any("debut de voix tardif" in e and "0.25" in e for e in errors)
+
+
+def test_pacing_check_rejects_median_gap_over_035() -> None:
+    lines = [_line("l01", 0.1, 2.1), _line("l02", 2.5, 4.5), _line("l03", 4.9, 6.9), _line("l04", 7.3, 9.3)]
+    errors, info = audio_qc.pacing_check(lines)
+    assert info["median_gap_s"] == 0.4
+    assert any("pauses inter-lignes trop longues" in e for e in errors)
+
+
+def test_pacing_check_rejects_max_gap_over_080() -> None:
+    lines = [_line("l01", 0.1, 2.0), _line("l02", 2.2, 4.0), _line("l03", 4.9, 6.8)]
+    errors, info = audio_qc.pacing_check(lines)
+    assert info["max_gap_s"] == 0.9
+    assert any("pause inter-lignes trop longue" in e for e in errors)
+
+
+def test_pacing_check_rejects_more_than_one_long_pause() -> None:
+    lines = [
+        _line("l01", 0.1, 2.0),
+        _line("l02", 2.2, 4.1),
+        _line("l03", 4.7, 6.6),
+        _line("l04", 6.8, 8.7),
+        _line("l05", 9.3, 11.2),
+    ]
+    errors, info = audio_qc.pacing_check(lines)
+    assert info["long_gaps"] == 2
+    assert any("trop de pauses" in e for e in errors)
+
+
+def test_pacing_check_rejects_low_active_voice_ratio() -> None:
+    lines = [_line(f"l{i:02d}", 0.1 + i * 0.65, 0.5 + i * 0.65) for i in range(8)]
+    errors, info = audio_qc.pacing_check(lines)
+    assert info["active_ratio"] < 0.78
+    assert any("voix trop peu dense" in e for e in errors)
+    assert not any("pauses" in e for e in errors)
+
+
+def test_gap_loudness_measures_pauses_from_020s(tmp_path: Path) -> None:
+    sr = 1000
+    samples = array("h", [20000] * 1000 + [100] * 250 + [20000] * 1000)
+    lines = [_line("l01", 0.0, 1.0), _line("l02", 1.25, 2.25)]
+    res = audio_qc.gap_loudness(tmp_path / "x.wav", lines, samples=samples, sr=sr)
+    assert len(res["gaps"]) == 1
+    assert res["gaps"][0]["start"] == 1.0
+
+
 def test_transition_sfx_checks_all_sfx_on_same_transition(tmp_path: Path) -> None:
     events = tmp_path / "events.json"
     shots = [0, 10, 20, 30, 40, 50, 60]

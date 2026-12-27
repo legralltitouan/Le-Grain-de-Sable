@@ -43,7 +43,7 @@ _FALLBACK_RULES: dict[str, list[dict[str, str]]] = {
     ],
     "proper_names": [
         {"pattern": r"(?i)\bMary Celeste\b", "replacement": "Mari Celeste"},
-        {"pattern": r"(?i)\bDei Gratia\b", "replacement": "Déi Gratsia"},
+        {"pattern": r"(?i)\bDei Gratia\b", "replacement": "Deï Gratia"},
     ],
 }
 

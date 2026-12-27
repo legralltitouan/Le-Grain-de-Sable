@@ -3,7 +3,8 @@
 Regles (Lot 5) :
   - voix autorisees : ryan (narrateur, personnages masculins) et vivian (femme) ; jamais aiden ;
   - tons retires : grave, urgence ; murmure et peur reserves a vivian ;
-  - vitesse demandee : [0.9, 1.25] ; avertissement au-dela de 1.26, refus au-dela de 1.32.
+  - vitesse demandee : [0.9, 1.25] ; vitesse par defaut recommandee : 1.10 (rythme Short dense) ;
+    avertissement au-dela de 1.26, refus au-dela de 1.32.
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ DELIVERY_ALIASES: dict[str, str] = {
 }
 
 # Plages de vitesse unifiees (voix demandee / vitesse effective).
+DEFAULT_SPEED = 1.10  # vitesse par defaut recommandee (dans [SPEED_MIN, SPEED_MAX])
 SPEED_MIN = 0.9
 SPEED_MAX = 1.25
 SPEED_WARN = 1.26  # au-dela : avertissement

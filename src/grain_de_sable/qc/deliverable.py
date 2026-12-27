@@ -2,6 +2,7 @@
 """Controle qualite du livrable d'un run avant publication.
 
 Usage : gds qc --run-dir work/<run_id> [--no-registry] [--skip-conformance]
+        gds qc --preflight-frames <dir>   (4 bordures 12 px des stills, avant le 1er rendu video)
         (ou python3 -m grain_de_sable.qc.deliverable --run-dir work/<run_id>)
 Code 0 = PASS, code 1 = au moins un echec (liste dans la sortie et dans deliverable/validation.json).
 """
@@ -26,11 +27,12 @@ from ..voice import tts as voice_tts
 from ..voice.deliveries import SPEED_FAIL, SPEED_WARN
 from . import audio_qc, motion_audit, sources_qc, video_qc
 from .media_context import MediaContext
-from .review_sheets import frame_stats
+from .review_sheets import frame_stats, preflight_frames
 
 ROOT = repo_root()
 
 HASHTAG_RE = re.compile(r"#[A-Za-z0-9_\u00C0-\u024F]+")
+SMIL_ANIMATE_RE = re.compile(r"<\s*animate", re.IGNORECASE)
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 LOUDNESS_MIN = -15.5
@@ -48,6 +50,35 @@ MIX_MAX_FOLEY_BELOW_MUSIC_DB = -3.0  # foley moyen maximum sous la musique penda
 MIX_MAX_GAP_MUSIC_BELOW_VOICE_DB = -8.0  # musique des pauses maximum sous la voix
 MIN_JOURNAL_LINES = 6  # lignes minimiques dans work/<run>/JOURNAL.md
 MIN_DISTINCT_DELIVERIES = 3  # tons distincts minimum quand le film a >= 6 lignes
+
+
+def check_no_smil(index_path: Path) -> dict:
+    """Refuse les balises SMIL <animate...> dans film/index.html (timeouts still.mjs)."""
+    errors: list[str] = []
+    info: dict = {"checked": False, "animates": 0}
+    p = Path(index_path)
+    if not p.is_file():
+        return {"errors": errors, "info": info}
+    try:
+        html = p.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return {"errors": [f"film/index.html illisible : {exc}"], "info": info}
+    info["checked"] = True
+    cleaned = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), html, flags=re.DOTALL)
+    hits: list[dict] = []
+    for m in SMIL_ANIMATE_RE.finditer(cleaned):
+        line = cleaned.count("\n", 0, m.start()) + 1
+        snippet = cleaned[m.start() : m.start() + 100].split("\n", 1)[0]
+        hits.append({"line": line, "snippet": snippet.strip()})
+    info["animates"] = len(hits)
+    if hits:
+        first = hits[0]
+        errors.append(
+            f"film/index.html : {len(hits)} balise(s) SMIL <animate...> interdite(s) — ligne {first['line']} "
+            f"({first['snippet']}) : elles bloquent still.mjs (timeout 30 s) et faussent render_budget ; "
+            'filtre #boil autorise avec graine fixe seed="4" ou pilotee par window.render(t)'
+        )
+    return {"errors": errors, "info": info}
 
 
 def parse_rate(rate: str) -> float:
@@ -409,6 +440,10 @@ def validate(
                 err(f"fichier manquant dans film/ : {name}")
         if not list(film.glob("*.srt")):
             err("sous-titres manquants : deliverable/film/*.srt")
+        if (film / "index.html").is_file():
+            smil = check_no_smil(film / "index.html")
+            info["smil_animate"] = smil["info"]
+            errors.extend(smil["errors"])
         final_in_film = film / "final.mp4"
         if not final_in_film.is_file():
             err("fichier manquant : deliverable/film/final.mp4")
@@ -499,7 +534,9 @@ def validate(
         }
         if pace["median_sps"] < audio_qc.VOICE_MIN_MEDIAN_SPS:
             err(
-                f"voix trop lente : debit median {pace['median_sps']} syll/s (< {audio_qc.VOICE_MIN_MEDIAN_SPS}) — raccourcis les lignes trop longues, varie delivery/seed et regenere avec --force"
+                f"voix trop lente : debit median {pace['median_sps']} syll/s (< {audio_qc.VOICE_MIN_MEDIAN_SPS} ; "
+                f"cible {audio_qc.VOICE_TARGET_MIN_SPS}-{audio_qc.VOICE_TARGET_MAX_SPS}) — raccourcis les lignes "
+                "trop longues, varie delivery/seed et regenere avec --force"
             )
         for r in pace["lines"]:
             if r["sps"] < audio_qc.VOICE_MIN_LINE_SPS:
@@ -947,12 +984,30 @@ def validate(
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--run-dir", required=True)
+    ap.add_argument("--run-dir", default="", help="dossier work/<run_id> a valider")
+    ap.add_argument(
+        "--preflight-frames",
+        default="",
+        metavar="DIR",
+        help="check rapide des stills : 4 bordures 12 px (bandes nues) avant le 1er rendu video",
+    )
     ap.add_argument("--no-registry", action="store_true")
     ap.add_argument(
         "--skip-conformance", action="store_true", help="ne pas comparer le mp4 au rendu HTML (tests hors CI)"
     )
     args = ap.parse_args()
+    if args.preflight_frames:
+        pre = preflight_frames(Path(args.preflight_frames))
+        print(json.dumps(pre, ensure_ascii=False, indent=2))
+        if pre["ok"]:
+            print("PREFLIGHT: PASS")
+            return 0
+        print(f"PREFLIGHT: FAIL ({len(pre['errors'])} defaut(s))", file=sys.stderr)
+        for e in pre["errors"]:
+            print(f"  - {e}", file=sys.stderr)
+        return 1
+    if not args.run_dir:
+        ap.error("--run-dir ou --preflight-frames requis")
     res = validate(
         Path(args.run_dir), check_registry_flag=not args.no_registry, skip_conformance_flag=args.skip_conformance
     )

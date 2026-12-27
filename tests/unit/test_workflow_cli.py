@@ -258,6 +258,22 @@ def test_ffmpeg_ffprobe_env_overrides(tmp_path: Path, monkeypatch: pytest.Monkey
     assert seen_ff[-1][0] == str(fake_ffmpeg)
 
 
+def test_agents_documents_analytics_and_dense_pacing() -> None:
+    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert "gds prepare | produce | publish | status | qc | voice | thumb | analytics | doctor" in agents
+    assert "40–55 s" in agents
+    assert "3,8 syll/s" in agents and "2,6 syll/s" in agents
+    assert "0,35–0,70 s" in agents
+
+
+def test_qc_help_lists_preflight_frames(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(sys, "argv", ["gds qc", "--help"])
+    with pytest.raises(SystemExit) as excinfo:
+        deliverable.main()
+    assert excinfo.value.code == 0
+    assert "--preflight-frames" in capsys.readouterr().out
+
+
 def test_install_speechcpp_logs_actual_sha_on_mismatch() -> None:
     script = (ROOT / "scripts" / "install_speechcpp.sh").read_text(encoding="utf-8")
     assert "SHA-256 invalide pour ${asset}" in script

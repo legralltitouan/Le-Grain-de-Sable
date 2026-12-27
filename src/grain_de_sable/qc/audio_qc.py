@@ -3,7 +3,10 @@
 
 Detecte les defauts qui ont deja gache des shorts :
   - coupure totale du son (voix + musique + bruitages a zero, sous -50 dB) pendant 0,3 s ou plus ;
-  - fin trop longue sans voix : derniere ligne de narration terminee plus de 3,8 s avant la fin ;
+  - fin trop longue sans voix : derniere ligne de narration terminee plus de 0,9 s avant la fin
+    (coupe nette 0,35-0,70 s visee pour favoriser le replay/loop) ;
+  - rythme Short : voix tardive (> 0,25 s), pauses inter-lignes trop longues ou trop nombreuses,
+    voix active < 78 % hors queue ;
   - pauses trop fortes : musique/bruitages presque aussi forts que la voix entre deux lignes
     (la musique doit rester au moins 5,5 dB sous le niveau moyen de la voix dans les pauses) ;
   - bruitages de transition repetes, identiques ou trop forts (run 8 : la meme raclette + whoosh sur
@@ -26,6 +29,7 @@ import argparse
 import json
 import math
 import re
+import statistics
 import subprocess
 import sys
 from array import array
@@ -39,19 +43,31 @@ from . import media_context
 
 NOISE_DB = -50.0  # seuil de silence numerique (coupure totale)
 MIN_GAP_S = 0.3  # duree minimale d'une coupure totale signalee
-MAX_TAIL_S = 3.8  # queue maximale apres la fin de la derniere ligne de voix
+MAX_TAIL_S = 0.9  # queue maximale apres la fin de la derniere ligne de voix
+TAIL_TARGET_MIN_S = 0.35  # cible prompt : coupe nette 0,35-0,70 s apres le dernier mot
+TAIL_TARGET_MAX_S = 0.70
 TAIL_TOLERANCE_S = 0.6  # on ignore une extinction naturelle dans les derniers 0,6 s
 MIN_GAP_DROP_DB = 5.5  # niveau des pauses au moins 5,5 dB sous le niveau moyen de la voix
-MIN_PAUSE_S = 0.35  # on ne mesure que les pauses d'au moins 0,35 s
+MIN_PAUSE_S = 0.2  # on mesure les pauses inter-lignes d'au moins 0,20 s (rythme dense)
 SILENCE_FLOOR_DB = -91.0  # plancher dBFS (proche du -91 dB de ffmpeg volumedetect)
 TRUE_PEAK_MAX_DBTP = -1.0  # true peak maximal (marge avant reencodage AAC YouTube)
 
-# Debit de parole (syllabes par seconde) : voix naturelle et expressive (echantillons valides) :
-# narration ~4,2-5,0, tons poses (suspense, murmure, doux) ~2,8-4,2, pauses des virgules comprises.
-VOICE_MIN_MEDIAN_SPS = 3.0  # debit median minimal accepte
-VOICE_MIN_LINE_SPS = 1.6  # aucune ligne sous ce debit
+# Debit de parole (syllabes par seconde) : rythme Short dynamique.
+# Cible prompt : 4,2-4,8 syl/s ; le validateur exige les planchers ci-dessous.
+VOICE_MIN_MEDIAN_SPS = 3.8  # debit median minimal accepte
+VOICE_TARGET_MIN_SPS = 4.2  # cible prompt (injectee)
+VOICE_TARGET_MAX_SPS = 4.8
+VOICE_MIN_LINE_SPS = 2.6  # aucune ligne sous ce debit
 VOICE_MAX_LINE_SPS = 6.4  # au-dela : trop rapide
 VOICE_MAX_LINE_S = 6.0  # aucune ligne de plus de 6,0 s
+
+# Rythme Short : accroche immediate, pauses courtes, voix dense.
+MAX_START_DELAY_S = 0.25  # debut de voix de la ligne 1 au plus tard
+MAX_MEDIAN_GAP_S = 0.35  # pause mediane inter-lignes maximale
+MAX_GAP_S = 0.80  # pause inter-lignes maximale
+LONG_GAP_S = 0.50  # seuil d'une pause "longue"
+MAX_LONG_GAPS = 1  # au plus 1 pause > 0,50 s
+MIN_ACTIVE_VOICE_RATIO = 0.78  # voix active / (derniere fin - premiere voix), hors queue
 
 # Bruitages de transition (run 8 : la meme raclette + whoosh sur les 14 transitions du film, RMS au
 # niveau de la voix et +8 dB au-dessus de la musique des pauses). Regles du brief 2.3 / 4.4.
@@ -252,6 +268,66 @@ def speech_end(events_path: Path) -> float | None:
     return max((line["end"] for line in lines), default=None)
 
 
+def pacing_check(lines: list[dict]) -> tuple[list[str], dict]:
+    """Controles bloquants de rythme Short (debut voix, pauses, voix active hors queue)."""
+    info: dict[str, Any] = {"checked": False}
+    if not lines:
+        return [], info
+    ordered = sorted(lines, key=lambda e: float(e["start"]))
+    first_start = max(0.0, float(ordered[0]["start"]))
+    last_end = max(float(e["end"]) for e in ordered)
+    gaps = [max(0.0, float(b["start"]) - float(a["end"])) for a, b in zip(ordered, ordered[1:])]
+    median_gap = float(statistics.median(gaps)) if gaps else 0.0
+    max_gap = max(gaps, default=0.0)
+    long_gaps = [g for g in gaps if g > LONG_GAP_S + 1e-6]
+    active_s = sum(max(0.0, float(e["end"]) - float(e["start"])) for e in ordered)
+    span = last_end - first_start
+    active_ratio = active_s / span if span > 1e-6 else 0.0
+    info = {
+        "checked": True,
+        "first_line_start_s": round(first_start, 3),
+        "median_gap_s": round(median_gap, 3),
+        "max_gap_s": round(max_gap, 3),
+        "long_gaps": len(long_gaps),
+        "active_voice_s": round(active_s, 3),
+        "active_ratio": round(active_ratio, 3),
+        "max_start_delay_s": MAX_START_DELAY_S,
+        "max_median_gap_s": MAX_MEDIAN_GAP_S,
+        "max_gap_s_limit": MAX_GAP_S,
+        "long_gap_s": LONG_GAP_S,
+        "max_long_gaps": MAX_LONG_GAPS,
+        "min_active_ratio": MIN_ACTIVE_VOICE_RATIO,
+    }
+    errors: list[str] = []
+    if first_start > MAX_START_DELAY_S + 1e-6:
+        errors.append(
+            f"debut de voix tardif : premiere ligne a {first_start:.2f} s (max {MAX_START_DELAY_S} s) — "
+            "la voix doit demarrer des l'accroche (0,05-0,15 s vise)"
+        )
+    if gaps:
+        if median_gap > MAX_MEDIAN_GAP_S + 1e-6:
+            errors.append(
+                f"pauses inter-lignes trop longues : mediane {median_gap:.2f} s (max {MAX_MEDIAN_GAP_S} s) — "
+                "garde un rythme dense"
+            )
+        if max_gap > MAX_GAP_S + 1e-6:
+            errors.append(
+                f"pause inter-lignes trop longue : {max_gap:.2f} s (max {MAX_GAP_S} s) — "
+                "coupe ou raccourcis la ligne suivante"
+            )
+        if len(long_gaps) > MAX_LONG_GAPS:
+            errors.append(
+                f"trop de pauses > {LONG_GAP_S} s : {len(long_gaps)} (max {MAX_LONG_GAPS}) — "
+                "reserve un seul silence dramatique"
+            )
+    if active_ratio < MIN_ACTIVE_VOICE_RATIO - 1e-6:
+        errors.append(
+            f"voix trop peu dense : {active_ratio:.0%} de voix active hors queue "
+            f"(min {MIN_ACTIVE_VOICE_RATIO:.0%}) — reduis les blancs entre les lignes"
+        )
+    return errors, info
+
+
 def shot_starts(events_path: Path | None) -> list[float]:
     """Debuts des plans apres le premier (evenements 'shot' de n >= 2, t > 0), tries."""
     if not events_path or not Path(events_path).is_file():
@@ -448,7 +524,7 @@ def mean_volume_db(audio: Path, start: float, dur: float) -> float | None:
 def gap_loudness(
     audio: Path, lines: list[dict], *, samples: array | None = None, sr: int = media_context.AUDIO_SR
 ) -> dict:
-    """Compare le niveau des pauses (entre deux lignes) a celui de la voix.
+    """Compare le niveau des pauses (entre deux lignes, >= MIN_PAUSE_S) a celui de la voix.
 
     Moyenne energetique ponderee par la duree (B4) sur le PCM decode une seule fois (B4 : plus
     d'invocation ffmpeg volumedetect par fenetre). Retourne {'speech_db', 'gap_db', 'gap_drop_db', 'gaps'}.
@@ -583,14 +659,17 @@ def analyze(
     last_end = max((line["end"] for line in lines), default=None)
     tail = round(duration - last_end, 2) if (last_end is not None and duration) else None
     loud = gap_loudness(audio, lines, samples=samples)
+    pacing_errors, pacing_info = pacing_check(lines)
     errors: list[str] = []
     for s, e in gaps:
         errors.append(f"coupure totale du son de {s:.2f} s a {e:.2f} s ({e - s:.2f} s sans voix, musique ni bruitage)")
     if tail is not None and tail > MAX_TAIL_S:
         errors.append(
             f"fin trop longue sans voix : derniere ligne terminee a {last_end:.2f} s, "
-            f"film de {duration:.2f} s (queue de {tail:.1f} s, max {MAX_TAIL_S} s)"
+            f"film de {duration:.2f} s (queue de {tail:.1f} s, max {MAX_TAIL_S} s ; vise "
+            f"{TAIL_TARGET_MIN_S:.2f}-{TAIL_TARGET_MAX_S:.2f} s pour le replay/loop)"
         )
+    errors.extend(pacing_errors)
     if loud["gap_drop_db"] is not None and loud["gap_drop_db"] > -MIN_GAP_DROP_DB:
         errors.append(
             f"musique/trop fort dans les pauses : niveau moyen des pauses {loud['gap_db']} dB contre "
@@ -604,6 +683,8 @@ def analyze(
         "last_line_end_s": round(last_end, 3) if last_end is not None else None,
         "speech_tail_s": tail,
         "max_tail_s": MAX_TAIL_S,
+        "tail_target_s": [TAIL_TARGET_MIN_S, TAIL_TARGET_MAX_S],
+        "pacing": pacing_info,
         "noise_db": NOISE_DB,
         "min_gap_s": MIN_GAP_S,
         "speech_db": loud["speech_db"],

@@ -51,10 +51,17 @@ def test_number_to_french_direct() -> None:
         ("1ère fois", "première fois"),
         ("Pierre & Paul", "Pierre et Paul"),
         ("Mary Celeste", "Mari Celeste"),
+        ("Dei Gratia", "Deï Gratia"),
     ],
 )
 def test_tts_text_rules(text: str, fragment: str) -> None:
     assert fragment in tnf.tts_text(text)
+
+
+def test_dei_gratia_pronunciation_is_coherent() -> None:
+    assert tnf.tts_text("Dei Gratia") == "Deï Gratia."
+    assert tnf.asr_expected("Dei Gratia") == "dei gratia"
+    assert tnf.similarity("Dei Gratia", "Deï Gratia") == 1.0
 
 
 def test_no_split_of_large_numbers_bug() -> None:
@@ -110,6 +117,8 @@ def test_deliveries_single_source_and_speed_ranges() -> None:
     assert deliveries.delivery_problem("vivian", "peur") is None
     assert deliveries.SPEED_MIN == 0.9
     assert deliveries.SPEED_MAX == 1.25
+    assert deliveries.DEFAULT_SPEED == 1.10
+    assert deliveries.SPEED_MIN <= deliveries.DEFAULT_SPEED <= deliveries.SPEED_MAX
     assert deliveries.speed_problem(1.25) is None
     assert deliveries.speed_problem(0.85) is not None
     assert deliveries.speed_problem(1.33) is not None

@@ -55,12 +55,24 @@ def test_thresholds_come_from_real_code_and_config(tmp_path: Path) -> None:
         "{{SPEED_HARD_MAX}}": f"{deliveries.SPEED_HARD_MAX:g}",
         "{{SPEED_WARN}}": f"{deliveries.SPEED_WARN:g}",
         "{{SPEED_FAIL}}": f"{deliveries.SPEED_FAIL:g}",
+        "{{SPEED_DEFAULT}}": f"{deliveries.DEFAULT_SPEED:g}",
         "{{VOICE_MEDIAN_MIN_SPS}}": f"{audio_qc.VOICE_MIN_MEDIAN_SPS:g}",
+        "{{VOICE_TARGET_MIN_SPS}}": f"{audio_qc.VOICE_TARGET_MIN_SPS:g}",
+        "{{VOICE_TARGET_MAX_SPS}}": f"{audio_qc.VOICE_TARGET_MAX_SPS:g}",
         "{{VOICE_LINE_MIN_SPS}}": f"{audio_qc.VOICE_MIN_LINE_SPS:g}",
         "{{VOICE_LINE_MAX_SPS}}": f"{audio_qc.VOICE_MAX_LINE_SPS:g}",
         "{{VOICE_LINE_MAX_S}}": f"{audio_qc.VOICE_MAX_LINE_S:g}",
         "{{PAUSE_MIN_DROP_DB}}": f"{audio_qc.MIN_GAP_DROP_DB:g}",
+        "{{PAUSE_MEASURE_MIN_S}}": f"{audio_qc.MIN_PAUSE_S:g}",
         "{{MAX_TAIL_S}}": f"{audio_qc.MAX_TAIL_S:g}",
+        "{{TAIL_TARGET_MIN_S}}": f"{audio_qc.TAIL_TARGET_MIN_S:g}",
+        "{{TAIL_TARGET_MAX_S}}": f"{audio_qc.TAIL_TARGET_MAX_S:g}",
+        "{{MAX_START_DELAY_S}}": f"{audio_qc.MAX_START_DELAY_S:g}",
+        "{{MAX_MEDIAN_GAP_S}}": f"{audio_qc.MAX_MEDIAN_GAP_S:g}",
+        "{{MAX_GAP_S}}": f"{audio_qc.MAX_GAP_S:g}",
+        "{{LONG_GAP_S}}": f"{audio_qc.LONG_GAP_S:g}",
+        "{{MAX_LONG_GAPS}}": str(audio_qc.MAX_LONG_GAPS),
+        "{{MIN_ACTIVE_VOICE_PCT}}": f"{round(audio_qc.MIN_ACTIVE_VOICE_RATIO * 100):g}",
         "{{TOTAL_SILENCE_DB}}": f"{audio_qc.NOISE_DB:g}",
         "{{MIN_GAP_S}}": f"{audio_qc.MIN_GAP_S:g}",
         "{{TSFX_TOL_S}}": f"{audio_qc.TRANSITION_SHOT_TOL_S:g}",
@@ -83,7 +95,29 @@ def test_thresholds_come_from_real_code_and_config(tmp_path: Path) -> None:
         assert mapping.get(placeholder) == value, placeholder
         assert value in text, f"valeur {value!r} de {placeholder} absente du prompt"
     # Les valeurs cles des Lots 4-8 sont bien presentes dans le prompt rendu.
-    for token in ("bt709", "-15.5", "-12.5", "-1 dBTP", "1.32", "0.86", "0.93", "0.72", "gds qc"):
+    for token in (
+        "bt709",
+        "-15.5",
+        "-12.5",
+        "-1 dBTP",
+        "1.32",
+        "0.86",
+        "0.93",
+        "0.72",
+        "gds qc",
+        "40–55",
+        "3.8",
+        "2.6",
+        "0.25",
+        "0.8",
+        "78 %",
+        "preflight-frames",
+        "SMIL",
+        "fillRect(-200, -200, 1480, 2320)",
+        "22 %",
+        "140 px",
+        "1 brouillon + 1 rendu final maximum",
+    ):
         assert token in text, token
 
 
@@ -102,6 +136,18 @@ def test_agents_md_has_core_invariants() -> None:
         "1.32",
         "published_summary.txt",
         "gds qc",
+        "analytics",
+        "40–55",
+        "t = 0.0 s",
+        "0,05–0,15 s",
+        "3,8 syll/s",
+        "2,6 syll/s",
+        "0,25 s",
+        "0,35 s",
+        "0,80 s",
+        "78 %",
+        "0,35–0,70 s",
+        "0,9 s",
     ):
         assert token in agents, token
     for token in ("asr_report.json", "pause_report.json", "0.72", "0.86", "0.93", "DONE", "FAILED"):

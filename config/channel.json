@@ -28,16 +28,16 @@
     "height": 1920,
     "fps": 24,
     "allowed_fps": [24, 30],
-    "duration_target_s": 58,
-    "duration_min_s": 48,
-    "duration_max_s": 63
+    "duration_target_s": 48,
+    "duration_min_s": 40,
+    "duration_max_s": 55
   },
   "voice": {
     "engine": "qwen",
     "model": "qwen3-tts-1.7b",
     "voice": "ryan",
     "language": "fr",
-    "speed": 1.0,
+    "speed": 1.1,
     "rate": 0,
     "gap_s": 0.3,
     "instruct": "Speak fluent standard French with a natural French accent, clear articulation, expressive film narration. Never speak English.",

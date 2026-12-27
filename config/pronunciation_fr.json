@@ -20,6 +20,6 @@
   ],
   "proper_names": [
     {"pattern": "(?i)\\bMary Celeste\\b", "replacement": "Mari Celeste"},
-    {"pattern": "(?i)\\bDei Gratia\\b", "replacement": "Déi Gratsia"}
+    {"pattern": "(?i)\\bDei Gratia\\b", "replacement": "Deï Gratia"}
   ]
 }

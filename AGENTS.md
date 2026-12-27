@@ -1,6 +1,6 @@
 # AGENTS.md — Le Grain de Sable
 
-Ce depot produit automatiquement un YouTube Short par run (~60 s, vertical 1080x1920, francais).
+Ce depot produit automatiquement un YouTube Short dense par run (40–55 s, vertical 1080x1920, francais).
 Ce fichier donne les **invariants durs**. Le brief operationnel du run est `work/<run_id>/TASK.md`
 (genere depuis `prompts/freebuff_task.md`) ; l'historique des retours est dans `docs/POSTMORTEMS.md`.
 
@@ -34,7 +34,7 @@ Ce fichier donne les **invariants durs**. Le brief operationnel du run est `work
 
 ## Outils (`gds`, ex-`scripts/*.py`)
 
-- `gds prepare | produce | publish | status | qc | voice | thumb | doctor` (`gds --help`).
+- `gds prepare | produce | publish | status | qc | voice | thumb | analytics | doctor` (`gds --help`).
 - `gds qc --run-dir work/<run_id>` : validation finale bloquante (format, duree, `bt709`, loudness
   `[-15.5, -12.5]` LUFS, true peak `<= -1.0` dBTP, son, voix, ASR/pauses a jour par hash, mix, mouvement,
   revue, meta, miniature, doublons, conformite mp4/HTML).
@@ -48,9 +48,11 @@ Ce fichier donne les **invariants durs**. Le brief operationnel du run est `work
 
 ## Regles de mise en scene
 
-- **Rythme rapide** : 12–20 plans, changement visuel toutes les 1,5–2,5 s, accroche en 1,5 s, transitions
-  variees, >= 5 mouvements de camera, micro-animations permanentes. Chaque plan = un tableau different qui
-  bouge (>= 10 tableaux distincts) ; film lisible des la premiere image (`t0`).
+- **Rythme rapide et accroche immediate** : duree dense 40–55 s, 12–20 plans, changement visuel toutes les
+  1,5–2,5 s, transitions variees, >= 5 mouvements de camera, micro-animations permanentes. Titre **complet**
+  visible des `t = 0.0 s` (jamais mot par mot sur 1 s), voix des 0,05–0,15 s, phrase choc en <= 2,5 s, impact
+  visuel et sonore immediat. Chaque plan = un tableau different qui bouge (>= 10 tableaux distincts) ; film
+  lisible des la premiere image (`t0`) ; dis a l'oral les chiffres/faits chocs affiches a l'ecran.
 - **Aucun HUD fixe** : pas de date/lieu/compteur permanent ni « PIECE 06 ». Dates/lieux seulement en cartons
   animes, 1–2 fois. Instrument natif du style tolere s'il est clair (titre en francais, valeur reelle +
   comparaison), vrai d'un plan a l'autre et bref (2,5–3 s a chaque changement d'echelle) ; sinon absent.
@@ -61,15 +63,18 @@ Ce fichier donne les **invariants durs**. Le brief operationnel du run est `work
 - **Sous-titres mot-a-mot dynamiques** : design exact du demo (pas de surlignage invente), mot actif par
   couleur ou fin trait (jamais de boite translucide), >= 44 px, zone sure x 80–1000 / y 1050–1620, ligne de
   base stable y ≈ 1440–1500 (+/- 30 px), jamais au milieu, chaque replique visible >= 1,8 s.
-- **Voix Qwen3-TTS** : `ryan` narrateur ; `vivian` 2–4 repliques courtes femme ; jamais `aiden`. 1–2 phrases
-  courtes par ligne (1,5–5 s, max 6 s), virgules/points conserves, `--rate 0`, `speed` 0,9–1,25 (plafond 1,28,
-  refus > 1.32). Modes interdits avec `ryan` : `grave`, `murmure`, `peur`, `urgence` ; `murmure`/`peur` reserves
-  a `vivian`. 3 prises, ASR prise >= 0.93, rapport ASR >= 0.86, trou >= 1,5 s = `choppy`. Rapports
-  `film/voice/asr_report.json` et `pause_report.json` obligatoires et a jour (hash WAV verifies). Debit median
-  >= 3,0 syll/s, aucune ligne < 1,6 syll/s ni > 6,0 s.
+- **Voix Qwen3-TTS** : une seule voix principale coherente par Short (`ryan` narrateur ; `vivian` seulement
+  pour un vrai dialogue/citation explicite, jamais une phrase isolee) ; jamais `aiden`. 1–2 phrases courtes par
+  ligne (1,5–5 s, max 6 s), virgules/points conserves, `--rate 0`, vitesse par defaut 1.10 (`speed` 0,9–1,25,
+  plafond 1,28, refus > 1.32). Modes interdits avec `ryan` : `grave`, `murmure`, `peur`, `urgence` ;
+  `murmure`/`peur` reserves a `vivian`. 3 prises, ASR prise >= 0.93, rapport ASR >= 0.86, trou >= 1,5 s =
+  `choppy`. Rapports `film/voice/asr_report.json` et `pause_report.json` obligatoires et a jour (hash WAV
+  verifies). Debit median >= 3,8 syll/s (cible 4,2–4,8), aucune ligne < 2,6 syll/s ni > 6,0 s ; debut de voix
+  <= 0,25 s, pauses medianes <= 0,35 s / max <= 0,80 s (au plus 1 > 0,50 s), voix active >= 78 % hors queue.
 - **Son** : voix > musique > foley ; musique >= 12 dB sous la voix pendant les lignes (validateur >= 11 dB),
   <= voix - 9 dB dans les pauses (validateur <= -8 dB), foley >= 5 dB sous la musique (validateur <= -3 dB
-  moyen). Jamais de coupure totale (< -50 dB >= 0,3 s) ; fin 1,5–2,5 s apres la derniere ligne (max 3,8 s).
+  moyen). Jamais de coupure totale (< -50 dB >= 0,3 s) ; fin : coupe nette 0,35–0,70 s apres le dernier mot
+  (max 0,9 s), idealement boucle vers l'accroche.
   Bruitages de transition rares et varies : <= 1 transition sur 3, jamais deux fois le meme, RMS <= musique des
   pauses + 3 dB, pic <= pic de la voix - 6 dB (`shot` dans `events.json`, `voice_peak_db` + `foley_events` dans
   `mix_report.json`). `mix.py` ecrit `out/mix_report.json`.

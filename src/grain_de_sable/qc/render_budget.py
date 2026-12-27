@@ -136,6 +136,14 @@ def main() -> int:
     if not (film / "index.html").is_file():
         print(f"pas d'index.html dans {film}", file=sys.stderr)
         return 2
+    from .deliverable import check_no_smil
+
+    smil = check_no_smil(film / "index.html")
+    if smil["errors"]:
+        for msg in smil["errors"]:
+            print(msg, file=sys.stderr)
+        print("render_budget: estimation refusee tant que les balises SMIL <animate...> restent", file=sys.stderr)
+        return 2
     lib = find_lemo_lib()
     if lib is None:
         print("Lemo-Opuscar introuvable (LEMO_LIB ou ~/lemo-opuscar)", file=sys.stderr)

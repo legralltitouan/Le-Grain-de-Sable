@@ -5,7 +5,7 @@ Usage :
   gds voice --lines voice/lines.json --out voice \
   (ou python3 -m grain_de_sable.voice.tts --lines voice/lines.json --out voice)
       [--voice ryan] [--model qwen3-tts-1.7b] [--language fr] [--instruct "..."] \
-      [--speed 1.0] [--gap 0.28] [--concat voice/narration.wav] \
+      [--speed 1.10] [--gap 0.28] [--concat voice/narration.wav] \
       [--seed 42] [--threads 4] [--force]
 
 lines.json : [{"id": "l01", "text": "...", "say": "texte prononce (optionnel)",
@@ -19,8 +19,8 @@ lines.json : [{"id": "l01", "text": "...", "say": "texte prononce (optionnel)",
   par defaut (les tons poses ralentissent legerement : 0.95-0.96). Les modes `grave` et `urgence`
   sont retires ; `murmure` et `peur` sont interdits avec `ryan` (trop lents/robotiques, retour du
   25/12) et reserves a `vivian` — le script refuse la ligne.
-- `speed` : vitesse demandee (atempo ffmpeg, hauteur conservee ; de 0.9 a 2.0). Surcharge la vitesse
-  du preset ; `--speed` multiplie celle des presets.
+- `speed` : vitesse demandee (atempo ffmpeg, hauteur conservee ; de 0.9 a 1.25). Surcharge la vitesse
+  du preset ; `--speed` (defaut 1.10) multiplie celle des presets.
 - Debit : par defaut `--rate 0` = pas de calage force ; le modele garde son rythme naturel et les
   pauses des virgules et des points (style des echantillons de voix valides : narration, suspense,
   murmure, doux). Mettre `--rate 4.8` (ou autre) pour ramener les lignes vers ce debit en
@@ -62,6 +62,7 @@ from ..common.paths import MissingBinaryError, find_bin
 from ..qc.audio_qc import count_syllables
 from . import vad as _vad
 from .deliveries import (
+    DEFAULT_SPEED,
     DEFAULT_VOICE,
     DELIVERIES,
     QWEN_VOICES,
@@ -296,8 +297,8 @@ def main() -> int:
     ap.add_argument(
         "--speed",
         type=float,
-        default=float(os.environ.get("TTS_SPEED", "1.0")),
-        help=f"multiplicateur de vitesse des presets ({SPEED_MIN}-{SPEED_MAX} ; 1.0 = rythme du modele)",
+        default=float(os.environ.get("TTS_SPEED", str(DEFAULT_SPEED))),
+        help=f"multiplicateur de vitesse des presets ({SPEED_MIN}-{SPEED_MAX} ; defaut {DEFAULT_SPEED} = rythme Short dense)",
     )
     ap.add_argument(
         "--rate",
