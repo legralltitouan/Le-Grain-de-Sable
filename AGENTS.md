@@ -1,6 +1,6 @@
 # AGENTS.md — Le Grain de Sable
 
-Ce depot produit automatiquement un YouTube Short dense par run (40–55 s, vertical 1080x1920, francais).
+Ce depot produit automatiquement un YouTube Short dense par run (40–55 s, cible 48 s, vertical 1080x1920, francais).
 Ce fichier donne les **invariants durs**. Le brief operationnel du run est `work/<run_id>/TASK.md`
 (genere depuis `prompts/freebuff_task.md`) ; l'historique des retours est dans `docs/POSTMORTEMS.md`.
 
@@ -72,8 +72,8 @@ Ce fichier donne les **invariants durs**. Le brief operationnel du run est `work
   retenus (`journal_tv`, `twist_sec`, `indigne`, `boucle_finale`, `confident_calme`). 1–2 phrases courtes par
   ligne (1,5–5 s, max 6 s), virgules/points conserves, `--rate 0`, vitesse par defaut 1.10 (`speed` 1,05–1,25,
   plafond 1,28, refus > 1.32). Noms propres/villes anglophones : phonetique FR dans `say` + `asr` (regles
-  `config/pronunciation_fr.json`, ex. Seattle -> Siateul, Yale -> Yeïl). 3 prises, ASR prise >= 0.93, rapport ASR >= 0.86,
-  trou >= 1,5 s = `choppy` ; prise avec rire/bruit parasite en fin d'ASR ecartee. Rapports
+  `config/pronunciation_fr.json`, ex. Seattle -> Siateul, Yale -> Yeïl). 3 prises, ASR prise >= 0.93, rapport ASR >= 0.86 ;
+  prise avec rire/bruit parasite en fin d'ASR ecartee. Rapports
   `film/voice/asr_report.json` et `pause_report.json` obligatoires et a jour (hash WAV verifies). Debit median
   >= 3,8 syll/s (cible 4,2–4,8), aucune ligne < 2,6 syll/s ni > 6,0 s ; debut de voix <= 0,25 s, pauses medianes
   <= 0,35 s / max <= 0,80 s (au plus 1 > 0,50 s), voix active >= 78 % hors queue.

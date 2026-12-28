@@ -65,7 +65,7 @@ Alternative a `FREEBUFF_CREDENTIALS_JSON` : `FREEBUFF_AUTH_TOKEN` (le jeton seul
 
 | Variable | Defaut | Role |
 |---|---|---|
-| `SHORTS_DRY_RUN` | vide | `1` = tous les runs simulent, aucune publication |
+| `SHORTS_DRY_RUN` | vide | `1` = tous les runs simulent, aucune publication ; garder vide ou `0` pour que les crons publient réellement |
 | `FREEBUFF_EFFORT` | `Max` | niveau de raisonnement vise via `/reasoning` (repli sur le plus haut niveau du modele) |
 | `FREEBUFF_REQUIRE_EFFORT` | `0` | `1` = echec du run si le pied de page Freebuff n'affiche pas ce niveau |
 | `FREEBUFF_MODEL_PREFER` | `DeepSeek V4\.1 Flash(?!\s*Efficient)` | regex du modele attendu (pied de page du chat et cartes `/model`) |
@@ -86,6 +86,7 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
   | `0 13 * * *` | 14:00 | 15:00 | filet de sécurité n°2 (démarre toujours avant 16:00 Paris) |
 
   GitHub Actions cron est en UTC : l'heure de Paris décale d'une heure entre l'hiver et l'été (DST).
+- Pour que les crons publient réellement, garder `SHORTS_DRY_RUN` absent ou à `0` (avec `1`, tous les runs, crons compris, restent en simulation).
 - La publication YouTube cible toujours **demain à 16:00 Europe/Paris** (calculé exactement avec `ZoneInfo("Europe/Paris")` par `python -m grain_de_sable.orchestration.schedule`, sans décalage DST).
 - Onglet **Actions** -> **Shorts Factory** -> **Run workflow** :
   1. `style` : `auto` (prochain style de la rotation) ou choix dans la liste des **11 styles** ;
@@ -141,7 +142,7 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
   `hook_choc`, `doc_dynamique` ; presets bannis : `grave`, `murmure`, `peur`, `urgence`, `suspense`, `triste`
   et anciens tons ; `speed` entre 1.05 et 1.25, `pause_before` / `pause_after`). Noms propres/villes
   anglophones : phonetique FR dans `say` + `asr` (`config/pronunciation_fr.json`, ex. Seattle -> Siateul) ;
-  le validateur refuse une voix trop lente (debit median < 3,8 syll/s, ligne < 2,6 syll/s ou > 6,0 s).
+  le validateur refuse une voix trop lente (debit median < 3,8 syll/s, cible 4,2–4,8 ; ligne < 2,6 syll/s ou > 6,0 s) ou des pauses inter-lignes trop longues (mediane > 0,35 s, max > 0,80 s).
 - Les modeles Qwen sont telecharges par `scripts/install_speechcpp.sh --pull "qwen3-tts-1.7b qwen3-asr-0.6b"`
   et mis en cache (`~/.cache/speech.cpp`).
 

@@ -1,6 +1,6 @@
 # Le Grain de Sable — shorts YouTube automatisés (Freebuff + Lemo-Opuscar + Qwen3-TTS)
 
-Un pipeline complet pour produire et publier **un YouTube Short par jour** (~60 s, vertical 1080x1920, en
+Un pipeline complet pour produire et publier **un YouTube Short par jour** (40–55 s, cible 48 s, vertical 1080x1920, en
 français) sur des **faits divers et mystères documentés**, sans jamais refaire deux fois le même sujet.
 
 Dépôt : <https://github.com/legralltitouan/Le-Grain-de-Sable>
@@ -119,19 +119,20 @@ gds analytics --days 7
   `pause_before`/`pause_after` : 0 à 0.8 s. Noms propres/villes anglophones : phonétique FR dans `say` +
   `asr` (règles `config/pronunciation_fr.json`, ex. Seattle -> Siateul).
 - **Naturel, jamais pressé** : `--rate 0` par défaut (pas de calage forcé) ; virgules et points conservés
-  (pauses naturelles 0,2–0,8 s). 3 prises par ligne (`--takes 3`), ASR prise ≥ 0,93, rapport ASR ≥ 0,86,
-  trou ≥ 1,5 s = ligne `choppy` (`voice/pause_report.json`, bloquant) ; une prise dont l'ASR finit par un
-  rire/bruit parasite (`ha ha`, `haha`, `rire`) est écartée. Accélération plafonnée à x1.28
-  (`--max-speed`), refus au-delà de x1.32. Débit validé : médiane ≥ 3,8 syll/s (cible 4,2–4,8), ligne
-  ≥ 2,6 syll/s, ≤ 6,0 s (`gds qc`).
+  (pauses naturelles 0,2–0,8 s). 3 prises par ligne (`--takes 3`), ASR prise ≥ 0,93, rapport ASR ≥ 0,86 ;
+  une prise dont l'ASR finit par un rire/bruit parasite (`ha ha`, `haha`, `rire`) est écartée. Accélération
+  plafonnée à x1.28 (`--max-speed`), refus au-delà de x1.32. Débit validé : médiane ≥ 3,8 syll/s (cible
+  4,2–4,8), ligne ≥ 2,6 syll/s, ≤ 6,0 s ; pauses inter-lignes : médiane ≤ 0,35 s, max ≤ 0,80 s (au plus 1
+  > 0,50 s) (`gds qc`).
 - **Sorties** : `<id>.wav`, `dur.json`, `narration.wav`, `narration.json`, `pause_report.json` ;
   `asr_report.json` (avec SHA-256 de chaque WAV, relance après toute régénération).
 
 ## Miniature et contrat de livrable (`work/<id>/deliverable/`)
 
-- `short.mp4` : H.264/yuv420p, **bt709**, 1080x1920, 24 ou 30 fps, AAC, 48–63 s, loudness
+- `short.mp4` : H.264/yuv420p, **bt709**, 1080x1920, 24 ou 30 fps, AAC, **40–55 s** (cible 48 s), loudness
   **[-15.5, -12.5] LUFS** (cible -14), **true peak ≤ -1.0 dBTP**, pas de noir ≥ 1 s, aucune coupure totale
-  (≥ 0,3 s sous -50 dB), dernière ligne de voix ≤ 3,8 s avant la fin.
+  (≥ 0,3 s sous -50 dB), dernière ligne de voix ≤ 0,9 s avant la fin (coupe nette 0,35–0,70 s visée), pauses
+  inter-lignes : médiane ≤ 0,35 s, max ≤ 0,80 s (au plus 1 > 0,50 s).
 - `thumbnail.jpg` : **1080x1920** JPEG < 2 Mo, **image peinte dédiée du sujet dans le style, sans texte ni
   assombrissement** (pas une capture du film) ; `thumbnail.json` = `art`, `style`, `subject`, `scene`.
   Source `film/thumb/thumbnail_art.png` + `thumb.js`, finalisée par `gds thumb`. Si l'API refuse une

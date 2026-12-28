@@ -54,7 +54,7 @@ on:
           - public
           - unlisted
           - private
-        default: public
+        default: private
       force_run:
         description: "🔁 Forcer le run meme si une video a deja ete publiee aujourd'hui"
         type: boolean
