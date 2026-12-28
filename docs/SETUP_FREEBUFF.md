@@ -7,10 +7,10 @@ Le CLI Freebuff (`npm install -g freebuff`) est **interactif uniquement** : pas 
 doc officielle). La seule facon fiable de l'automatiser aujourd'hui est de le piloter dans un
 terminal virtuel. Le pipeline utilise donc **tmux** :
 
-1. `scripts/seed_freebuff_ci.py` ecrit `~/.config/manicode/credentials.json` depuis le secret
-   `FREEBUFF_CREDENTIALS_JSON` et `settings.json` (onboarding deja vu).
+1. `python -m grain_de_sable.agents.freebuff_creds seed` écrit `~/.config/manicode/credentials.json` depuis le
+   secret `FREEBUFF_CREDENTIALS_JSON` et `settings.json` (onboarding déjà vu).
 2. `freebuff --cwd <repo> --trust-agents` est lance dans une session tmux 220x50.
-3. Le pilote attend l'ecran de chat (`for history`) et lit le **pied de page du chat** (la ligne
+3. Le pilote attend l'écran de chat (`for history`) et lit le **pied de page du chat** (la ligne
    `<Modele> • <effort> · ... · /model to change · Chat: ...` ; les cartes du selecteur de modeles,
    du type `GPT-6 Luna • High ...` ou `Beam 1.0 · ...`, sont ignorees). Le modele attendu par defaut
    est **DeepSeek V4.1 Flash** (jamais la variante `Efficient`) ; `FREEBUFF_MODEL_PREFER` (regex)
@@ -24,11 +24,12 @@ terminal virtuel. Le pipeline utilise donc **tmux** :
    valide que la carte « DeepSeek V4.1 Flash ... • Max » si elle existe, sinon Echap (modele
    inchange, note dans le log). `FREEBUFF_REQUIRE_EFFORT=1` rend l'absence de Max bloquante,
    `FREEBUFF_EFFORT` vise un autre niveau, `FREEBUFF_REQUIRE_MODEL=0` desactive le controle de modele.
-4. Le pilote envoie une **consigne courte** (ASCII, ~400 caracteres) qui demande a l'agent de
-   lire `work/<run>/TASK.md` : un collage de 20 Ko est ignore sans message par la zone de saisie
-   du CLI. Il verifie que le texte apparait bien dans la saisie (sinon il le retape touche par
-   touche) avant d'appuyer sur Entree, puis attend un signe de demarrage (barre de statut
-   occupee, boite d'admission).
+4. Le pilote envoie une **consigne courte** (~400 caractères) qui demande à l'agent de lire
+   `work/<run>/TASK.md` : un collage de 20 Ko est ignoré sans message par la zone de saisie du CLI.
+   Sur le runner CI réel (`freebuff@0.2.39`), le collage tmux échoue en essai 1 et la frappe directe
+   (`send-keys -l`) réussit en essai 2 : le pilote tente donc la **frappe directe en essai 1** puis le
+   **collage en essai 2**. Il vérifie que le texte apparaît bien dans la saisie avant d'appuyer sur
+   Entrée, puis attend un signe de démarrage (barre de statut occupée, boîte d'admission).
 5. Le pilote repond aux **boites d'admission** et journalise leur texte complet :
    - `Enter: confirm and send` : Entree (demarrage normal) ;
    - `Enter: retry` : Entree, puis attentes croissantes (4 s -> 30 s max) entre les tentatives ;
@@ -49,15 +50,16 @@ terminal virtuel. Le pipeline utilise donc **tmux** :
    toutes les 30 s sont ecrites dans `logs/freebuff-transcript.log` (stdout du workflow + artefact).
    A la fin, le pilote envoie `/end-session` puis `/exit`.
 
-Limite : si le CLI change de libelles d'interface, ajuste les chaines dans `scripts/freebuff_ci.py`
+Limite : si le CLI change de libellés d'interface, ajuste les chaînes dans
+`src/grain_de_sable/agents/freebuff_tmux.py` et `src/grain_de_sable/agents/freebuff_patterns.json`
 (`wait_boot`, `reasoning_rows`, `force_effort`, `admission_box`). Le transcript complet du dernier run
-est dans l'artefact GitHub (`work/<run_id>/logs/freebuff-transcript.log`).
+reste local (`work/<run_id>/logs/freebuff-transcript.log`, expurgé et exclu de l'artefact GitHub).
 
 ## Recuperer le jeton Freebuff
 
 Le compte Freebuff stocke le jeton de session dans le trousseau du systeme (Windows Credential
 Manager / Keychain / Secret Service), pas en clair dans `credentials.json`. Le script
-`scripts/export_freebuff_creds.py` :
+`python -m grain_de_sable.agents.freebuff_creds export` (ou `scripts/cli/export_freebuff_creds.py`) :
 
 - lit `~/.config/manicode/credentials.json` ;
 - si `tokenStore=keychain`, lit le jeton via `Bun.secrets` (bun livre avec Freebuff Desktop),
@@ -65,8 +67,8 @@ Manager / Keychain / Secret Service), pas en clair dans `credentials.json`. Le s
 - ecrit `.secrets/freebuff-credentials.json` (gitignore), sans jamais afficher le jeton.
 
 ```sh
-python scripts/export_freebuff_creds.py          # ecrit .secrets/freebuff-credentials.json
-python scripts/export_freebuff_creds.py --check  # verifie seulement
+python -m grain_de_sable.agents.freebuff_creds export          # écrit .secrets/freebuff-credentials.json
+python -m grain_de_sable.agents.freebuff_creds export --check  # vérifie seulement
 ```
 
 Copie **tout le contenu** du fichier dans le secret GitHub `FREEBUFF_CREDENTIALS_JSON`.
@@ -92,7 +94,9 @@ Copie **tout le contenu** du fichier dans le secret GitHub `FREEBUFF_CREDENTIALS
 - **Fiabilite** : le workflow a `concurrency: shorts-publish` (pas deux runs en parallele), un
   budget agent de 5 h (job 6 h max) et le depot est public (4 vCPU, 16 Go RAM, minutes Actions
   illimitees ; aucun secret dans le code, seulement dans Secrets).
-- **Autres fournisseurs** : `scripts/agent_run.sh` accepte `AGENT_PROVIDER=opencode`
-  (`opencode run --standalone --model ...`) ou `kilo` (`kilo run --auto --model kilo-auto/free`),
-  et `auto` essaie Freebuff puis ces deux-là. Les deux ecrivent le meme contrat `DONE` /
-  `deliverable/` : tu peux ainsi combiner les quotas gratuits.
+- **Autres fournisseurs** : `gds produce` accepte `--provider opencode` (`opencode run --standalone
+  --model ...`) ou `kilo` (`kilo run --auto --model kilo-auto/free`), et `auto` essaie Freebuff puis ces
+  deux-là. Les deux écrivent le même contrat `DONE` / `FAILED` / `deliverable/` : tu peux ainsi combiner
+  les quotas gratuits.
+- **Codes de sortie** : `0` DONE, `1` échec/validation, `42` quota Freebuff épuisé, `43` timeout agent.
+  Dans `shorts.yml`, ils sont distingués dans `$GITHUB_STEP_SUMMARY` et l'issue `pipeline-alert`.

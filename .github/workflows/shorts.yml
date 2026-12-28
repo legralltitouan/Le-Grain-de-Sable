@@ -1,16 +1,18 @@
 name: Shorts Factory
 
-# Pipeline quotidien automatise :
-#   - 08:00 Paris (07:00 UTC hiver / 06:00 UTC ete) : lancement principal -> programme J+1 a 16:00 Paris
-#   - 12:00 Paris (11:00 UTC hiver / 10:00 UTC ete) : filet de securite n°1 (relance si rien publie aujourd'hui)
-#   - 15:00 Paris (14:00 UTC hiver / 13:00 UTC ete) : filet de securite n°2 (relance si rien publie aujourd'hui)
-# Note : GitHub Actions cron est en UTC ; on utilise 07:00, 11:00 et 14:00 UTC (heure d'hiver Paris).
-# En ete (CEST, UTC+2), cela correspond a 09:00, 13:00 et 16:00 Paris — la programmation J+1 16:00 Paris
-# est toujours calculee exactement avec le fuseau Europe/Paris par scripts/schedule_helper.py.
-
-# ESSAI (25/12/2026) : crons suspendus le temps de l'essai de la branche je_veux_que_tu et de la decision.
-# A reactiver ensuite : 0 7 * * * (~08h Paris), 0 11 * * * (~12h Paris), 0 14 * * * (~15h Paris).
+# Pipeline quotidien automatise (crons UTC ; Paris = Europe/Paris avec heure d'ete/hiver) :
+#   - 0 6 * * *  -> 07:00 Paris en hiver (CET, UTC+1) / 08:00 Paris en ete (CEST, UTC+2)
+#                  lancement principal -> programme J+1 a 16:00 Paris
+#   - 0 10 * * * -> 11:00 Paris en hiver / 12:00 Paris en ete : filet de securite n°1
+#   - 0 13 * * * -> 14:00 Paris en hiver / 15:00 Paris en ete : filet de securite n°2
+#                  (demarre toujours avant la cible de 16:00 Europe/Paris)
+# La programmation J+1 16:00 Paris est calculee exactement avec ZoneInfo("Europe/Paris") par
+# `python -m grain_de_sable.orchestration.schedule` (les crons GitHub Actions restent en UTC).
 on:
+  schedule:
+    - cron: "0 6 * * *"
+    - cron: "0 10 * * *"
+    - cron: "0 13 * * *"
   workflow_dispatch:
     inputs:
       style:
@@ -68,7 +70,7 @@ on:
         default: freebuff
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: shorts-publish
@@ -105,7 +107,7 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ]; then
             ARGS+=(--count-dry-run)   # en mode simulation (SHORTS_DRY_RUN=1), un dry-run du jour compte comme fait
           fi
-          OUT="$(python3 scripts/schedule_helper.py "${ARGS[@]}")"
+          OUT="$(PYTHONPATH=src python3 -m grain_de_sable.orchestration.schedule "${ARGS[@]}")"
           echo "$OUT"
           ALREADY="$(printf '%s\n' "$OUT" | grep -q 'ALREADY_DONE=true' && echo true || echo false)"
           if [ "${{ github.event_name }}" = "schedule" ] && [ "$ALREADY" = "true" ]; then
@@ -122,7 +124,7 @@ jobs:
         id: slot
         run: |
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.schedule_mode || 'demain-16h' }}" = "demain-16h" ]; then
-            python3 scripts/schedule_helper.py publish-at --hour 16 --minute 0 --days 1 --tz Europe/Paris
+            PYTHONPATH=src python3 -m grain_de_sable.orchestration.schedule publish-at --hour 16 --minute 0 --days 1 --tz Europe/Paris
           else
             echo "publish_at=" >> "$GITHUB_OUTPUT"
             echo "publish_at_local=immediat" >> "$GITHUB_OUTPUT"
@@ -143,8 +145,13 @@ jobs:
     needs: guard
     if: ${{ needs.guard.outputs.should_run == 'true' }}
     runs-on: ubuntu-latest
-    # Job 6 h max (limite GitHub) ; l'agent a un budget de 5 h (AGENT_TIMEOUT_SEC=18000),
-    # le reste couvre setup, validation (video_qc) et publication.
+    outputs:
+      produce_rc: ${{ steps.produce.outputs.exit_code }}
+    # Le job ecrit state/ (commit chore(state)) : seule permission en ecriture du workflow.
+    permissions:
+      contents: write
+    # Job 6 h max (limite GitHub) ; l'agent a un budget issu de config/channel.json
+    # (limits.agent_timeout_minutes * 60), le reste couvre setup, validation (video_qc) et publication.
     timeout-minutes: 360
 
     steps:
@@ -163,45 +170,78 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Lire config/versions.lock.env (versions verrouillees)
+        id: lock
+        run: |
+          set -euo pipefail
+          lock="config/versions.lock.env"
+          [ -f "$lock" ] || { echo "::error::$lock introuvable"; exit 1; }
+          get() { sed -n "s/^$1=//p" "$lock" | head -1; }
+          for key in LEMO_OPUSCAR_REPO LEMO_OPUSCAR_SHA LEMO_SAMPLES_BASE_URL \
+            LEMO_SAMPLE_VSCO2CE_SHA256 LEMO_SAMPLE_VCSL_SHA256 \
+            LEMO_SAMPLE_KARORYFER_SHA256 LEMO_SAMPLE_FREEPATS_SHA256 \
+            SPEECHCPP_VERSION SPEECHCPP_SHA_LINUX SPEECHCPP_SHA_MACOS \
+            SPEECHCPP_MODEL_QWEN3_TTS_1_7B_SHA256 SPEECHCPP_MODEL_QWEN3_ASR_0_6B_SHA256 \
+            FREEBUFF_VERSION FFMPEG_STATIC_URL FFMPEG_STATIC_SHA256; do
+            [ -n "$(get "$key")" ] || { echo "::error::$key absent de $lock"; exit 1; }
+          done
+          while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+              ''|'#'*) continue ;;
+            esac
+            echo "$line" >> "$GITHUB_ENV"
+          done < "$lock"
+          timeout_sec="$(python3 -c "import json; cfg=json.load(open('config/channel.json', encoding='utf-8')); print(int(cfg['limits']['agent_timeout_minutes']) * 60)")"
+          echo "AGENT_TIMEOUT_SEC=${timeout_sec}" >> "$GITHUB_ENV"
+          {
+            echo "lemo_sha=$(get LEMO_OPUSCAR_SHA)"
+            echo "speechcpp_version=$(get SPEECHCPP_VERSION)"
+            echo "ffmpeg_sha=$(get FFMPEG_STATIC_SHA256)"
+            echo "agent_timeout_sec=${timeout_sec}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Versions verrouillees chargees (agent_timeout=${timeout_sec}s)."
+
+      - name: Cache ffmpeg statique (verifie par SHA-256)
+        uses: actions/cache@v4
+        with:
+          path: ~/ffmpeg-static
+          key: ffmpeg-${{ runner.os }}-${{ steps.lock.outputs.ffmpeg_sha }}
+
       - name: Install system tools (ffmpeg 7+, tmux, unzip, polices)
         run: |
           set -euo pipefail
-          echo "::group::Dependances apt & ffmpeg"
+          echo "::group::Dependances apt"
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends tmux unzip xz-utils libnss3 libnspr4 libgbm1 libasound2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libpango-1.0-0 libcairo2 fonts-liberation || \
           sudo apt-get install -y -qq --no-install-recommends tmux unzip xz-utils libnss3 libnspr4 libgbm1 libasound2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libatk1.0-0 libatk-bridge2.0-0 libcups2 libpango-1.0-0 libcairo2 fonts-liberation
-          fetch_ok=0
-          for url in \
-            "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz" \
-            "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz"; do
-            for try in 1 2 3; do
-              rm -f /tmp/ffmpeg.tar.xz
-              if curl -fsSL --connect-timeout 20 --max-time 240 -o /tmp/ffmpeg.tar.xz "$url" && xz -t /tmp/ffmpeg.tar.xz; then
-                echo "ffmpeg telecharge : $url (essai $try)"
-                fetch_ok=1
-                break 2
-              fi
-              echo "::warning::telechargement ffmpeg invalide ($url, essai $try), nouvel essai"
-              sleep 5
-            done
-          done
-          if [ "$fetch_ok" != "1" ]; then echo "::error::impossible de telecharger une archive ffmpeg valide"; exit 1; fi
-          rm -rf /tmp/ffmpeg-static && mkdir -p /tmp/ffmpeg-static
-          tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ffmpeg-static --strip-components=1
-          FFMPEG_BIN="$(find /tmp/ffmpeg-static -type f -name ffmpeg | head -1)"
-          FFPROBE_BIN="$(find /tmp/ffmpeg-static -type f -name ffprobe | head -1)"
-          sudo install -m 755 "$FFMPEG_BIN" /usr/local/bin/ffmpeg
-          sudo install -m 755 "$FFPROBE_BIN" /usr/local/bin/ffprobe
+          echo "::endgroup::"
+          mkdir -p "$HOME/ffmpeg-static"
+          if [ -x "$HOME/ffmpeg-static/bin/ffmpeg" ] && [ -x "$HOME/ffmpeg-static/bin/ffprobe" ]; then
+            echo "ffmpeg statique restaure du cache."
+          else
+            echo "::group::Telechargement ffmpeg statique (SHA-256 verifie)"
+            tmp="$(mktemp -d)"
+            trap 'rm -rf "$tmp"' EXIT
+            curl -fsSL --retry 3 --connect-timeout 20 --max-time 300 -o "$tmp/ffmpeg.tar.xz" "$FFMPEG_STATIC_URL"
+            if ! echo "${FFMPEG_STATIC_SHA256}  $tmp/ffmpeg.tar.xz" | sha256sum -c -; then
+              echo "::error::SHA-256 ffmpeg different de FFMPEG_STATIC_SHA256=${FFMPEG_STATIC_SHA256} (URL ${FFMPEG_STATIC_URL})"
+              echo "sha256sum reel :"
+              sha256sum "$tmp/ffmpeg.tar.xz"
+              exit 1
+            fi
+            # Archive BtbN : <racine>/bin/{ffmpeg,ffprobe} -> $HOME/ffmpeg-static/bin/.
+            tar -xJf "$tmp/ffmpeg.tar.xz" -C "$HOME/ffmpeg-static" --strip-components=1
+            echo "::endgroup::"
+          fi
+          sudo install -m 755 "$HOME/ffmpeg-static/bin/ffmpeg" /usr/local/bin/ffmpeg
+          sudo install -m 755 "$HOME/ffmpeg-static/bin/ffprobe" /usr/local/bin/ffprobe
           ffmpeg -version | head -1
           tmux -V
-          echo "::endgroup::"
 
       - name: Install pipeline Python deps
-        run: python3 -m pip install --quiet --disable-pip-version-check -r requirements.txt
-
-      - name: Date (cache hebdomadaire)
-        id: date
-        run: echo "week=$(date -u +%Y-W%V)" >> "$GITHUB_OUTPUT"
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock
+          python3 -m pip install --quiet --no-deps -e .
 
       - name: Cache Lemo-Opuscar (bibliotheque + venv + Chromium)
         uses: actions/cache@v4
@@ -209,17 +249,17 @@ jobs:
           path: |
             ~/lemo-opuscar
             ~/.cache/ms-playwright
-          key: lemo-v2-${{ runner.os }}-${{ steps.date.outputs.week }}
-          restore-keys: lemo-v2-${{ runner.os }}-
+          key: lemo-v3-${{ runner.os }}-${{ steps.lock.outputs.lemo_sha }}
+          restore-keys: lemo-v3-${{ runner.os }}-
 
       - name: Cache modeles Qwen (TTS + ASR)
         uses: actions/cache@v4
         with:
           path: ~/.cache/speech.cpp
-          key: speechcpp-${{ env.TTS_MODEL }}-${{ env.ASR_MODEL }}-v1
-          restore-keys: speechcpp-
+          key: speechcpp-${{ runner.os }}-${{ env.TTS_MODEL }}-${{ env.ASR_MODEL }}-${{ steps.lock.outputs.speechcpp_version }}
+          restore-keys: speechcpp-${{ runner.os }}-${{ env.TTS_MODEL }}-${{ env.ASR_MODEL }}-
 
-      - name: Install Lemo-Opuscar (coeur)
+      - name: Install Lemo-Opuscar (coeur, commit epingle)
         run: |
           echo "::group::Setup Lemo-Opuscar"
           bash scripts/setup_lemo_ci.sh
@@ -234,7 +274,8 @@ jobs:
       - name: Install Freebuff CLI
         if: ${{ (inputs.agent_provider || 'freebuff') == 'freebuff' || (inputs.agent_provider || 'freebuff') == 'auto' || github.event_name == 'schedule' }}
         run: |
-          npm install -g freebuff@latest
+          : "${FREEBUFF_VERSION:?FREEBUFF_VERSION absent de config/versions.lock.env}"
+          npm install -g "freebuff@${FREEBUFF_VERSION}"
           freebuff --version
 
       - name: Seed Freebuff credentials (secret -> ~/.config/manicode)
@@ -246,7 +287,7 @@ jobs:
           FREEBUFF_FINGERPRINT_ID: ${{ secrets.FREEBUFF_FINGERPRINT_ID }}
           FREEBUFF_FINGERPRINT_HASH: ${{ secrets.FREEBUFF_FINGERPRINT_HASH }}
           FREEBUFF_PRESET_EFFORTS: ${{ vars.FREEBUFF_PRESET_EFFORTS }}
-        run: python3 scripts/seed_freebuff_ci.py
+        run: python3 -m grain_de_sable.agents.freebuff_creds seed
 
       - name: Prepare production run (TASK.md)
         id: prep
@@ -254,15 +295,15 @@ jobs:
           TOPIC: ${{ inputs.topic }}
           STYLE: ${{ inputs.style }}
         run: |
-          args=(prepare --mode ci)
+          args=(--mode ci)
           if [ -n "${TOPIC:-}" ]; then args+=(--topic "$TOPIC"); fi
           if [ -n "${STYLE:-}" ] && [ "${STYLE:-}" != "auto" ]; then args+=(--style "$STYLE"); fi
-          python3 scripts/pipeline.py "${args[@]}"
+          gds prepare "${args[@]}"
 
       - name: Production (agent + Qwen TTS + Lemo-Opuscar)
+        id: produce
         env:
           AGENT_PROVIDER: ${{ inputs.agent_provider || (vars.AGENT_PROVIDER || 'freebuff') }}
-          AGENT_TIMEOUT_SEC: "18000"
           FREEBUFF_EFFORT: ${{ vars.FREEBUFF_EFFORT || 'Max' }}
           FREEBUFF_REQUIRE_EFFORT: ${{ vars.FREEBUFF_REQUIRE_EFFORT || vars.FREEBUFF_REQUIRE_HIGH || '0' }}
           FREEBUFF_MODEL_PREFER: ${{ vars.FREEBUFF_MODEL_PREFER }}
@@ -274,8 +315,22 @@ jobs:
           FREEBUFF_CONTINUE: "1"
           FREEBUFF_MAX_RESUMES: "12"
         run: |
-          chmod +x scripts/agent_run.sh
-          bash scripts/agent_run.sh "${{ steps.prep.outputs.run_dir }}"
+          set +e
+          gds produce --run-dir "${{ steps.prep.outputs.run_dir }}" --provider "${AGENT_PROVIDER:-freebuff}"
+          rc=$?
+          set -e
+          echo "exit_code=${rc}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Production (gds produce)"
+            case "$rc" in
+              0) echo "- **Resultat** : \`DONE\` (code 0) — livrable produit." ;;
+              42) echo "- **Resultat** : \`QUOTA\` (code 42) — quota Freebuff epuise : renouveler le quota puis relancer." ;;
+              43) echo "- **Resultat** : \`TIMEOUT\` (code 43) — timeout de l'agent : verifier JOURNAL.md et relancer." ;;
+              1) echo "- **Resultat** : \`ECHEC\` (code 1) — echec agent (FAILED explicite) ou livrable refuse." ;;
+              *) echo "- **Resultat** : \`ECHEC\` (code ${rc}) — erreur inattendue." ;;
+            esac
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
 
       - name: Validate + publish to YouTube
         id: publish
@@ -287,87 +342,173 @@ jobs:
           INPUT_PRIVACY: ${{ inputs.privacy }}
           PUBLISH_AT: ${{ needs.guard.outputs.publish_at }}
         run: |
-          args=(publish --run-dir "${{ steps.prep.outputs.run_dir }}")
+          args=(--run-dir "${{ steps.prep.outputs.run_dir }}")
           if [ "${DRY_RUN:-false}" = "true" ]; then args+=(--dry-run); fi
           if [ -n "${PUBLISH_AT:-}" ]; then
             args+=(--publish-at "$PUBLISH_AT")
           elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ -n "${INPUT_PRIVACY:-}" ]; then
             args+=(--privacy "$INPUT_PRIVACY")
           fi
-          python3 scripts/pipeline.py "${args[@]}"
+          gds publish "${args[@]}"
 
       - name: Resume de production (GitHub Step Summary)
         if: always()
         env:
           RUN_DIR: ${{ steps.prep.outputs.run_dir }}
           STYLE: ${{ steps.prep.outputs.style }}
+          PRODUCE_RC: ${{ steps.produce.outputs.exit_code }}
           PUB_URL: ${{ steps.publish.outputs.video_url }}
           PUB_TITLE: ${{ steps.publish.outputs.title }}
           PUBLISH_AT_LOCAL: ${{ needs.guard.outputs.publish_at_local }}
         run: |
-          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json, os
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY" || true
+          import json
+          import os
           from pathlib import Path
-          run_dir = Path(os.environ.get("RUN_DIR") or ".")
-          print("## Bilan Shorts Factory")
-          print(f"- **Run** : `{run_dir}`")
-          print(f"- **Style** : `{os.environ.get('STYLE', '?')}`")
-          print(f"- **Creneau cible** : `{os.environ.get('PUBLISH_AT_LOCAL', '?')}`")
-          if os.environ.get("PUB_URL"):
-              print(f"- **YouTube** : {os.environ['PUB_URL']} — **{os.environ.get('PUB_TITLE','')}**")
-          val_p = run_dir / "deliverable" / "validation.json"
-          if val_p.is_file():
-              val = json.loads(val_p.read_text(encoding="utf-8"))
-              print(f"- **Validation** : `{'PASS' if val.get('ok') else 'FAIL'}`")
-              info = val.get("info", {})
-              if info.get("duration_s"):
-                  print(f"- **Duree** : {info['duration_s']} s | **Loudness** : {info.get('lufs')} LUFS | **Peak** : {info.get('true_peak_dbfs')} dBFS")
-              vp = info.get("voice_pace")
-              if vp:
-                  print(f"- **Voix** : debit median `{vp.get('median_sps')}` syl/s (min `{vp.get('min_sps')}`, max `{vp.get('max_sps')}`)")
-              va = info.get("voice_asr")
-              if va:
-                  print(f"- **ASR voix** : `{'OK' if va.get('ok') else 'KO'}` (min sim `{va.get('min_similarity')}`)")
-              errs = val.get("errors", [])
-              if errs:
-                  print("\n### Erreurs bloquantes")
-                  for e in errs[:15]:
-                      print(f"- {e}")
-          journal = run_dir / "JOURNAL.md"
-          if journal.is_file():
-              lines = [l.rstrip() for l in journal.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
-              print("\n### Dernieres entrees du JOURNAL.md")
-              print("```")
-              for l in lines[-20:]:
-                  print(l)
-              print("```")
+
+          try:
+              run_dir = Path(os.environ.get("RUN_DIR") or ".")
+              print("## Bilan Shorts Factory")
+              print(f"- **Run** : `{run_dir}`")
+              produce_rc = os.environ.get("PRODUCE_RC", "")
+              if produce_rc:
+                  labels = {"0": "DONE", "42": "QUOTA (quota Freebuff epuise)", "43": "TIMEOUT (timeout agent)"}
+                  print(f"- **Production** : `{labels.get(produce_rc, 'ECHEC')}` (code {produce_rc})")
+              print(f"- **Style** : `{os.environ.get('STYLE', '?')}`")
+              print(f"- **Creneau cible** : `{os.environ.get('PUBLISH_AT_LOCAL', '?')}`")
+              if os.environ.get("PUB_URL"):
+                  print(f"- **YouTube** : {os.environ['PUB_URL']} — **{os.environ.get('PUB_TITLE', '')}**")
+              val_p = run_dir / "deliverable" / "validation.json"
+              if val_p.is_file():
+                  try:
+                      val = json.loads(val_p.read_text(encoding="utf-8"))
+                  except Exception as exc:
+                      print(f"- **Validation** : illisible ({exc})")
+                      val = None
+                  if isinstance(val, dict):
+                      print(f"- **Validation** : `{'PASS' if val.get('ok') else 'FAIL'}`")
+                      info = val.get("info", {})
+                      if isinstance(info, dict):
+                          if info.get("duration_s"):
+                              print(f"- **Duree** : {info['duration_s']} s | **Loudness** : {info.get('lufs')} LUFS | **Peak** : {info.get('true_peak_dbfs')} dBFS")
+                          vp = info.get("voice_pace")
+                          if vp:
+                              print(f"- **Voix** : debit median `{vp.get('median_sps')}` syl/s (min `{vp.get('min_sps')}`, max `{vp.get('max_sps')}`)")
+                          va = info.get("voice_asr")
+                          if va:
+                              print(f"- **ASR voix** : `{'OK' if va.get('ok') else 'KO'}` (min sim `{va.get('min_similarity')}`)")
+                      errs = val.get("errors", [])
+                      if errs:
+                          print("\n### Erreurs bloquantes")
+                          for e in errs[:15]:
+                              print(f"- {e}")
+              journal = run_dir / "JOURNAL.md"
+              if journal.is_file():
+                  lines = [line.rstrip() for line in journal.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
+                  print("\n### Dernieres entrees du JOURNAL.md")
+                  print("```")
+                  for line in lines[-20:]:
+                      print(line)
+                  print("```")
+          except Exception as exc:
+              print("## Bilan Shorts Factory")
+              print(f"- Resume indisponible : {exc}")
           PY
 
       - name: Update state (rotation des styles + registre)
-        if: ${{ success() }}
+        if: ${{ success() && inputs.dry_run != true && vars.SHORTS_DRY_RUN != '1' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          if [ "${{ inputs.dry_run || (vars.SHORTS_DRY_RUN == '1') }}" = "true" ]; then
+            echo "DRY-RUN : state/ non commite (aucun commit chore(state) sur la branche)."
+            exit 0
+          fi
           git config user.name "shorts-factory[bot]"
           git config user.email "shorts-factory[bot]@users.noreply.github.com"
-          git add state/rotation.json state/published.json state/published.txt
+          git add state/rotation.json state/published.json
           if git diff --cached --quiet; then
             echo "Etat inchange."
             exit 0
           fi
           run_style="$(python3 -c "import json;print(json.load(open('state/rotation.json')).get('history', [{}])[-1].get('style', 'style'))")"
           git commit -m "chore(state): rotation -> ${run_style}"
-          git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          pushed=0
+          for attempt in 1 2 3; do
+            if git pull --rebase --autostash origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              pushed=1
+              break
+            fi
+            git rebase --abort 2>/dev/null || true
+            echo "::warning::push state/ en echec (essai ${attempt}/3), nouvel essai dans $((attempt * 5))s"
+            sleep $((attempt * 5))
+          done
+          if [ "${pushed}" != "1" ]; then
+            echo "::error::impossible de pousser state/ apres 3 essais"
+            exit 1
+          fi
 
-      - name: Upload artifacts (film, miniature, metadonnees, transcript)
+      - name: Upload artifacts (film, miniature, metadonnees, sans captures brutes)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: short-${{ steps.prep.outputs.run_id || github.run_id }}
           path: |
-            work/
-            state/published.txt
+            work/**/deliverable/
+            work/**/TASK.md
+            work/**/run.json
+            work/**/JOURNAL.md
+            work/**/published_summary.txt
+            work/**/publish_journal.json
+            work/**/DONE
+            work/**/FAILED
+            work/**/logs/*.log
+            !work/**/logs/freebuff-transcript.log
           retention-days: 14
           if-no-files-found: warn
+
+  alert:
+    name: "🚨 Alerte pipeline"
+    needs: [guard, produce]
+    if: ${{ always() && !cancelled() && (needs.guard.result == 'failure' || needs.produce.result != 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Ouvrir ou fermer l'issue unique pipeline-alert
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GUARD_RESULT: ${{ needs.guard.result }}
+          PRODUCE_RESULT: ${{ needs.produce.result }}
+          PRODUCE_RC: ${{ needs.produce.outputs.produce_rc }}
+          DRY_RUN: ${{ inputs.dry_run || (vars.SHORTS_DRY_RUN == '1') }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search 'pipeline-alert in:title' --json number,title --jq '.[] | select(.title == "pipeline-alert") | .number' | head -1)"
+          if [ "$PRODUCE_RESULT" != "success" ]; then
+            if [ "${GUARD_RESULT:-}" != "success" ]; then
+              body="Le run ${RUN_URL} a echoue sur **echec du job guard** (resultat : ${GUARD_RESULT:-?}). Verifier les etapes de guard : verification du jour, creneau de publication."
+            elif [ "${PRODUCE_RC:-}" = "0" ]; then
+              body="Le run ${RUN_URL} a echoue en **validation ou publication** (production terminee, code 0, resultat : ${PRODUCE_RESULT}). Verifier deliverable/validation.json et le job publish."
+            else
+              case "${PRODUCE_RC:-}" in
+                42) body="Le run ${RUN_URL} a echoue sur **quota Freebuff epuise** (code 42, resultat : ${PRODUCE_RESULT}). Renouveler le quota Freebuff puis relancer." ;;
+                43) body="Le run ${RUN_URL} a echoue sur **timeout agent** (code 43, resultat : ${PRODUCE_RESULT}). Verifier JOURNAL.md et logs/video.log, puis relancer." ;;
+                *) body="Le run ${RUN_URL} a echoue (code ${PRODUCE_RC:-?}, resultat : ${PRODUCE_RESULT}). Verifier les logs : quota Freebuff epuise (42), timeout agent (43), modele refuse, validation en echec ou erreur d'infrastructure." ;;
+              esac
+            fi
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "pipeline-alert" --body "$body"
+            fi
+          elif [ -n "$existing" ]; then
+            if [ "${DRY_RUN:-false}" = "true" ]; then
+              echo "Dry-run : issue pipeline-alert laissee ouverte (pas de fermeture)."
+            else
+              gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "Run ${RUN_URL} reussi : alerte resolue."
+            fi
+          fi

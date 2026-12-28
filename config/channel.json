@@ -1,6 +1,6 @@
 {
   "channel": {
-    "name": "Chroniques du Mystere",
+    "name": "Chroniques du Mystère",
     "language": "fr-FR",
     "genre": "fait divers, affaires classees et mysteres historiques documentes",
     "audience": "grand public francophone, amateur de recits vrais et de suspense",
@@ -20,21 +20,24 @@
     "assembly-line-diagram",
     "rubber-hose"
   ],
+  "kits": {
+    "impasto": "assets/kits/impasto"
+  },
   "format": {
     "width": 1080,
     "height": 1920,
     "fps": 24,
     "allowed_fps": [24, 30],
-    "duration_target_s": 58,
-    "duration_min_s": 48,
-    "duration_max_s": 63
+    "duration_target_s": 48,
+    "duration_min_s": 40,
+    "duration_max_s": 55
   },
   "voice": {
     "engine": "qwen",
     "model": "qwen3-tts-1.7b",
     "voice": "ryan",
     "language": "fr",
-    "speed": 1.0,
+    "speed": 1.1,
     "rate": 0,
     "gap_s": 0.3,
     "instruct": "Speak fluent standard French with a natural French accent, clear articulation, expressive film narration. Never speak English.",
@@ -46,20 +49,15 @@
   },
   "thumbnail": {
     "width": 1080,
-    "height": 1920,
-    "kicker": "",
-    "accent": "#FFD23F",
-    "ink": "#FFFFFF",
-    "shade": "#07070B",
-    "font_title": "assets/fonts/Anton-Regular.ttf",
-    "font_kicker": "assets/fonts/BarlowCondensed-Bold.ttf",
-    "font_foot": "assets/fonts/BarlowCondensed-SemiBold.ttf"
+    "height": 1920
   },
   "youtube": {
     "category_id": "24",
     "privacy": "public",
     "made_for_kids": false,
     "license": "youtube",
+    "contains_synthetic_media": true,
+    "precheck_duplicates": false,
     "shorts_hashtag": "#Shorts",
     "default_tags": [
       "fait divers",
@@ -73,8 +71,6 @@
   },
   "limits": {
     "agent_timeout_minutes": 300,
-    "min_sources": 2,
-    "duration_min_s": 48,
-    "duration_max_s": 63
+    "min_sources": 2
   }
 }
