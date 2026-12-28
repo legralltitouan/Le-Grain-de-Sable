@@ -6,7 +6,7 @@ français) sur des **faits divers et mystères documentés**, sans jamais refair
 Dépôt : <https://github.com/legralltitouan/Le-Grain-de-Sable>
 
 ```text
-GitHub Actions — workflow_dispatch uniquement pour l'instant (crons suspendus, voir « Planification »)
+GitHub Actions — crons quotidiens 06:00 / 10:00 / 13:00 UTC (+ workflow_dispatch, voir « Planification »)
 │
 ├─ 0. guard        python -m grain_de_sable.orchestration.schedule → filets si déjà publié aujourd'hui + J+1 16:00 Paris
 ├─ 1. Setup        Node 22, Python 3.12, ffmpeg 7+, tmux, Lemo-Opuscar (+ Chromium), speech.cpp (Qwen3-TTS + ASR), Freebuff CLI
@@ -31,7 +31,7 @@ Workflow séparé : `.github/workflows/analytics.yml` (hebdomadaire, **lecture s
 
 | Chemin | Rôle |
 |---|---|
-| `.github/workflows/shorts.yml` | production + publication (déclenchement manuel pour l'instant : `dry_run`, sujet, style, visibilité, agent) |
+| `.github/workflows/shorts.yml` | production + publication (crons quotidiens 06:00 / 10:00 / 13:00 UTC + déclenchement manuel : `dry_run`, sujet, style, visibilité, agent) |
 | `.github/workflows/analytics.yml` | collecte YouTube Analytics hebdomadaire, lecture seule, non bloquante |
 | `config/channel.json` | chaîne, **rotation des 11 styles**, format, voix Qwen3-TTS, miniature 9:16, options YouTube, limites, `kits` |
 | `state/published.json` | **registre anti-doublon** (source unique ; résumé lisible dans `work/<run_id>/published_summary.txt`) |
@@ -153,17 +153,16 @@ gds analytics --days 7
    sans `--advance-rotation`). Le pré-contrôle doublon 48 h côté YouTube (`youtube.precheck_duplicates`)
    reste désactivé par défaut tant que le scope `youtube.readonly` n'est pas autorisé.
 
-## Planification (crons actuels et DST)
+## Planification (crons quotidiens et DST)
 
-Les crons sont **suspendus** dans `.github/workflows/shorts.yml` depuis l'essai du 25/12/2026 : le
-workflow se lance uniquement en `workflow_dispatch`. Pour les réactiver plus tard (après 3 runs validés
-consécutifs, dont un style lourd, et vérification des Lots 2, 4 et 8), décommenter dans `on:` :
+Les crons sont **actifs** dans `.github/workflows/shorts.yml` (06:00 / 10:00 / 13:00 UTC) et le
+workflow reste déclenchable manuellement en `workflow_dispatch` :
 
 | Cron UTC | Paris hiver (CET, UTC+1) | Paris été (CEST, UTC+2) | Rôle |
 |---|---|---|---|
-| `0 7 * * *` | 08:00 | 09:00 | lancement principal → publication programmée J+1 16:00 Paris |
-| `0 11 * * *` | 12:00 | 13:00 | filet de sécurité n°1 (ignore si déjà publié/programmé aujourd'hui) |
-| `0 14 * * *` | 15:00 | 16:00 | filet de sécurité n°2 |
+| `0 6 * * *` | 07:00 | 08:00 | lancement principal → publication programmée J+1 16:00 Paris |
+| `0 10 * * *` | 11:00 | 12:00 | filet de sécurité n°1 (ignore si déjà publié/programmé aujourd'hui) |
+| `0 13 * * *` | 14:00 | 15:00 | filet de sécurité n°2 (démarre toujours avant 16:00 Paris) |
 
 La programmation « demain 16:00 Paris » est toujours calculée exactement avec `ZoneInfo("Europe/Paris")`
 par `python -m grain_de_sable.orchestration.schedule` (le créneau `publishAt` garde ≥ 20 min d'avance).

@@ -75,16 +75,15 @@ Alternative a `FREEBUFF_CREDENTIALS_JSON` : `FREEBUFF_AUTH_TOKEN` (le jeton seul
 
 Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 
-## Etape 5 — Tester le workflow (crons suspendus)
+## Etape 5 — Tester le workflow (crons actifs)
 
-- **État actuel** : les crons sont **suspendus** dans `.github/workflows/shorts.yml` depuis l'essai du 25/12/2026 ; le workflow se lance uniquement en `workflow_dispatch` (`Run workflow`).
-- **Crons prévus (UTC) quand ils seront réactivés**, après 3 runs consécutifs validés (dont un style lourd) :
+- **État actuel** : les crons sont **actifs** dans `.github/workflows/shorts.yml` (06:00 / 10:00 / 13:00 UTC) ; le workflow reste déclenchable manuellement en `workflow_dispatch` (`Run workflow`).
 
   | Cron UTC | Paris hiver (CET, UTC+1) | Paris été (CEST, UTC+2) | Rôle |
   |---|---|---|---|
-  | `0 7 * * *` | 08:00 | 09:00 | lancement principal → publication J+1 16:00 Paris |
-  | `0 11 * * *` | 12:00 | 13:00 | filet de sécurité n°1 (s'arrête si un short est déjà publié/programmé aujourd'hui) |
-  | `0 14 * * *` | 15:00 | 16:00 | filet de sécurité n°2 |
+  | `0 6 * * *` | 07:00 | 08:00 | lancement principal → publication J+1 16:00 Paris |
+  | `0 10 * * *` | 11:00 | 12:00 | filet de sécurité n°1 (s'arrête si un short est déjà publié/programmé aujourd'hui) |
+  | `0 13 * * *` | 14:00 | 15:00 | filet de sécurité n°2 (démarre toujours avant 16:00 Paris) |
 
   GitHub Actions cron est en UTC : l'heure de Paris décale d'une heure entre l'hiver et l'été (DST).
 - La publication YouTube cible toujours **demain à 16:00 Europe/Paris** (calculé exactement avec `ZoneInfo("Europe/Paris")` par `python -m grain_de_sable.orchestration.schedule`, sans décalage DST).

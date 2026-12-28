@@ -58,6 +58,7 @@ def test_number_to_french_direct() -> None:
         ("Reno", "Rino"),
         ("Yale", "Yeïl"),
         ("D. B. Cooper", "Dé Bé Couper"),
+        ("Carl Webb", "Karl Oueb"),
     ],
 )
 def test_tts_text_rules(text: str, fragment: str) -> None:
@@ -79,6 +80,7 @@ def test_dei_gratia_pronunciation_is_coherent() -> None:
         ("Reno", "Rino"),
         ("Yale", "Yeïl"),
         ("D. B. Cooper", "Dé Bé Couper"),
+        ("Carl Webb", "Karl Oueb"),
         ("Dei Gratia", "Deï Gratia"),
     ],
 )

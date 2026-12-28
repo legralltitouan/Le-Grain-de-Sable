@@ -26,6 +26,7 @@
     {"pattern": "(?i)\\bPortland\\b", "replacement": "Portlande"},
     {"pattern": "(?i)\\bReno\\b", "replacement": "Rino"},
     {"pattern": "(?i)\\bSeattle\\b", "replacement": "Siateul"},
-    {"pattern": "(?i)\\bYale\\b", "replacement": "Yeïl"}
+    {"pattern": "(?i)\\bYale\\b", "replacement": "Yeïl"},
+    {"pattern": "(?i)\\bCarl Webb\\b", "replacement": "Karl Oueb"}
   ]
 }

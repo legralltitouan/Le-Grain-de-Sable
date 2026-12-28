@@ -1,16 +1,18 @@
 name: Shorts Factory
 
 # Pipeline quotidien automatise (crons UTC ; Paris = Europe/Paris avec heure d'ete/hiver) :
-#   - 0 7 * * *  -> 08:00 Paris en hiver (CET, UTC+1) / 09:00 Paris en ete (CEST, UTC+2)
+#   - 0 6 * * *  -> 07:00 Paris en hiver (CET, UTC+1) / 08:00 Paris en ete (CEST, UTC+2)
 #                  lancement principal -> programme J+1 a 16:00 Paris
-#   - 0 11 * * * -> 12:00 Paris en hiver / 13:00 Paris en ete : filet de securite n°1
-#   - 0 14 * * * -> 15:00 Paris en hiver / 16:00 Paris en ete : filet de securite n°2
+#   - 0 10 * * * -> 11:00 Paris en hiver / 12:00 Paris en ete : filet de securite n°1
+#   - 0 13 * * * -> 14:00 Paris en hiver / 15:00 Paris en ete : filet de securite n°2
+#                  (demarre toujours avant la cible de 16:00 Europe/Paris)
 # La programmation J+1 16:00 Paris est calculee exactement avec ZoneInfo("Europe/Paris") par
 # `python -m grain_de_sable.orchestration.schedule` (les crons GitHub Actions restent en UTC).
-
-# ESSAI (25/12/2026) : crons SUSPENDUS (non reactives) le temps de l'essai et de la decision.
-# A reactiver plus tard, de facon controlee : 0 7 * * *, 0 11 * * *, 0 14 * * * (voir README).
 on:
+  schedule:
+    - cron: "0 6 * * *"
+    - cron: "0 10 * * *"
+    - cron: "0 13 * * *"
   workflow_dispatch:
     inputs:
       style:
