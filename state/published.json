@@ -1,5 +1,42 @@
 {
-  "version": 1,
-  "updated_at": null,
-  "videos": []
+  "version": 2,
+  "updated_at": "2026-12-29T07:48:08Z",
+  "videos": [
+    {
+      "run_id": "20261229-065949-a2fa",
+      "topic_key": "signal-wow-big-ear-1977",
+      "topic_title": "Le signal Wow ! de Big Ear (1977)",
+      "title": "Le signal Wow ! : 72 secondes, et jamais expliqué",
+      "youtube_video_id": "piMrXDr6Htg",
+      "youtube_url": "https://youtu.be/piMrXDr6Htg",
+      "privacy": "private",
+      "publish_at": "2026-12-30T15:00:00Z",
+      "published_at": "2026-12-29T07:48:08Z",
+      "thumbnail_set": true,
+      "thumbnail_mode": "9:16",
+      "sha256": "49f72207b4f1d444ce4579f709e12ba227fc472664124031dfe937d02c67d992",
+      "duration_s": 51.5,
+      "style": "flat-space-explainer",
+      "voice": {
+        "engine": "qwen",
+        "model": "qwen3-tts-1.7b",
+        "voice": "ryan",
+        "language": "fr",
+        "speed": 1.1,
+        "rate": 0,
+        "gap_s": 0.3,
+        "cast": {
+          "narrateur": "ryan",
+          "femme": "vivian"
+        }
+      },
+      "thumbnail_sha256": "8f235403e693b01db6fe159332f313e78cfabdd620dc5a7cec23aaa1f6cf5d3b",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Wow!_signal",
+        "https://www.bigear.org/Wow30th/wow30th.htm",
+        "https://iopscience.iop.org/article/10.1086/318272/fulltext/40506.text.html",
+        "https://phl.upr.edu/wow/comet"
+      ]
+    }
+  ]
 }
