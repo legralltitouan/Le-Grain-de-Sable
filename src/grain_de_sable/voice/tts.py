@@ -446,7 +446,26 @@ def main() -> int:
         if problem:
             sys.exit(f"gds voice: ligne {ln.get('id')} : {problem}")
 
-    speech = find_speech_bin(args.speech_bin or None)
+    try:
+        speech = find_speech_bin(args.speech_bin or None)
+    except SystemExit:
+        if os.environ.get("GDS_TTS_FALLBACK") != "1":
+            raise
+        from . import tts_fallback
+        out = Path(args.out)
+        import shutil as _shutil
+        fb_res = tts_fallback.generate_voice_with_fallback(
+            lines,
+            out,
+            gap_s=max(0.0, float(args.gap)),
+        )
+        if args.concat and (out / "narration.wav").is_file():
+            dst_concat = Path(args.concat)
+            if dst_concat.resolve() != (out / "narration.wav").resolve():
+                dst_concat.parent.mkdir(parents=True, exist_ok=True)
+                _shutil.copy2(out / "narration.wav", dst_concat)
+        print(f"[tts_fallback] backend={fb_res.get('backend')} lignes={len(fb_res.get('dur', {}))}")
+        return 0
     base_instruct = str(args.instruct or DEFAULT_BASE_INSTRUCT).strip()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

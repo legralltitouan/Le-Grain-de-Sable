@@ -27,6 +27,25 @@
     {"pattern": "(?i)\\bReno\\b", "replacement": "Rino"},
     {"pattern": "(?i)\\bSeattle\\b", "replacement": "Siateul"},
     {"pattern": "(?i)\\bYale\\b", "replacement": "Yeïl"},
-    {"pattern": "(?i)\\bCarl Webb\\b", "replacement": "Karl Oueb"}
+    {"pattern": "(?i)\\bCarl Webb\\b", "replacement": "Karl Wèb"},
+    {"pattern": "(?i)\\bSomerton\\b", "replacement": "Someurtonne"},
+    {"pattern": "(?i)\\bAdelaide\\b", "replacement": "Adélaïde"},
+    {"pattern": "(?i)\\bAdélaide\\b", "replacement": "Adélaïde"},
+    {"pattern": "(?i)\\bTamam Shud\\b", "replacement": "Tamam Choude"},
+    {"pattern": "(?i)\\bAlcatraz\\b", "replacement": "Alcatraze"},
+    {"pattern": "(?i)\\bRoanoke\\b", "replacement": "Roanok"},
+    {"pattern": "(?i)\\bDyatlov\\b", "replacement": "Diatlof"},
+    {"pattern": "(?i)\\bVoynich\\b", "replacement": "Voïnitch"},
+    {"pattern": "(?i)\\bAmelia Earhart\\b", "replacement": "Amélia Érarte"},
+    {"pattern": "(?i)\\bRoswell\\b", "replacement": "Roswèl"},
+    {"pattern": "(?i)\\bFlannan\\b", "replacement": "Flanane"},
+    {"pattern": "(?i)\\bTunguska\\b", "replacement": "Toungouska"},
+    {"pattern": "(?i)\\bOurang Medan\\b", "replacement": "Ourang Médane"},
+    {"pattern": "(?i)\\bBig Ear\\b", "replacement": "Big Ire"},
+    {"pattern": "(?i)\\bOhio\\b", "replacement": "Ohaïo"},
+    {"pattern": "(?i)\\bFrank Morris\\b", "replacement": "Franck Morisse"},
+    {"pattern": "(?i)\\bJack the Ripper\\b", "replacement": "Djak ze Ripeur"},
+    {"pattern": "(?i)\\bWhitechapel\\b", "replacement": "Ouaïtetchapel"},
+    {"pattern": "(?i)\\bZodiac\\b", "replacement": "Zodiake"}
   ]
 }

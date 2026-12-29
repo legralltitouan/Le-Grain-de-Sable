@@ -151,6 +151,20 @@ def check_conformance(
     short = media.path if media is not None else run_dir / "deliverable" / "short.mp4"
     if media is not None and media.duration > 0:
         duration = media.duration
+    if not ref_frames:
+        qc_manifest = film / "out" / "qc_frames" / "qc_frames.json"
+        if qc_manifest.is_file():
+            try:
+                manifest = json.loads(qc_manifest.read_text(encoding="utf-8"))
+                items = manifest.get("frames") if isinstance(manifest, dict) else None
+                if isinstance(items, list) and len(items) >= samples:
+                    cand_paths = [Path(it["file"]) if Path(it["file"]).is_absolute() else (qc_manifest.parent / it["file"]) for it in items]
+                    cand_times = [float(it.get("actual_t", it.get("target_t", it.get("t", 0.0)))) for it in items]
+                    if all(p.is_file() for p in cand_paths):
+                        ref_frames = cand_paths
+                        ref_times = cand_times
+            except Exception:  # noqa: BLE001
+                pass
     n = len(ref_frames) if ref_frames else samples
     if ref_frames and ref_times:
         if len(ref_times) != len(ref_frames):

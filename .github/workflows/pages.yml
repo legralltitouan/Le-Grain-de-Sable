@@ -1,0 +1,63 @@
+name: Deploy Pilotage Site (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "state/**"
+      - "config/channel.json"
+      - "config/topic_backlog.json"
+      - "site/**"
+      - "scripts/build_dashboard_data.mjs"
+      - ".github/workflows/pages.yml"
+  workflow_run:
+    workflows: ["Shorts Factory", "Analytics YouTube (lecture seule)"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: "🧱 Build & audit anti-fuite"
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Generer site/data/dashboard(.enc).json
+        env:
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+        run: node scripts/build_dashboard_data.mjs
+
+      - name: Controle anti-fuite & AES-GCM
+        run: node scripts/test_dashboard_leak.mjs
+
+      - name: Upload artifact GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: "🚀 Deploy GitHub Pages"
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -46,6 +46,7 @@ from ..common.config import load_config
 from ..common.fs import sha256_file
 from ..orchestration.schedule import PUBLISH_AT_MIN_LEAD_MINUTES
 from .journal import PublishJournal
+from .youtube_thumbnail_wait import wait_for_video_processing
 
 UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
 READONLY_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
@@ -401,6 +402,20 @@ def _set_thumbnail(
     warnings: list[str],
     sleep: Callable[[float], None],
 ) -> tuple[bool, str]:
+    videos_fn = getattr(service, "videos", None)
+    videos_api = videos_fn() if callable(videos_fn) else None
+    if videos_api is not None and callable(getattr(videos_api, "list", None)):
+        ready, pstatus = wait_for_video_processing(service, video_id, sleep_fn=sleep)
+        if not ready and pstatus.startswith("failed:"):
+            msg = f"traitement YouTube en echec ({pstatus}) : miniature non appliquee"
+            if not require_thumbnail:
+                warnings.append(msg)
+                print("ATTENTION: " + msg, file=sys.stderr)
+                return False, "9:16"
+            raise YouTubeError(msg)
+        if pstatus == "scope_missing_grace_wait":
+            warnings.append("scope youtube.readonly absent : attente courte avant thumbnails.set")
+        print(f"processing YouTube : {pstatus} (pret={ready}).", flush=True)
     try:
         _execute_with_retry(
             lambda: (
