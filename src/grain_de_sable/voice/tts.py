@@ -452,8 +452,10 @@ def main() -> int:
         if os.environ.get("GDS_TTS_FALLBACK") != "1":
             raise
         from . import tts_fallback
+
         out = Path(args.out)
         import shutil as _shutil
+
         fb_res = tts_fallback.generate_voice_with_fallback(
             lines,
             out,

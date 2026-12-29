@@ -39,20 +39,68 @@ def check_geometry(boxes: list[dict[str, Any]], shots: list[dict[str, Any]] | No
         font_px = b.get("fontSizePx")
 
         if x < SAFE_LEFT:
-            issues.append({"code": "safe_zone_left", "severity": "medium", "shot": shot, "id": bid, "message": f"x={x} < {SAFE_LEFT}"})
+            issues.append(
+                {
+                    "code": "safe_zone_left",
+                    "severity": "medium",
+                    "shot": shot,
+                    "id": bid,
+                    "message": f"x={x} < {SAFE_LEFT}",
+                }
+            )
         if y < SAFE_TOP:
-            issues.append({"code": "safe_zone_top", "severity": "medium", "shot": shot, "id": bid, "message": f"y={y} < {SAFE_TOP}"})
+            issues.append(
+                {
+                    "code": "safe_zone_top",
+                    "severity": "medium",
+                    "shot": shot,
+                    "id": bid,
+                    "message": f"y={y} < {SAFE_TOP}",
+                }
+            )
         if x + w > SAFE_RIGHT:
-            issues.append({"code": "safe_zone_right", "severity": "high", "shot": shot, "id": bid, "message": f"x2={x + w} > {SAFE_RIGHT}"})
+            issues.append(
+                {
+                    "code": "safe_zone_right",
+                    "severity": "high",
+                    "shot": shot,
+                    "id": bid,
+                    "message": f"x2={x + w} > {SAFE_RIGHT}",
+                }
+            )
         if role != "subtitle" and y + h > SAFE_BOTTOM:
-            issues.append({"code": "safe_zone_bottom", "severity": "high", "shot": shot, "id": bid, "message": f"y2={y + h} > {SAFE_BOTTOM}"})
+            issues.append(
+                {
+                    "code": "safe_zone_bottom",
+                    "severity": "high",
+                    "shot": shot,
+                    "id": bid,
+                    "message": f"y2={y + h} > {SAFE_BOTTOM}",
+                }
+            )
 
         if isinstance(font_px, (int, float)):
             min_px = 22 if role == "tag" else 28
             if font_px < min_px:
-                issues.append({"code": "font_too_small", "severity": "high", "shot": shot, "id": bid, "message": f"{font_px}px < {min_px}px"})
+                issues.append(
+                    {
+                        "code": "font_too_small",
+                        "severity": "high",
+                        "shot": shot,
+                        "id": bid,
+                        "message": f"{font_px}px < {min_px}px",
+                    }
+                )
             if font_px < 36 and AMBIGUOUS_RE.search(text):
-                issues.append({"code": "ambiguous_small_glyphs", "severity": "low", "shot": shot, "id": bid, "message": f"'{text}' a {font_px}px"})
+                issues.append(
+                    {
+                        "code": "ambiguous_small_glyphs",
+                        "severity": "low",
+                        "shot": shot,
+                        "id": bid,
+                        "message": f"'{text}' a {font_px}px",
+                    }
+                )
 
     for i in range(len(boxes)):
         for j in range(i + 1, len(boxes)):

@@ -158,7 +158,10 @@ def check_conformance(
                 manifest = json.loads(qc_manifest.read_text(encoding="utf-8"))
                 items = manifest.get("frames") if isinstance(manifest, dict) else None
                 if isinstance(items, list) and len(items) >= samples:
-                    cand_paths = [Path(it["file"]) if Path(it["file"]).is_absolute() else (qc_manifest.parent / it["file"]) for it in items]
+                    cand_paths = [
+                        Path(it["file"]) if Path(it["file"]).is_absolute() else (qc_manifest.parent / it["file"])
+                        for it in items
+                    ]
                     cand_times = [float(it.get("actual_t", it.get("target_t", it.get("t", 0.0)))) for it in items]
                     if all(p.is_file() for p in cand_paths):
                         ref_frames = cand_paths

@@ -186,7 +186,13 @@ def main(argv: list[str] | None = None) -> int:
         lid = str(item.get("id") or "")
         wav = args.voice_dir / f"{lid}.wav"
         if not wav.is_file():
-            results.append({"line_id": lid, "ok": False, "issues": [{"code": "missing_wav", "severity": "high", "message": str(wav)}]})
+            results.append(
+                {
+                    "line_id": lid,
+                    "ok": False,
+                    "issues": [{"code": "missing_wav", "severity": "high", "message": str(wav)}],
+                }
+            )
             continue
         results.append(analyze_wav_line(wav, str(item.get("say") or item.get("text") or ""), line_id=lid))
 

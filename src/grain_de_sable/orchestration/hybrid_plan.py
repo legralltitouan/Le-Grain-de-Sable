@@ -30,7 +30,10 @@ def validate_hybrid_bundle(bundle: Any) -> tuple[bool, list[str]]:
         errors.append("meta must be an object")
     else:
         sources = meta.get("sources")
-        if not isinstance(sources, list) or len([s for s in sources if isinstance(s, str) and s.startswith("https://")]) < 2:
+        if (
+            not isinstance(sources, list)
+            or len([s for s in sources if isinstance(s, str) and s.startswith("https://")]) < 2
+        ):
             errors.append("meta.sources must contain >= 2 HTTPS URLs")
     return (not errors), errors
 
@@ -62,11 +65,15 @@ def write_hybrid_bundle(bundle: dict[str, Any], run_dir: Path) -> dict[str, str]
     }
 
 
-def fetch_hybrid_bundle(topic: str, style: str, *, api_key: str | None = None, base_url: str | None = None, model: str | None = None) -> dict[str, Any]:
+def fetch_hybrid_bundle(
+    topic: str, style: str, *, api_key: str | None = None, base_url: str | None = None, model: str | None = None
+) -> dict[str, Any]:
     key = api_key or os.environ.get("HYBRID_API_KEY", "").strip()
     if not key:
         raise RuntimeError("HYBRID_API_KEY manquant")
-    url = (base_url or os.environ.get("HYBRID_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")).rstrip("/") + "/chat/completions"
+    url = (
+        base_url or os.environ.get("HYBRID_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
+    ).rstrip("/") + "/chat/completions"
     mdl = model or os.environ.get("HYBRID_MODEL", "gemini-2.5-flash")
     prompt = (
         f"Prepare un dossier editorial francais verifie pour un YouTube Short de 48 s "

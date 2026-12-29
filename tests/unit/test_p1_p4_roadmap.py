@@ -136,7 +136,9 @@ class TestP2VisionJudge(unittest.TestCase):
     def test_incoherent_pass_true_with_high_issue_rejected(self) -> None:
         raw = {
             "pass": True,
-            "issues": [{"t": 2.0, "shot": 1, "severity": "high", "category": "text_overlap", "reason": "Chevauchement"}],
+            "issues": [
+                {"t": 2.0, "shot": 1, "severity": "high", "category": "text_overlap", "reason": "Chevauchement"}
+            ],
         }
         out = vision_judge.validate_verdict(raw)
         self.assertFalse(out["valid"])
@@ -178,8 +180,28 @@ class TestP2AudioArtifacts(unittest.TestCase):
 class TestP2GeometryQc(unittest.TestCase):
     def test_detects_safe_zones_overlap_and_repeated_framing(self) -> None:
         boxes = [
-            {"id": "a", "text": "1948", "x": 850, "y": 1520, "w": 160, "h": 50, "fontSizePx": 24, "role": "label", "shot": 1},
-            {"id": "b", "text": "Titre", "x": 880, "y": 1530, "w": 120, "h": 40, "fontSizePx": 32, "role": "label", "shot": 1},
+            {
+                "id": "a",
+                "text": "1948",
+                "x": 850,
+                "y": 1520,
+                "w": 160,
+                "h": 50,
+                "fontSizePx": 24,
+                "role": "label",
+                "shot": 1,
+            },
+            {
+                "id": "b",
+                "text": "Titre",
+                "x": 880,
+                "y": 1530,
+                "w": 120,
+                "h": 40,
+                "fontSizePx": 32,
+                "role": "label",
+                "shot": 1,
+            },
         ]
         shots = [
             {"shot": 1, "t0": 0, "t1": 2, "framing": "medium", "camera": "static"},

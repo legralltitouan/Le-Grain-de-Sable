@@ -137,4 +137,10 @@ def generate_voice_with_fallback(
         "gaps_s": gaps_only,
     }
     (out_dir / "pause_report.json").write_text(json.dumps(pause_report, indent=2) + "\n", encoding="utf-8")
-    return {"ok": True, "backend": backend, "dur": dur_map, "narration_wav": str(narration_wav), "pause_report": pause_report}
+    return {
+        "ok": True,
+        "backend": backend,
+        "dur": dur_map,
+        "narration_wav": str(narration_wav),
+        "pause_report": pause_report,
+    }

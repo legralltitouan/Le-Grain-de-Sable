@@ -243,7 +243,9 @@ def main(argv: list[str] | None = None) -> int:
     model = os.environ.get("VISION_JUDGE_MODEL", "gemini-2.5-flash")
     payload = build_multimodal_payload(sheets, thumb if thumb.is_file() else None, lines_data, model)
     if args.dry_run:
-        print(json.dumps({"ok": True, "sheets": len(sheets), "has_thumbnail": thumb.is_file(), "lines": len(lines_data)}))
+        print(
+            json.dumps({"ok": True, "sheets": len(sheets), "has_thumbnail": thumb.is_file(), "lines": len(lines_data)})
+        )
         return 0
 
     api_key = os.environ.get("VISION_JUDGE_API_KEY", "").strip()

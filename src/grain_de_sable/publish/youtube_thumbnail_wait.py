@@ -36,11 +36,7 @@ def wait_for_video_processing(
 
     while True:
         try:
-            resp = (
-                youtube.videos()
-                .list(part="processingDetails,status", id=video_id)
-                .execute()
-            )
+            resp = youtube.videos().list(part="processingDetails,status", id=video_id).execute()
         except Exception as exc:  # noqa: BLE001
             msg = str(exc)
             if "403" in msg or "insufficient" in msg.lower() or "scope" in msg.lower():
