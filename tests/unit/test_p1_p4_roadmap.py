@@ -15,12 +15,14 @@ SRC_DIR = Path(__file__).resolve().parents[2] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from grain_de_sable.qc import audio_artifacts_qc  # noqa: E402
-from grain_de_sable.qc import geometry_qc  # noqa: E402
 from grain_de_sable.orchestration import hybrid_plan  # noqa: E402
-from grain_de_sable.voice import tts_fallback  # noqa: E402
-from grain_de_sable.qc import vision_judge  # noqa: E402
 from grain_de_sable.publish import youtube_thumbnail_wait  # noqa: E402
+from grain_de_sable.qc import (  # noqa: E402
+    audio_artifacts_qc,
+    geometry_qc,
+    vision_judge,
+)
+from grain_de_sable.voice import tts_fallback  # noqa: E402
 
 
 def _write_pcm16_wav(path: Path, segments: list[tuple[float, float]], sr: int = 16000) -> None:
