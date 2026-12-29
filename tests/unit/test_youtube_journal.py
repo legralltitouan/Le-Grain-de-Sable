@@ -290,7 +290,7 @@ def test_crash_after_video_uploaded_resume_never_reinserts(tmp_path: Path, monke
     (root / "state").mkdir()
     (root / "state" / "rotation.json").write_text(json.dumps({"cursor": 0, "history": []}), encoding="utf-8")
     (root / "state" / "published.json").write_text(
-        (REPO_ROOT / "state" / "published.json").read_text(encoding="utf-8"), encoding="utf-8"
+        json.dumps({"version": 2, "updated_at": "", "videos": []}), encoding="utf-8"
     )
     run_dir = root / "work" / "run-test"
     deliver = run_dir / "deliverable"
