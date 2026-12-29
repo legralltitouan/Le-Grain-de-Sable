@@ -82,19 +82,37 @@ class FakeService:
         chunk_outcomes: list[Any] | None = None,
         thumb_outcomes: list[Any] | None = None,
         search_items: list[dict[str, Any]] | None = None,
+        processing_statuses: list[str] | None = None,
+        videos_list_error: BaseException | None = None,
     ) -> None:
         self.video_id = video_id
         self.chunk_outcomes = chunk_outcomes or [(None, {"id": video_id, "status": {"privacyStatus": "private"}})]
         self.thumb_outcomes = list(thumb_outcomes or [])
         self.search_items = search_items or []
+        self.processing_statuses = list(processing_statuses) if processing_statuses is not None else None
+        self.videos_list_error = videos_list_error
         self.insert_calls = 0
         self.insert_bodies: list[dict[str, Any]] = []
         self.thumb_calls = 0
         self.search_calls = 0
+        self.videos_list_calls = 0
         self.chunk_requests: list[FakeChunkRequest] = []
 
     def videos(self):
-        return SimpleNamespace(insert=self._insert)
+        return SimpleNamespace(insert=self._insert, list=self._list)
+
+    def _list(self, *, part: str, id: str):
+        self.videos_list_calls += 1
+        self.videos_list_kwargs = {"part": part, "id": id}
+
+        def execute():
+            if self.videos_list_error is not None:
+                raise self.videos_list_error
+            statuses = self.processing_statuses if self.processing_statuses else ["succeeded"]
+            status = statuses.pop(0) if len(statuses) > 1 else statuses[0]
+            return {"items": [{"id": id, "processingDetails": {"processingStatus": status}}]}
+
+        return SimpleNamespace(execute=execute)
 
     def _insert(self, *, part: str, body: dict[str, Any], media_body: Any) -> FakeChunkRequest:
         self.insert_calls += 1
@@ -189,7 +207,9 @@ def test_upload_resumes_after_connection_reset(media_files: tuple[Path, Path], t
     sleeps: list[float] = []
     success = (SimpleNamespace(progress=lambda: 0.5), {"id": "vid-1", "status": {"privacyStatus": "public"}})
     svc = FakeService(video_id="vid-1", chunk_outcomes=[ConnectionResetError("reset"), success])
-    res = youtube_client.upload_video(video, thumb, META, CFG, journal=journal, service=svc, sleep=sleeps.append)
+    res = youtube_client.upload_video(
+        video, thumb, META, CFG, journal=journal, service=svc, sleep=sleeps.append, thumbnail_delay_s=0
+    )
     assert res["video_id"] == "vid-1"
     assert res["resumed_upload"] is False
     assert svc.insert_calls == 1
@@ -206,8 +226,9 @@ def test_thumbnail_set_retries_network_error(media_files: tuple[Path, Path]) -> 
     video, thumb = media_files
     sleeps: list[float] = []
     svc = FakeService(thumb_outcomes=[BrokenPipeError("pipe"), None])
-    res = youtube_client.upload_video(video, thumb, META, CFG, service=svc, sleep=sleeps.append)
+    res = youtube_client.upload_video(video, thumb, META, CFG, service=svc, sleep=sleeps.append, thumbnail_delay_s=0)
     assert res["thumbnail_set"] is True
+    assert res["thumbnail_verified"] is True
     assert svc.thumb_calls == 2
     assert len(sleeps) == 1
 
@@ -229,7 +250,14 @@ def test_thumbnail_400_fallback_uses_tempdir_and_cleans_it(
     monkeypatch.setattr(youtube_client, "_make_16x9_fallback", spy)
     svc = FakeService(thumb_outcomes=[FakeHttpError(400), None])
     res = youtube_client.upload_video(
-        video, thumb, META, CFG, journal=PublishJournal(run_dir), service=svc, sleep=lambda _s: None
+        video,
+        thumb,
+        META,
+        CFG,
+        journal=PublishJournal(run_dir),
+        service=svc,
+        sleep=lambda _s: None,
+        thumbnail_delay_s=0,
     )
     assert res["thumbnail_set"] is True
     assert res["thumbnail_mode"] == "16:9 (fallback)"
@@ -258,14 +286,14 @@ def test_precheck_duplicate_uses_readonly_search_and_blocks_upload(media_files: 
         ]
     )
     with pytest.raises(youtube_client.DuplicateUploadError):
-        youtube_client.upload_video(video, thumb, META, cfg, service=svc, sleep=lambda _s: None)
+        youtube_client.upload_video(video, thumb, META, cfg, service=svc, sleep=lambda _s: None, thumbnail_delay_s=0)
     assert svc.search_calls == 1
     assert svc.insert_calls == 0
     assert youtube_client.scopes_for(cfg) == youtube_client.SCOPES_READONLY
     assert youtube_client.scopes_for(CFG) == youtube_client.SCOPES
 
     svc2 = FakeService()
-    youtube_client.upload_video(video, thumb, META, CFG, service=svc2, sleep=lambda _s: None)
+    youtube_client.upload_video(video, thumb, META, CFG, service=svc2, sleep=lambda _s: None, thumbnail_delay_s=0)
     assert svc2.search_calls == 0
     assert svc2.insert_calls == 1
 
@@ -289,9 +317,7 @@ def test_crash_after_video_uploaded_resume_never_reinserts(tmp_path: Path, monke
     root = tmp_path
     (root / "state").mkdir()
     (root / "state" / "rotation.json").write_text(json.dumps({"cursor": 0, "history": []}), encoding="utf-8")
-    (root / "state" / "published.json").write_text(
-        (REPO_ROOT / "state" / "published.json").read_text(encoding="utf-8"), encoding="utf-8"
-    )
+    (root / "state" / "published.json").write_text(json.dumps({"version": 2, "videos": []}) + "\n", encoding="utf-8")
     run_dir = root / "work" / "run-test"
     deliver = run_dir / "deliverable"
     deliver.mkdir(parents=True)
@@ -346,6 +372,7 @@ def test_crash_after_video_uploaded_resume_never_reinserts(tmp_path: Path, monke
         dry_run=False,
         require_thumbnail=False,
         advance_rotation=False,
+        thumbnail_delay_s=0,
     )
     with pytest.raises(KeyboardInterrupt):
         pipeline.cmd_publish(args)
@@ -377,3 +404,68 @@ def test_crash_after_video_uploaded_resume_never_reinserts(tmp_path: Path, monke
     published3 = json.loads((root / "state" / "published.json").read_text(encoding="utf-8"))
     assert len([v for v in published3["videos"] if v.get("run_id") == "run-test"]) == 1
     assert sha256_file(thumb) == rows[0]["thumbnail_sha256"]
+
+
+def test_empty_video_id_from_insert_raises(media_files: tuple[Path, Path]) -> None:
+    video, thumb = media_files
+    svc = FakeService(chunk_outcomes=[(None, {"id": "   ", "status": {"privacyStatus": "private"}})])
+    with pytest.raises(youtube_client.YouTubeError, match="video_id vide retourne par videos.insert"):
+        youtube_client.upload_video(video, thumb, META, CFG, service=svc, sleep=lambda _s: None, thumbnail_delay_s=0)
+    assert svc.thumb_calls == 0
+
+
+def test_thumbnail_polls_processing_until_succeeded(media_files: tuple[Path, Path]) -> None:
+    video, thumb = media_files
+    sleeps: list[float] = []
+    svc = FakeService(
+        video_id="vid-poll",
+        processing_statuses=["processing", "processing", "succeeded"],
+    )
+    res = youtube_client.upload_video(video, thumb, META, CFG, service=svc, sleep=sleeps.append, thumbnail_delay_s=0)
+    assert res["video_id"] == "vid-poll"
+    assert res["processing_status"] == "succeeded"
+    assert res["thumbnail_verified"] is True
+    assert res["thumbnail_set"] is True
+    assert svc.videos_list_calls == 3
+    assert svc.videos_list_kwargs == {"part": "processingDetails,status", "id": "vid-poll"}
+    assert sleeps == [10.0, 10.0]
+    assert svc.thumb_calls == 1
+
+
+def test_thumbnail_poll_capped_at_300s(media_files: tuple[Path, Path]) -> None:
+    video, thumb = media_files
+    sleeps: list[float] = []
+    svc = FakeService(processing_statuses=["processing"])
+    res = youtube_client.upload_video(video, thumb, META, CFG, service=svc, sleep=sleeps.append, thumbnail_delay_s=0)
+    assert res["processing_status"] == "processing"
+    assert len(sleeps) == 30
+    assert sum(sleeps) == 300.0
+    assert svc.thumb_calls == 1
+
+
+def test_thumbnail_403_scope_missing_falls_back_to_delay(media_files: tuple[Path, Path]) -> None:
+    video, thumb = media_files
+    sleeps: list[float] = []
+    svc = FakeService(videos_list_error=FakeHttpError(403))
+    res = youtube_client.upload_video(video, thumb, META, CFG, service=svc, sleep=sleeps.append, thumbnail_delay_s=90)
+    assert res["processing_status"] is None
+    assert res["thumbnail_set"] is True
+    assert res["thumbnail_verified"] is True
+    assert sleeps == [90.0]
+    assert svc.thumb_calls == 1
+
+
+def test_thumbnail_delay_resolution_env_and_default(
+    media_files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    video, thumb = media_files
+    monkeypatch.delenv("YOUTUBE_THUMB_DELAY_S", raising=False)
+    assert youtube_client.resolve_thumbnail_delay() == 90.0
+    monkeypatch.setenv("YOUTUBE_THUMB_DELAY_S", "0")
+    assert youtube_client.resolve_thumbnail_delay() == 0.0
+    assert youtube_client.resolve_thumbnail_delay(12) == 12.0
+    sleeps: list[float] = []
+    svc = FakeService(videos_list_error=FakeHttpError(403))
+    res = youtube_client.upload_video(video, thumb, META, CFG, service=svc, sleep=sleeps.append)
+    assert sleeps == []  # YOUTUBE_THUMB_DELAY_S=0 en test
+    assert res["thumbnail_set"] is True

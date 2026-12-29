@@ -176,7 +176,8 @@ def test_analytics_workflow_is_strictly_read_only_and_non_blocking() -> None:
     assert "continue-on-error: true" in yml
     assert "GITHUB_STEP_SUMMARY" in yml
     assert "state/analytics/latest.json" in yml
-    assert 'cron: "0 6 * * 1"' in yml
+    assert 'cron: "27 6 * * 1"' in yml
+    assert 'cron: "0 6 * * 1"' not in yml
     # Scope unique cote code : aucune ecriture YouTube (upload / force-ssl).
     assert analytics.ANALYTICS_SCOPE == "https://www.googleapis.com/auth/yt-analytics.readonly"
     assert "youtube.upload" not in analytics.__doc__ or "aucune ecriture" in analytics.__doc__
@@ -205,12 +206,17 @@ def test_shorts_workflow_uses_gds_and_distinguishes_exit_codes() -> None:
     assert "quota Freebuff epuise** (code 42" in yml
     assert "timeout agent** (code 43" in yml
     assert "id: produce" in yml
-    # Crons quotidiens actifs dans on: (06:00 / 10:00 / 13:00 UTC).
+    # Crons quotidiens actifs dans on:, decales hors de la minute :00 (06:17 / 10:23 / 13:19 UTC).
     assert re.search(r"(?m)^  schedule:", yml) is not None
-    assert 'cron: "0 6 * * *"' in yml
-    assert 'cron: "0 10 * * *"' in yml
-    assert 'cron: "0 13 * * *"' in yml
+    assert 'cron: "17 6 * * *"' in yml
+    assert 'cron: "23 10 * * *"' in yml
+    assert 'cron: "19 13 * * *"' in yml
+    for old in ('cron: "0 6 * * *"', 'cron: "0 10 * * *"', 'cron: "0 13 * * *"'):
+        assert old not in yml
     assert "crons SUSPENDUS" not in yml
+    # Warning explicite si vars.SHORTS_DRY_RUN=1 force la simulation hors input dry_run.
+    assert "vars.SHORTS_DRY_RUN == '1' && inputs.dry_run != true" in yml
+    assert "::warning::DRY_RUN force par vars.SHORTS_DRY_RUN=1" in yml
 
 
 def test_style_previews_reorganized_with_index() -> None:

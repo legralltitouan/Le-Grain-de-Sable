@@ -81,9 +81,7 @@ def publish_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Prepare un faux depot avec state/ + run valide (validation et YouTube mockes)."""
     _write_rotation(tmp_path, {"cursor": 0, "history": []})
     state_dir = tmp_path / "state"
-    state_dir.joinpath("published.json").write_text(
-        (REPO_ROOT / "state" / "published.json").read_text(encoding="utf-8"), encoding="utf-8"
-    )
+    state_dir.joinpath("published.json").write_text(json.dumps({"version": 2, "videos": []}) + "\n", encoding="utf-8")
     run_dir = _make_run_dir(tmp_path)
     monkeypatch.setattr(pipeline, "ROOT", tmp_path)
     monkeypatch.setattr(

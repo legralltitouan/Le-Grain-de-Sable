@@ -55,6 +55,9 @@ SCOPES_READONLY = [UPLOAD_SCOPE, READONLY_SCOPE]
 TOKEN_URI = "https://oauth2.googleapis.com/token"
 DESCRIPTION_LIMIT = 4900
 PRECHECK_HOURS = 48
+THUMBNAIL_DELAY_DEFAULT_S = 90.0
+PROCESSING_POLL_S = 10.0
+PROCESSING_MAX_WAIT_S = 300.0
 
 
 class YouTubeError(RuntimeError):
@@ -325,6 +328,90 @@ def _upload_loop(request: Any, *, max_retries: int = 5, sleep: Callable[[float],
     return response
 
 
+def resolve_thumbnail_delay(value: float | None = None) -> float:
+    """Attente avant thumbnails.set : --thumbnail-delay-s, YOUTUBE_THUMB_DELAY_S, defaut 90 s."""
+    if value is not None:
+        return max(0.0, float(value))
+    raw = os.environ.get("YOUTUBE_THUMB_DELAY_S", "").strip()
+    if raw:
+        try:
+            return max(0.0, float(raw))
+        except ValueError:
+            print(
+                f"ATTENTION: YOUTUBE_THUMB_DELAY_S invalide ({raw!r}) : defaut {THUMBNAIL_DELAY_DEFAULT_S:.0f} s",
+                file=sys.stderr,
+            )
+    return THUMBNAIL_DELAY_DEFAULT_S
+
+
+def _fetch_processing_status(service: Any, video_id: str) -> str | None:
+    """Retourne processingStatus (queued/processing/succeeded/failed/terminated) ou None si indisponible."""
+    try:
+        request = service.videos().list(part="processingDetails,status", id=video_id)
+    except AttributeError:
+        return None
+    try:
+        resp = _execute_with_retry(request.execute)
+    except Exception as exc:  # noqa: BLE001
+        status = _http_status(exc)
+        if status == 403:
+            print("scope youtube.readonly absent (HTTP 403) : verification du traitement indisponible.", flush=True)
+        else:
+            print(
+                f"ATTENTION: verification du traitement YouTube impossible ({exc}) : repli sur l'attente.",
+                file=sys.stderr,
+            )
+        return None
+    items = resp.get("items", []) if isinstance(resp, dict) else []
+    first = items[0] if items and isinstance(items[0], dict) else {}
+    details = first.get("processingDetails")
+    if isinstance(details, dict) and details.get("processingStatus"):
+        return str(details["processingStatus"])
+    return None
+
+
+def wait_for_processing(
+    service: Any,
+    video_id: str,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+    poll_s: float = PROCESSING_POLL_S,
+    max_wait_s: float = PROCESSING_MAX_WAIT_S,
+) -> str | None:
+    """Poll videos().list jusqu'a processingStatus == 'succeeded' (max 300 s).
+
+    Retourne le dernier processingStatus observe, ou None si l'etat n'est pas disponible
+    (scope youtube.readonly absent : l'appelant applique alors l'attente de securite).
+    """
+    status = _fetch_processing_status(service, video_id)
+    if status is None:
+        return None
+    waited = 0.0
+    while status != "succeeded":
+        if status in ("failed", "terminated"):
+            print(f"ATTENTION: traitement YouTube en echec (processingStatus={status}).", flush=True)
+            return status
+        if waited >= max_wait_s:
+            print(
+                f"ATTENTION: traitement YouTube non confirme apres {int(max_wait_s)} s "
+                f"(processingStatus={status}) : miniature tentee.",
+                flush=True,
+            )
+            return status
+        print(
+            f"attente traitement YouTube : processingStatus={status} ({int(waited)}/{int(max_wait_s)} s)",
+            flush=True,
+        )
+        sleep(poll_s)
+        waited += poll_s
+        nxt = _fetch_processing_status(service, video_id)
+        if nxt is None:
+            return None
+        status = nxt
+    print("traitement YouTube termine (processingStatus=succeeded).", flush=True)
+    return status
+
+
 def find_recent_same_title(
     service: Any, title: str, *, hours: int = PRECHECK_HOURS, now: dt.datetime | None = None
 ) -> dict[str, Any] | None:
@@ -453,6 +540,7 @@ def upload_video(
     journal: PublishJournal | None = None,
     service: Any | None = None,
     sleep: Callable[[float], None] | None = None,
+    thumbnail_delay_s: float | None = None,
 ) -> dict:
     video, thumbnail = Path(video), Path(thumbnail)
     payload = build_payload(meta, cfg, privacy, publish_at)
@@ -486,7 +574,10 @@ def upload_video(
         media = _media_file(video, "video/mp4", resumable=True)
         request = svc().videos().insert(part="snippet,status", body=payload, media_body=media)
         response = _upload_loop(request, sleep=sleep_fn)
-        video_id = response["id"]
+        raw_id = response.get("id") if isinstance(response, dict) else None
+        if not str(raw_id).strip():
+            raise YouTubeError("video_id vide retourne par videos.insert")
+        video_id = str(raw_id).strip()
         print(
             f"video publiee : https://youtu.be/{video_id} (statut {response.get('status', {}).get('privacyStatus')})",
             flush=True,
@@ -502,10 +593,22 @@ def upload_video(
 
     thumbnail_set = False
     thumbnail_mode = "9:16"
+    processing_status: str | None = None
     if journal is not None and journal.thumbnail_set:
         thumbnail_set = True
         thumbnail_mode = str(journal.data.get("thumbnail_mode") or "9:16")
     else:
+        # Regle YouTube Shorts du 3 nov. 2026 : miniature appliquee apres traitement de la video.
+        processing_status = wait_for_processing(svc(), str(video_id), sleep=sleep_fn)
+        if processing_status is None:
+            delay = resolve_thumbnail_delay(thumbnail_delay_s)
+            if delay > 0:
+                print(
+                    f"scope youtube.readonly inactif : attente de {delay:.0f} s avant la miniature "
+                    "(traitement YouTube).",
+                    flush=True,
+                )
+                sleep_fn(delay)
         thumbnail_set, thumbnail_mode = _set_thumbnail(
             svc(),
             str(video_id),
@@ -525,7 +628,9 @@ def upload_video(
         "publish_at": payload["status"].get("publishAt"),
         "title": payload["snippet"]["title"],
         "thumbnail_set": thumbnail_set,
+        "thumbnail_verified": bool(thumbnail_set),
         "thumbnail_mode": thumbnail_mode,
+        "processing_status": processing_status,
         "warnings": warnings,
         "sha256": sha256_file(video),
         "resumed_upload": resumed_upload,
@@ -541,6 +646,13 @@ def main() -> int:
     ap.add_argument("--publish-at", default="")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--require-thumbnail", action="store_true")
+    ap.add_argument(
+        "--thumbnail-delay-s",
+        type=float,
+        default=None,
+        help="attente en secondes avant thumbnails.set si youtube.readonly est absent "
+        "(defaut 90, variable YOUTUBE_THUMB_DELAY_S)",
+    )
     ap.add_argument("--result", default="")
     args = ap.parse_args()
 
@@ -554,7 +666,16 @@ def main() -> int:
     if args.dry_run:
         dry_run(video, thumb, meta, cfg, privacy, publish_at)
         return 0
-    result = upload_video(video, thumb, meta, cfg, privacy, publish_at, args.require_thumbnail)
+    result = upload_video(
+        video,
+        thumb,
+        meta,
+        cfg,
+        privacy,
+        publish_at,
+        args.require_thumbnail,
+        thumbnail_delay_s=args.thumbnail_delay_s,
+    )
     if args.result:
         Path(args.result).write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False, indent=2))

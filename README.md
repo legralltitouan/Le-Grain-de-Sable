@@ -6,7 +6,7 @@ français) sur des **faits divers et mystères documentés**, sans jamais refair
 Dépôt : <https://github.com/legralltitouan/Le-Grain-de-Sable>
 
 ```text
-GitHub Actions — crons quotidiens 06:00 / 10:00 / 13:00 UTC (+ workflow_dispatch, voir « Planification »)
+GitHub Actions — crons quotidiens 06:17 / 10:23 / 13:19 UTC (+ workflow_dispatch, voir « Planification »)
 │
 ├─ 0. guard        python -m grain_de_sable.orchestration.schedule → filets si déjà publié aujourd'hui + J+1 16:00 Paris
 ├─ 1. Setup        Node 22, Python 3.12, ffmpeg 7+, tmux, Lemo-Opuscar (+ Chromium), speech.cpp (Qwen3-TTS + ASR), Freebuff CLI
@@ -23,7 +23,7 @@ GitHub Actions — crons quotidiens 06:00 / 10:00 / 13:00 UTC (+ workflow_dispat
 └─ 5. state        commit de state/rotation.json et state/published.json sur la branche active (hors dry-run)
 ```
 
-Workflow séparé : `.github/workflows/analytics.yml` (hebdomadaire, **lecture seule**, scope
+Workflow séparé : `.github/workflows/analytics.yml` (hebdomadaire, lundi 06:27 UTC, **lecture seule**, scope
 `yt-analytics.readonly`) écrit `state/analytics/latest.json` + un tableau dans `$GITHUB_STEP_SUMMARY`
 (jamais commité). Non bloquant si le scope n'est pas encore activé : statut `scope_missing`.
 
@@ -31,7 +31,7 @@ Workflow séparé : `.github/workflows/analytics.yml` (hebdomadaire, **lecture s
 
 | Chemin | Rôle |
 |---|---|
-| `.github/workflows/shorts.yml` | production + publication (crons quotidiens 06:00 / 10:00 / 13:00 UTC + déclenchement manuel : `dry_run`, sujet, style, visibilité, agent) |
+| `.github/workflows/shorts.yml` | production + publication (crons quotidiens 06:17 / 10:23 / 13:19 UTC + déclenchement manuel : `dry_run`, sujet, style, visibilité, agent) |
 | `.github/workflows/analytics.yml` | collecte YouTube Analytics hebdomadaire, lecture seule, non bloquante |
 | `config/channel.json` | chaîne, **rotation des 11 styles**, format, voix Qwen3-TTS, miniature 9:16, options YouTube, limites, `kits` |
 | `state/published.json` | **registre anti-doublon** (source unique ; résumé lisible dans `work/<run_id>/published_summary.txt`) |
@@ -156,20 +156,22 @@ gds analytics --days 7
 
 ## Planification (crons quotidiens et DST)
 
-Les crons sont **actifs** dans `.github/workflows/shorts.yml` (06:00 / 10:00 / 13:00 UTC) et le
-workflow reste déclenchable manuellement en `workflow_dispatch` :
+Les crons sont **actifs** dans `.github/workflows/shorts.yml` (06:17 / 10:23 / 13:19 UTC, minute
+décalée hors de `:00` pour limiter les retards de file GitHub Actions) et le workflow reste
+déclenchable manuellement en `workflow_dispatch` :
 
 | Cron UTC | Paris hiver (CET, UTC+1) | Paris été (CEST, UTC+2) | Rôle |
 |---|---|---|---|
-| `0 6 * * *` | 07:00 | 08:00 | lancement principal → publication programmée J+1 16:00 Paris |
-| `0 10 * * *` | 11:00 | 12:00 | filet de sécurité n°1 (ignore si déjà publié/programmé aujourd'hui) |
-| `0 13 * * *` | 14:00 | 15:00 | filet de sécurité n°2 (démarre toujours avant 16:00 Paris) |
+| `17 6 * * *` | 07:17 | 08:17 | lancement principal → publication programmée J+1 16:00 Paris |
+| `23 10 * * *` | 11:23 | 12:23 | filet de sécurité n°1 (ignore si déjà publié/programmé aujourd'hui) |
+| `19 13 * * *` | 14:19 | 15:19 | filet de sécurité n°2 (démarre toujours avant 16:00 Paris) |
 
 La programmation « demain 16:00 Paris » est toujours calculée exactement avec `ZoneInfo("Europe/Paris")`
 par `python -m grain_de_sable.orchestration.schedule` (le créneau `publishAt` garde ≥ 20 min d'avance).
 
 ## Notes et limites
 
+- **Miniature** : appliquée **après le traitement YouTube** (règle Shorts du 3 nov. 2026). Si le scope `youtube.readonly` est actif, le client poll `processingDetails` toutes les 10 s (max 300 s) jusqu'à `succeeded` ; sinon il attend 90 s par défaut (`--thumbnail-delay-s`, variable `YOUTUBE_THUMB_DELAY_S`), et journalise `thumbnail_verified` dans le résultat.
 - **Freebuff CLI** : interactif uniquement → piloté dans tmux (`freebuff@0.2.39` épinglé dans
   `config/versions.lock.env`). `gds produce` renvoie des codes distincts : `0` DONE, `1` échec, `42`
   quota Freebuff épuisé, `43` timeout agent ; `shorts.yml` les distingue dans `$GITHUB_STEP_SUMMARY` et

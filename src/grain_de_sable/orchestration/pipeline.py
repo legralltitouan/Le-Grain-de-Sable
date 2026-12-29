@@ -164,6 +164,7 @@ def cmd_publish(args) -> int:
         publish_at=publish_at,
         require_thumbnail=args.require_thumbnail,
         journal=journal,
+        thumbnail_delay_s=getattr(args, "thumbnail_delay_s", None),
     )
     (deliver / "upload_result.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -327,6 +328,12 @@ def main() -> int:
     p.add_argument("--publish-at", default="", help="date ISO 8601 (le statut passe a private + publishAt)")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--require-thumbnail", action="store_true")
+    p.add_argument(
+        "--thumbnail-delay-s",
+        type=float,
+        default=None,
+        help="attente en secondes avant la miniature si youtube.readonly est absent (defaut 90, env YOUTUBE_THUMB_DELAY_S)",
+    )
     p.add_argument(
         "--advance-rotation",
         action="store_true",

@@ -77,15 +77,40 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 
 ## Etape 5 — Tester le workflow (crons actifs)
 
-- **État actuel** : les crons sont **actifs** dans `.github/workflows/shorts.yml` (06:00 / 10:00 / 13:00 UTC) ; le workflow reste déclenchable manuellement en `workflow_dispatch` (`Run workflow`).
+- **État actuel** : les crons sont **actifs** dans `.github/workflows/shorts.yml` (06:17 / 10:23 / 13:19 UTC, minute décalée hors de `:00` pour limiter les retards de file GitHub Actions) ; le workflow reste déclenchable manuellement en `workflow_dispatch` (`Run workflow`).
 
   | Cron UTC | Paris hiver (CET, UTC+1) | Paris été (CEST, UTC+2) | Rôle |
   |---|---|---|---|
-  | `0 6 * * *` | 07:00 | 08:00 | lancement principal → publication J+1 16:00 Paris |
-  | `0 10 * * *` | 11:00 | 12:00 | filet de sécurité n°1 (s'arrête si un short est déjà publié/programmé aujourd'hui) |
-  | `0 13 * * *` | 14:00 | 15:00 | filet de sécurité n°2 (démarre toujours avant 16:00 Paris) |
+  | `17 6 * * *` | 07:17 | 08:17 | lancement principal → publication J+1 16:00 Paris |
+  | `23 10 * * *` | 11:23 | 12:23 | filet de sécurité n°1 (s'arrête si un short est déjà publié/programmé aujourd'hui) |
+  | `19 13 * * *` | 14:19 | 15:19 | filet de sécurité n°2 (démarre toujours avant 16:00 Paris) |
 
   GitHub Actions cron est en UTC : l'heure de Paris décale d'une heure entre l'hiver et l'été (DST).
+
+> **Secours 100 % fiable : cron-job.org (heure de Paris).**
+> GitHub Actions peut retarder un cron de plusieurs minutes, voire le sauter en cas de forte charge.
+> Pour garantir 3 déclenchements par jour, crée 3 jobs sur [cron-job.org](https://cron-job.org) réglés sur le
+> fuseau `Europe/Paris` : **07:00**, **11:00** et **14:00**. Chaque job fait un `POST` vers l'API GitHub :
+>
+> - URL : `https://api.github.com/repos/legralltitouan/Le-Grain-de-Sable/actions/workflows/shorts.yml/dispatches`
+> - Méthode : `POST` ; corps (body) : `{"ref":"main"}`
+> - En-têtes : `Authorization: Bearer <TOKEN_GITHUB>`, `Accept: application/vnd.github+json`,
+>   `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`
+>
+> Équivalent en ligne de commande (réponse HTTP 204 = run lancé) :
+>
+> ```sh
+> curl -X POST \
+>   -H "Authorization: Bearer <TOKEN_GITHUB>" \
+>   -H "Accept: application/vnd.github+json" \
+>   -H "X-GitHub-Api-Version: 2022-11-28" \
+>   https://api.github.com/repos/legralltitouan/Le-Grain-de-Sable/actions/workflows/shorts.yml/dispatches \
+>   -d '{"ref":"main"}'
+> ```
+>
+> `<TOKEN_GITHUB>` = jeton fine-grained avec le droit `Actions: write` sur ce seul dépôt (ou jeton
+> classique avec le scope `workflow`). Le job `guard` ignore le déclenchement si un short est déjà
+> publié le jour même : des déclenchements en double sont sans risque.
 - Pour que les crons publient réellement, garder `SHORTS_DRY_RUN` absent ou à `0` (avec `1`, tous les runs, crons compris, restent en simulation).
 - La publication YouTube cible toujours **demain à 16:00 Europe/Paris** (calculé exactement avec `ZoneInfo("Europe/Paris")` par `python -m grain_de_sable.orchestration.schedule`, sans décalage DST).
 - Onglet **Actions** -> **Shorts Factory** -> **Run workflow** :
@@ -155,7 +180,7 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 
 ## Analytics (lecture seule)
 
-- `.github/workflows/analytics.yml` tourne chaque lundi 06:00 UTC (07:00 Paris en hiver, 08:00 en été) et en
+- `.github/workflows/analytics.yml` tourne chaque lundi 06:27 UTC (07:27 Paris en hiver, 08:27 en été) et en
   `workflow_dispatch`. Il utilise uniquement `yt-analytics.readonly` (aucune écriture YouTube, aucun commit)
   et écrit `state/analytics/latest.json` + un tableau dans `$GITHUB_STEP_SUMMARY` (artefact 30 jours).
 - **Non bloquant** : sans scope Analytics sur le refresh token, le job reste vert avec `status: scope_missing`.

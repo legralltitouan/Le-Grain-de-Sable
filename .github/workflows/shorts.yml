@@ -1,18 +1,18 @@
 name: Shorts Factory
 
 # Pipeline quotidien automatise (crons UTC ; Paris = Europe/Paris avec heure d'ete/hiver) :
-#   - 0 6 * * *  -> 07:00 Paris en hiver (CET, UTC+1) / 08:00 Paris en ete (CEST, UTC+2)
+#   - 17 6 * * * -> 07:17 Paris en hiver (CET, UTC+1) / 08:17 Paris en ete (CEST, UTC+2)
 #                  lancement principal -> programme J+1 a 16:00 Paris
-#   - 0 10 * * * -> 11:00 Paris en hiver / 12:00 Paris en ete : filet de securite n°1
-#   - 0 13 * * * -> 14:00 Paris en hiver / 15:00 Paris en ete : filet de securite n°2
+#   - 23 10 * * * -> 11:23 Paris en hiver / 12:23 Paris en ete : filet de securite n°1
+#   - 19 13 * * * -> 14:19 Paris en hiver / 15:19 Paris en ete : filet de securite n°2
 #                  (demarre toujours avant la cible de 16:00 Europe/Paris)
 # La programmation J+1 16:00 Paris est calculee exactement avec ZoneInfo("Europe/Paris") par
 # `python -m grain_de_sable.orchestration.schedule` (les crons GitHub Actions restent en UTC).
 on:
   schedule:
-    - cron: "0 6 * * *"
-    - cron: "0 10 * * *"
-    - cron: "0 13 * * *"
+    - cron: "17 6 * * *"
+    - cron: "23 10 * * *"
+    - cron: "19 13 * * *"
   workflow_dispatch:
     inputs:
       style:
@@ -90,6 +90,10 @@ jobs:
       publish_at: ${{ steps.slot.outputs.publish_at }}
       publish_at_local: ${{ steps.slot.outputs.publish_at_local }}
     steps:
+      - name: Signaler SHORTS_DRY_RUN actif
+        if: ${{ vars.SHORTS_DRY_RUN == '1' && inputs.dry_run != true }}
+        run: echo "::warning::DRY_RUN force par vars.SHORTS_DRY_RUN=1"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:

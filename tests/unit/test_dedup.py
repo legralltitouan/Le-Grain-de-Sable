@@ -149,8 +149,7 @@ def test_domain_helpers() -> None:
 def test_registry_record_is_idempotent_and_writes_json_only(tmp_path: Path) -> None:
     state_dir = tmp_path / "state"
     state_dir.mkdir()
-    root_published = REPO_ROOT / "state" / "published.json"
-    state_dir.joinpath("published.json").write_text(root_published.read_text(encoding="utf-8"), encoding="utf-8")
+    state_dir.joinpath("published.json").write_text('{"version": 2, "videos": []}\n', encoding="utf-8")
 
     entry = {
         "run_id": "20261226-120000-abcd",
