@@ -1,5 +1,5 @@
 {
-  "cursor": 4,
+  "cursor": 5,
   "history": [
     {
       "run_id": "20261222-165319-460b",
@@ -112,7 +112,14 @@
       "mode": "ci",
       "result": "published",
       "at": "2026-12-29T07:48:08Z"
+    },
+    {
+      "run_id": "20261229-080721-49f7",
+      "style": "crayon-book",
+      "mode": "ci",
+      "result": "published",
+      "at": "2026-12-29T09:58:01Z"
     }
   ],
-  "updated_at": "2026-12-29T07:48:08Z"
+  "updated_at": "2026-12-29T09:58:01Z"
 }
