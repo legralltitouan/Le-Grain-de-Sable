@@ -187,9 +187,6 @@ def call_vision_judge(
     timeout_s: float = 90.0,
     max_attempts: int = 2,
 ) -> dict[str, Any]:
-    import time
-    import urllib.error
-
     url = base_url.rstrip("/") + "/chat/completions"
     data = json.dumps(payload).encode("utf-8")
     last_exc: Exception | None = None
