@@ -26,7 +26,7 @@ from ..state import registry
 from ..voice import deliveries as voice_deliveries
 from ..voice import tts as voice_tts
 from ..voice.deliveries import SPEED_FAIL, SPEED_WARN
-from . import audio_qc, motion_audit, sources_qc, video_qc
+from . import audio_artifacts_qc, audio_qc, geometry_qc, motion_audit, sources_qc, video_qc
 from .media_context import MediaContext
 from .review_sheets import frame_stats, preflight_frames
 
@@ -595,6 +595,35 @@ def validate(
         warnings.extend(pause_res["warnings"])
         if pause_res["info"]:
             info["voice_pauses"] = pause_res["info"]
+        # --- 2c-bis. artefacts audio Qwen3-TTS (rires/soupirs, duree vs syllabes) ----
+        lines_json_path = film / "voice" / "lines.json"
+        if lines_json_path.is_file():
+            try:
+                vlines = json.loads(lines_json_path.read_text(encoding="utf-8"))
+                art_issues: list[dict] = []
+                checked_wavs = 0
+                if isinstance(vlines, list):
+                    for vln in vlines:
+                        if not isinstance(vln, dict) or not vln.get("id"):
+                            continue
+                        wpath = film / "voice" / f"{vln['id']}.wav"
+                        if not wpath.is_file():
+                            continue
+                        vtxt = str(vln.get("say") or vln.get("text") or "")
+                        ares = audio_artifacts_qc.analyze_wav_line(wpath, vtxt)
+                        checked_wavs += 1
+                        for issue in ares.get("issues", []):
+                            art_issues.append({"line_id": str(vln["id"]), **issue})
+                info["voice_artifacts"] = {"checked_wavs": checked_wavs, "issues": art_issues}
+                strict_art = os.environ.get("GDS_STRICT_ARTIFACTS") == "1"
+                for a_iss in art_issues:
+                    msg = f"artefact audio ({a_iss['line_id']}) : {a_iss.get('code')} — {a_iss.get('message', '')}"
+                    if strict_art:
+                        err(msg)
+                    else:
+                        warn(msg)
+            except Exception as exc:  # noqa: BLE001
+                warn(f"controle artefacts audio ignore : {exc}")
 
     # --- 2d. equilibre du mix (rapport ecrit par mix.py) ----------------------------
     mix_rep_path = film / "out" / "mix_report.json"
@@ -687,6 +716,24 @@ def validate(
                 err("mouvement non verifie : " + str(mr.get("reason", "")))
         except Exception as exc:  # noqa: BLE001
             err(f"controle du mouvement a plante : {exc}")
+    # --- 2e-ter. controles geometriques deterministes (zones sures YouTube Shorts) --
+    geom_path = film / "out" / "geometry.json"
+    if film.is_dir() and geom_path.is_file():
+        try:
+            gdata = json.loads(geom_path.read_text(encoding="utf-8"))
+            boxes = gdata.get("boxes", []) if isinstance(gdata, dict) else []
+            shots = gdata.get("shots") if isinstance(gdata, dict) else None
+            gres = geometry_qc.check_geometry(boxes, shots)
+            info["geometry_qc"] = gres
+            strict_geom = os.environ.get("GDS_STRICT_GEOMETRY") == "1"
+            for g_iss in gres.get("issues", []):
+                msg = f"geometrie ({g_iss.get('code')}) : {g_iss.get('message', '')}"
+                if strict_geom and g_iss.get("severity") == "high":
+                    err(msg)
+                else:
+                    warn(msg)
+        except Exception as exc:  # noqa: BLE001
+            warn(f"controle geometrique ignore : {exc}")
 
     # --- 2f. boucle de revue visuelle et journal (comme en local) -----------------
     # Meme process que les demos : images cles rendues, REGARDEES, defauts corriges, deuxieme

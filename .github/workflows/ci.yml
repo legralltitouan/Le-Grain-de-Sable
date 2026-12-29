@@ -11,7 +11,7 @@ permissions:
 jobs:
   quality:
     name: "Qualité (ruff, mypy, pytest, schémas)"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -61,7 +61,7 @@ jobs:
 
   shellcheck:
     name: "Shellcheck (scripts/*.sh)"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4

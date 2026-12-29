@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Le Grain de Sable — Pilotage</title>
+    <meta
+      name="description"
+      content="Tableau de pilotage éditorial sombre pour Le Grain de Sable : statut en direct, compte à rebours Paris, rotation des 11 styles, catalogue vidéo, analytics et lancement sécurisé."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- Optional Web Crypto AES-256-GCM Unlock Gate (shown only when dashboard.enc.json exists) -->
+    <div class="lock-overlay hidden" id="lock-overlay" role="dialog" aria-modal="true" aria-labelledby="lock-title">
+      <div class="lock-card">
+        <p class="eyebrow">Accès chiffré AES-256-GCM</p>
+        <h2 id="lock-title">Le Grain de Sable</h2>
+        <p class="muted">Les données sont chiffrées au build avec PBKDF2-SHA256. Le mot de passe n’est jamais stocké dans le bundle.</p>
+        <form id="unlock-form" class="form-stack">
+          <label for="unlock-password">Mot de passe du tableau de bord
+            <input id="unlock-password" type="password" autocomplete="current-password" required placeholder="••••••••••••" />
+          </label>
+          <button type="submit" class="btn-accent">Déverrouiller</button>
+          <p class="error-text hidden" id="unlock-error"></p>
+        </form>
+      </div>
+    </div>
+
+    <div class="app-shell" id="app-shell">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="brand">
+            <span class="brand-dot" aria-hidden="true"></span>
+            <div>
+              <p class="eyebrow" id="channel-name">Chroniques du Mystère</p>
+              <h1>Le Grain de Sable</h1>
+            </div>
+          </div>
+
+          <div class="status-strip">
+            <div class="status-cell">
+              <span class="label">État du jour</span>
+              <span class="status-pill pending" id="today-status">En attente</span>
+            </div>
+            <div class="status-cell">
+              <span class="label">Prochain cron (Paris)</span>
+              <strong class="mono" id="next-cron-countdown">—</strong>
+              <small class="muted" id="next-cron-label"></small>
+            </div>
+            <div class="status-cell">
+              <span class="label">Filets du jour</span>
+              <div class="safety-dots" id="safety-dots" aria-label="Filets de sécurité">
+                <span class="dot" title="Principal"></span>
+                <span class="dot" title="Filet 1"></span>
+                <span class="dot" title="Filet 2"></span>
+              </div>
+              <small class="muted" id="safety-hours">07:17 · 11:23 · 14:19 CET</small>
+            </div>
+          </div>
+        </div>
+
+        <nav class="nav-bar" aria-label="Sections">
+          <a href="#alertes">Alertes</a>
+          <a href="#prochain">Prochain épisode</a>
+          <a href="#catalogue">Catalogue</a>
+          <a href="#analytics">Statistiques</a>
+          <a href="#backlog">Backlog</a>
+          <a href="#lancer">Lancer un run</a>
+        </nav>
+      </header>
+
+      <main class="content">
+        <!-- Alerts & Recent GitHub Actions Runs -->
+        <section class="section" id="alertes">
+          <div class="section-head">
+            <h2>Alertes &amp; derniers runs</h2>
+            <span class="meta-text" id="gh-sync-status">Lecture API GitHub publique…</span>
+          </div>
+          <div class="alert-banner hidden" id="pipeline-alert-banner"></div>
+          <div class="runs-strip" id="recent-runs"></div>
+        </section>
+
+        <!-- Next Episode & 11-Style Rotation Wheel -->
+        <section class="section" id="prochain">
+          <div class="section-head">
+            <h2>Prochain épisode &amp; rotation</h2>
+            <span class="meta-text" id="rotation-meta">Curseur —</span>
+          </div>
+          <div class="next-grid">
+            <article class="card next-spotlight">
+              <div class="spotlight-media">
+                <img id="next-style-img" alt="Aperçu du prochain style" />
+                <span class="style-ribbon" id="next-style-ribbon">Suivant</span>
+              </div>
+              <div class="spotlight-body">
+                <span class="label">Style à venir</span>
+                <h3 id="next-style-title">—</h3>
+                <p class="muted" id="next-style-detail">Rotation automatique à 11 styles 100 % code.</p>
+                <div class="history-mini" id="history-mini"></div>
+              </div>
+            </article>
+
+            <article class="card wheel-card">
+              <h3>Frise des 11 styles</h3>
+              <div class="style-wheel" id="style-wheel"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- Video Catalogue -->
+        <section class="section" id="catalogue">
+          <div class="section-head">
+            <h2>Catalogue des vidéos</h2>
+            <span class="meta-text" id="catalogue-count">0 vidéo</span>
+          </div>
+          <div class="video-grid" id="video-grid"></div>
+        </section>
+
+        <!-- Analytics -->
+        <section class="section" id="analytics">
+          <div class="section-head">
+            <h2>Statistiques YouTube Analytics</h2>
+            <span class="meta-text" id="analytics-status">—</span>
+          </div>
+          <div id="analytics-content" class="card"></div>
+        </section>
+
+        <!-- Pre-sourced Backlog -->
+        <section class="section" id="backlog">
+          <div class="section-head">
+            <h2>Backlog éditorial pré-sourcé</h2>
+            <span class="meta-text" id="backlog-count">0 sujet</span>
+          </div>
+          <div class="backlog-grid" id="backlog-grid"></div>
+        </section>
+
+        <!-- Manual Dispatch Form -->
+        <section class="section" id="lancer">
+          <div class="section-head">
+            <h2>Lancement / programmation manuelle</h2>
+            <a class="ghost-link" id="gh-workflow-link" href="https://github.com/legralltitouan/Le-Grain-de-Sable/actions/workflows/shorts.yml" target="_blank" rel="noopener noreferrer">Ouvrir shorts.yml sur GitHub ↗</a>
+          </div>
+          <div class="dispatch-grid">
+            <form id="dispatch-form" class="card form-grid">
+              <label>Style visuel
+                <select name="style" id="dispatch-style">
+                  <option value="auto">auto (suivant de la rotation)</option>
+                </select>
+              </label>
+              <label>Agent de production
+                <select name="agent_provider">
+                  <option value="freebuff">freebuff</option>
+                  <option value="auto">auto (freebuff → opencode → kilo)</option>
+                  <option value="opencode">opencode</option>
+                  <option value="kilo">kilo</option>
+                </select>
+              </label>
+              <label class="span-2">Sujet imposé (optionnel)
+                <input type="text" name="topic" id="dispatch-topic" placeholder="Laisser vide pour laisser l'agent choisir un mystère neuf" />
+              </label>
+              <label>Programmation
+                <select name="schedule_mode" id="dispatch-schedule">
+                  <option value="demain-16h">demain-16h (Europe/Paris)</option>
+                  <option value="immediat">immediat</option>
+                </select>
+              </label>
+              <label>Visibilité (mode immédiat)
+                <select name="privacy">
+                  <option value="private">private</option>
+                  <option value="unlisted">unlisted</option>
+                  <option value="public">public</option>
+                </select>
+              </label>
+              <label class="span-2">Date/heure libre UTC (optionnel, ex. 2027-01-05T15:00:00Z)
+                <input type="text" name="custom_publish_at" placeholder="ISO 8601 UTC" />
+              </label>
+              <div class="checks span-2">
+                <label class="inline-check"><input type="checkbox" name="dry_run" /> Simulation (<code>dry_run</code>)</label>
+                <label class="inline-check"><input type="checkbox" name="force_run" /> Forcer le run (<code>force_run</code>)</label>
+              </div>
+              <div class="span-2 form-actions">
+                <button type="submit" class="btn-accent">Déclencher le workflow</button>
+                <span class="meta-text" id="dispatch-feedback"></span>
+              </div>
+            </form>
+
+            <aside class="card pat-card">
+              <h3>GitHub PAT (local uniquement)</h3>
+              <p class="muted">
+                Stocké exclusivement dans <code>localStorage</code> de ce navigateur (jamais committé ni envoyé ailleurs qu’à <code>api.github.com</code>).
+                Portée minimale : fine-grained PAT avec <strong>Actions: read/write</strong> sur ce dépôt uniquement.
+              </p>
+              <label for="pat-input">Token personnel GitHub
+                <input type="password" id="pat-input" placeholder="github_pat_..." autocomplete="off" />
+              </label>
+              <div class="pat-actions">
+                <button type="button" class="btn-secondary" id="pat-save">Mémoriser localement</button>
+                <button type="button" class="btn-secondary danger" id="pat-forget">Oublier le token</button>
+              </div>
+              <p class="meta-text" id="pat-status">Aucun token enregistré.</p>
+            </aside>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span>Le Grain de Sable — données filtrées sans secret</span>
+        <span id="generated-at">Généré : —</span>
+      </footer>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

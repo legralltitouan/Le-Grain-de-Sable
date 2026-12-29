@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-29T00:00:00Z",
+  "agent_fallback": {
+    "primary": "freebuff",
+    "chain": ["freebuff", "opencode", "kilo"],
+    "trigger_exit_codes": [42, 43],
+    "notes": "Tester AGENT_PROVIDER=auto lorsque Freebuff retourne code 42 (quota IP epuise)."
+  },
+  "hybrid_mode": {
+    "enabled": false,
+    "description": "Option P4 : appel API JSON direct (~15 s) pour recherche, FACTS.md, TREATMENT.md, voice/lines.json et meta.json ; l'agent codeur est reserve uniquement a la scene visuelle film/.",
+    "json_stage_outputs": [
+      "film/FACTS.md",
+      "film/TREATMENT.md",
+      "film/voice/lines.json",
+      "deliverable/meta.json"
+    ]
+  },
+  "mirrors": {
+    "ffmpeg": {
+      "status": "active",
+      "location": "GitHub Release deps-ffmpeg-n8.1.4 (SHA-256 verifie)"
+    },
+    "lemo_opuscar": {
+      "status": "active",
+      "location": "Fork legralltitouan/lemo-opuscar + deps-lemo-samples-v1 (SHA-256 verifie)"
+    },
+    "speechcpp_binary": {
+      "status": "planned",
+      "artifact": "speech-0.20.0-linux-x64-cpu.zip",
+      "target": "GitHub Release (< 2 Go)"
+    },
+    "qwen3_asr_0_6b": {
+      "status": "planned",
+      "artifact": "Qwen3-ASR-0.6B-Q8_0.gguf",
+      "target": "GitHub Release (< 2 Go)"
+    },
+    "qwen3_tts_1_7b": {
+      "status": "planned",
+      "size_gb": 2.29,
+      "target": "Cloudflare R2 (gratuit) + copie locale hors-ligne (depasse la limite de 2 Go GitHub Releases)"
+    }
+  },
+  "tts_fallback": {
+    "primary": "qwen3-tts-1.7b",
+    "fallback_options": ["piper-fr-local", "api-tts-external"],
+    "interface_contract": {
+      "input": "voice/lines.json",
+      "output": ["voice/<id>.wav", "voice/dur.json", "voice/narration.wav", "voice/pause_report.json"]
+    },
+    "upstream_watch": "nyosegawa/speech.cpp#244 (VoiceDesign / Base voice cloning sans accent anglais)"
+  },
+  "ci_pinning": {
+    "runner": "ubuntu-24.04",
+    "recommended_next": "Pinner chaque uses: par SHA de commit complet (Node 24 compatibility)",
+    "dedicated_state_branch": "Long terme : pousser state/ sur une branche state dediee pour eviter le bruit d'historique sur main"
+  }
+}

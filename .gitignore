@@ -27,3 +27,8 @@ Thumbs.db
 
 # Analytics (artefact local/CI, jamais commité)
 state/analytics/
+
+# Dashboard build output (genere par scripts/build_dashboard_data.mjs)
+site/data/
+site/previews/
+site/fonts/

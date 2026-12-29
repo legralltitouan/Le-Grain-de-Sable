@@ -36,7 +36,7 @@ from ..state.rotation import (
     record_rotation,
     style_rotation,
 )
-from . import task_builder
+from . import hybrid_plan, task_builder
 
 ROOT = repo_root()
 
@@ -92,6 +92,15 @@ def cmd_prepare(args) -> int:
         },
         "format": cfg.get("format", {}),
     }
+    use_hybrid = bool(getattr(args, "hybrid", False)) or os.environ.get("GDS_HYBRID_MODE") == "1"
+    if use_hybrid and args.topic and os.environ.get("HYBRID_API_KEY", "").strip():
+        try:
+            bundle = hybrid_plan.fetch_hybrid_bundle(args.topic, style)
+            written = hybrid_plan.write_hybrid_bundle(bundle, run_dir)
+            run_info["hybrid_files"] = sorted(written.keys())
+            print(f"HYBRID=ok ({len(written)} fichiers pre-generes)")
+        except Exception as exc:  # noqa: BLE001
+            print(f"prepare: mode hybride ignore ({exc}) — repli normal", file=sys.stderr)
     (run_dir / "run.json").write_text(json.dumps(run_info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"RUN_ID={run_id}")
     print(f"RUN_DIR=work/{run_id}")
@@ -319,6 +328,7 @@ def main() -> int:
     p.add_argument("--style", default="")
     p.add_argument("--topic", default="")
     p.add_argument("--run-id", default="")
+    p.add_argument("--hybrid", action="store_true", help="mode hybride JSON optionnel (HYBRID_API_KEY requis)")
     p.set_defaults(func=cmd_prepare)
 
     p = sub.add_parser("publish")

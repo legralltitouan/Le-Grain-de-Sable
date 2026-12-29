@@ -205,11 +205,11 @@ def test_shorts_workflow_uses_gds_and_distinguishes_exit_codes() -> None:
     assert "quota Freebuff epuise** (code 42" in yml
     assert "timeout agent** (code 43" in yml
     assert "id: produce" in yml
-    # Crons quotidiens actifs dans on: (06:00 / 10:00 / 13:00 UTC).
+    # Crons quotidiens decales actifs dans on: (06:17 / 10:23 / 13:19 UTC).
     assert re.search(r"(?m)^  schedule:", yml) is not None
-    assert 'cron: "0 6 * * *"' in yml
-    assert 'cron: "0 10 * * *"' in yml
-    assert 'cron: "0 13 * * *"' in yml
+    assert 'cron: "17 6 * * *"' in yml
+    assert 'cron: "23 10 * * *"' in yml
+    assert 'cron: "19 13 * * *"' in yml
     assert "crons SUSPENDUS" not in yml
 
 
