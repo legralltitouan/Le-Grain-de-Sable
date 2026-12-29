@@ -106,6 +106,7 @@ def test_upload_failure_never_mutates_rotation(publish_env: Path, monkeypatch: p
     path = root / "state" / "rotation.json"
     before = path.read_text(encoding="utf-8")
     before_pub = (root / "state" / "published.json").read_text(encoding="utf-8")
+
     def boom(*args, **kwargs):
         raise RuntimeError("upload YouTube en echec")
 
