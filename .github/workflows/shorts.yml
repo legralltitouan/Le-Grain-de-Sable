@@ -95,12 +95,12 @@ jobs:
         run: echo "::warning::DRY_RUN force par vars.SHORTS_DRY_RUN=1"
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Setup Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -160,17 +160,17 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
       - name: Setup Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -206,7 +206,7 @@ jobs:
           echo "Versions verrouillees chargees (agent_timeout=${timeout_sec}s)."
 
       - name: Cache ffmpeg statique (verifie par SHA-256)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/ffmpeg-static
           key: ffmpeg-${{ runner.os }}-${{ steps.lock.outputs.ffmpeg_sha }}
@@ -248,7 +248,7 @@ jobs:
           python3 -m pip install --quiet --no-deps -e .
 
       - name: Cache Lemo-Opuscar (bibliotheque + venv + Chromium)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/lemo-opuscar
@@ -257,7 +257,7 @@ jobs:
           restore-keys: lemo-v3-${{ runner.os }}-
 
       - name: Cache modeles Qwen (TTS + ASR)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/speech.cpp
           key: speechcpp-${{ runner.os }}-${{ env.TTS_MODEL }}-${{ env.ASR_MODEL }}-${{ steps.lock.outputs.speechcpp_version }}
@@ -455,7 +455,7 @@ jobs:
 
       - name: Upload artifacts (film, miniature, metadonnees, sans captures brutes)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: short-${{ steps.prep.outputs.run_id || github.run_id }}
           path: |
