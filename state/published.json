@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": "2026-12-29T09:58:01Z",
+  "updated_at": "2026-12-30T16:13:33Z",
   "videos": [
     {
       "run_id": "20261229-065949-a2fa",
@@ -72,6 +72,40 @@
         "https://www.abc.net.au/news/2022-08-02/somerton-man-who-was-carl-charles-webb/101288890",
         "https://spectrum.ieee.org/somerton-man",
         "https://www.abc.net.au/news/2026-07-06/sa-police-report-coroner-into-somerton-man-case-very-soon/106869302"
+      ]
+    },
+    {
+      "run_id": "20261230-141822-6007",
+      "topic_key": "phare-flannan-gardiens-1900",
+      "topic_title": "La disparition des trois gardiens du phare des îles Flannan",
+      "title": "3 gardiens disparaissent de ce phare : le mystère des îles Flannan",
+      "youtube_video_id": "IxYWm54Jx7I",
+      "youtube_url": "https://youtu.be/IxYWm54Jx7I",
+      "privacy": "private",
+      "publish_at": "2026-12-31T15:00:00Z",
+      "published_at": "2026-12-30T16:13:33Z",
+      "thumbnail_set": true,
+      "thumbnail_mode": "9:16",
+      "sha256": "6229899e6b819db632dcb584b0e2f4e42d95c7634e35b97da70fe350523575a1",
+      "duration_s": 47.708,
+      "style": "paper-lantern",
+      "voice": {
+        "engine": "qwen",
+        "model": "qwen3-tts-1.7b",
+        "voice": "ryan",
+        "language": "fr",
+        "speed": 1.1,
+        "rate": 0,
+        "gap_s": 0.3,
+        "cast": {
+          "narrateur": "ryan",
+          "femme": "vivian"
+        }
+      },
+      "thumbnail_sha256": "225bb85216128ae0f2c36e30bea58c392bc0017531a80d973dec498224aba197",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Flannan_Isles_Lighthouse",
+        "https://www.nlb.org.uk/history/flannan-isles/"
       ]
     }
   ]
