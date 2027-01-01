@@ -219,3 +219,27 @@ def test_agents_md_has_core_invariants() -> None:
 def test_prompts_and_agents_reduced_by_35_percent() -> None:
     total = (ROOT / "AGENTS.md").stat().st_size + (ROOT / "prompts" / "freebuff_task.md").stat().st_size
     assert total <= int(BASELINE_BYTES * 0.65), f"{total} octets > 65 % de {BASELINE_BYTES}"
+
+
+def test_verbose_examples_are_detached_to_reference_file(tmp_path: Path) -> None:
+    template = (ROOT / "prompts" / "freebuff_task.md").read_text(encoding="utf-8")
+    ref = ROOT / ".agents" / "skills" / "lemo-opuscar" / "references" / "examples.md"
+    assert ref.is_file()
+    examples = ref.read_text(encoding="utf-8")
+    assert ".agents/skills/lemo-opuscar/references/examples.md" in template
+    for token in (
+        "voice/lines.json",
+        "deliverable/meta.json",
+        "mix_report.json",
+        "Test du spectateur",
+        "Zones sûres YouTube Shorts",
+        "punchCut",
+    ):
+        assert token in examples, token
+    # Les gabarits verbeux ne sont plus dans le brief (ils vivent dans examples.md).
+    assert "json.dump(rep" not in template
+    assert "| image | regardee | verdict | defaut vu | correction |" not in template
+    assert "| plan | regardee | images (t) |" not in template
+    # Le brief reste rendu sans placeholder non resolu malgre le renvoi au fichier de references.
+    rendered = _render(tmp_path)
+    assert ".agents/skills/lemo-opuscar/references/examples.md" in rendered

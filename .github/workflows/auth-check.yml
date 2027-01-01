@@ -1,0 +1,72 @@
+name: Auth Health Check (mensuel)
+
+# Verifie chaque mois que le refresh token OAuth YouTube est toujours valide,
+# strictement sans aucun upload ni modification YouTube.
+on:
+  schedule:
+    # Le 1er de chaque mois a 05:11 UTC (06:11 CET / 07:11 CEST).
+    - cron: "11 5 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-oauth:
+    name: "🔑 Test refresh token YouTube (sans upload)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Tester le rafraichissement du token OAuth
+        id: oauth
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${YOUTUBE_CLIENT_ID:-}" ] || [ -z "${YOUTUBE_CLIENT_SECRET:-}" ] || [ -z "${YOUTUBE_REFRESH_TOKEN:-}" ]; then
+            echo "::error::Secrets OAuth YouTube manquants (CLIENT_ID, CLIENT_SECRET ou REFRESH_TOKEN)."
+            exit 1
+          fi
+          RESP="$(curl -sS -w '\n%{http_code}' -X POST https://oauth2.googleapis.com/token \
+            -d "client_id=${YOUTUBE_CLIENT_ID}" \
+            -d "client_secret=${YOUTUBE_CLIENT_SECRET}" \
+            -d "refresh_token=${YOUTUBE_REFRESH_TOKEN}" \
+            -d "grant_type=refresh_token")"
+          HTTP_CODE="$(printf '%s\n' "$RESP" | tail -n1)"
+          BODY="$(printf '%s\n' "$RESP" | sed '$d')"
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "::error::Echec refresh OAuth (HTTP ${HTTP_CODE}) — regenerer YOUTUBE_REFRESH_TOKEN."
+            echo "### Auth Check : ECHEC (HTTP ${HTTP_CODE})" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          SCOPES="$(printf '%s' "$BODY" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('scope',''))")"
+          HAS_RO="non"
+          HAS_AN="non"
+          echo "$SCOPES" | grep -q 'youtube.readonly' && HAS_RO="oui" || true
+          echo "$SCOPES" | grep -q 'yt-analytics.readonly' && HAS_AN="oui" || true
+          {
+            echo "### Auth Check : OK"
+            echo "- **Refresh token** : valide (HTTP 200, aucun upload effectue)"
+            echo "- **Scope \`youtube.readonly\`** : ${HAS_RO}"
+            echo "- **Scope \`yt-analytics.readonly\`** : ${HAS_AN}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Alerter si le refresh token a expire
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 \
+            --search 'pipeline-alert in:title' --json number,title \
+            --jq '[.[] | select(.title == "pipeline-alert")][0].number // empty')"
+          body="Le controle mensuel OAuth (${RUN_URL}) a echoue : regenerer \`YOUTUBE_REFRESH_TOKEN\` (et verifier que l'app Google Cloud est en mode Production)."
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "pipeline-alert" --body "$body"
+          fi

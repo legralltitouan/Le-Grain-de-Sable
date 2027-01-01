@@ -145,6 +145,45 @@ def test_video_qc_ref_times_drives_extraction_times(tmp_path: Path, monkeypatch:
     assert any("meme taille" in e for e in bad["errors"])
 
 
+def test_video_qc_manifest_opt_in_frames_drive_conformance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    frames_dir = tmp_path / "deliverable" / "film" / "out" / "qc_frames"
+    frames_dir.mkdir(parents=True)
+    frames = []
+    for i, (target, actual) in enumerate(
+        [(2.0, 2.01), (10.5, 10.5), (24.0, 24.0), (36.5, 36.5), (47.5, 47.5)], start=1
+    ):
+        name = f"qc_{i:02d}.png"
+        (frames_dir / name).write_bytes(b"png")
+        frames.append({"index": i, "target_t": target, "actual_t": actual, "file": name})
+    (frames_dir / "qc_frames.json").write_text(
+        json.dumps({"version": 1, "fps": 24, "count": len(frames), "frames": frames}), encoding="utf-8"
+    )
+    called: list[float] = []
+    monkeypatch.setattr(video_qc, "_extract_frame", lambda short, t, out: called.append(t))
+    monkeypatch.setattr(video_qc, "_compare", lambda a, b: {"nmad": 0.0, "mad": 0.0, "chroma_mad": 0.0})
+    res = video_qc.check_conformance(tmp_path, 50.0)
+    assert res["ok"] is True
+    assert res["available"] is True
+    assert res["summary"]["samples"] == 5
+    assert len(called) == 5
+    assert called[0] == pytest.approx(2.01)
+    assert called[-1] == pytest.approx(47.5)
+
+
+def test_video_qc_manifest_is_optional_and_rejects_bad_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    film = tmp_path / "deliverable" / "film"
+    frames_dir = film / "out" / "qc_frames"
+    frames_dir.mkdir(parents=True)
+    manifest = {"frames": [{"file": "missing.png", "actual_t": 1.0}, {"file": "../x.png", "actual_t": "abc"}]}
+    (frames_dir / "qc_frames.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert video_qc._load_qc_manifest_frames(film, 2) is None
+    # Manifeste absent ou invalide : le controle retombe sur le rendu HTML (ici introuvable -> non verifie).
+    monkeypatch.setattr(video_qc, "find_lemo_lib", lambda *_: None)
+    res = video_qc.check_conformance(tmp_path, 50.0)
+    assert res["available"] is False
+    assert "Lemo-Opuscar" in str(res.get("reason"))
+
+
 # --- Point 4 : voice ----------------------------------------------------------
 
 
@@ -247,3 +286,25 @@ def test_analytics_reads_duration_limits_from_format_first(tmp_path: Path, monke
 
 def test_audio_context_sample_rate_is_16khz() -> None:
     assert media_context.AUDIO_SR == 16000
+
+
+def test_analytics_public_payload_drops_raw_message_and_unknown_keys() -> None:
+    payload = {
+        "schema": 1,
+        "status": "error",
+        "message": "token=ghp_secret auteur@example.com",
+        "scope": analytics.ANALYTICS_SCOPE,
+        "window": {"start_date": "2026-12-20", "end_date": "2026-12-26", "days": 7},
+        "totals": {"views": 0},
+        "groups": [],
+        "raw_log_path": "C:/Users/Alice/analytics.log",
+        "email": "auteur@example.com",
+    }
+    clean = analytics.public_payload(payload)
+    assert clean["message"] == ""
+    assert "raw_log_path" not in clean
+    assert "email" not in clean
+    assert clean["status"] == "error"
+    assert clean["totals"] == {"views": 0}
+    assert clean["groups"] == []
+    assert "ghp_secret" not in json.dumps(clean) and "auteur@example.com" not in json.dumps(clean)

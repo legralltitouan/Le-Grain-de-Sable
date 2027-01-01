@@ -167,15 +167,20 @@ def test_analytics_main_without_credentials_returns_zero_and_writes(
     assert "ANALYTICS" in captured.err
 
 
-def test_analytics_workflow_is_strictly_read_only_and_non_blocking() -> None:
+def test_analytics_workflow_is_read_only_on_youtube_and_publishes_public_artifact() -> None:
     yml = (ROOT / ".github" / "workflows" / "analytics.yml").read_text(encoding="utf-8")
     assert "contents: read" in yml
-    assert "write" not in yml.replace("write-", "")
+    assert "actions: write" in yml
+    assert "pages: write" not in yml
     assert "issues:" not in yml
     assert "git push" not in yml and "git commit" not in yml
     assert "continue-on-error: true" in yml
     assert "GITHUB_STEP_SUMMARY" in yml
     assert "state/analytics/latest.json" in yml
+    assert "name: analytics-latest" in yml
+    assert "gh workflow run pages.yml" in yml
+    assert "analytics_run_id" in yml
+    assert "youtube/v3" not in yml and "youtube.upload" not in yml
     assert 'cron: "27 6 * * 1"' in yml
     assert 'cron: "0 6 * * 1"' not in yml
     # Scope unique cote code : aucune ecriture YouTube (upload / force-ssl).

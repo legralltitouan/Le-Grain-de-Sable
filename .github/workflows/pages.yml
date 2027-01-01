@@ -3,11 +3,18 @@ name: Dashboard Pages
 # Site statique GitHub Pages (dashboard de production Le Grain de Sable).
 # - build : `gds site --out site` (chiffre si le secret DASHBOARD_PASSWORD existe) ;
 # - deploy : artefact Pages officiel.
-# Declencheurs : workflow_dispatch manuel et push sur main (state/**, site/**,
-# config/channel.json, src/grain_de_sable/site/**, .github/workflows/pages.yml).
+# Declencheurs : workflow_dispatch manuel (eventuellement avec analytics_run_id), push sur main (state/**,
+# site/**, config/channel.json, src/grain_de_sable/site/**, .github/workflows/pages.yml).
+# Avant le build, tente de recuperer l'artefact public `analytics-latest` du dernier run Analytics reussi
+# (ou du run indique par analytics_run_id) ; toute absence ou erreur est non bloquante.
 
 on:
   workflow_dispatch:
+    inputs:
+      analytics_run_id:
+        description: "Run Analytics dont recuperer l'artefact (defaut : dernier run reussi)"
+        required: false
+        default: ""
   push:
     branches: [main]
     paths:
@@ -19,6 +26,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -44,6 +52,30 @@ jobs:
           python -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock
           python -m pip install --quiet --disable-pip-version-check --no-deps -e .
           python -c "import cryptography; print('cryptography', cryptography.__version__)"
+
+      - name: "Recuperer l'agregat Analytics public (artefact, non bloquant)"
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANALYTICS_RUN_ID: ${{ inputs.analytics_run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p state/analytics
+          run_id="${ANALYTICS_RUN_ID:-}"
+          if [ -z "$run_id" ]; then
+            run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow analytics.yml --status success \
+              --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          fi
+          if [ -z "$run_id" ]; then
+            echo "Aucun run Analytics : dashboard public construit sans statistiques (non bloquant)."
+            exit 0
+          fi
+          if gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name analytics-latest --dir state/analytics; then
+            echo "Analytics public recupere depuis le run $run_id."
+          else
+            rm -f state/analytics/latest.json state/analytics/latest.md
+            echo "::warning::Artefact analytics-latest indisponible pour le run $run_id (non bloquant)."
+          fi
 
       - name: "Construire le dashboard (chiffre si DASHBOARD_PASSWORD, sinon public)"
         env:

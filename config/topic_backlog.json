@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "updated_at": "2027-01-01T00:00:00Z",
+  "description": "Backlog editorial de 7 affaires historiques et mysteres documentes pre-sources, distincts du registre published.json.",
+  "topics": [
+    {
+      "topic_key": "mary-celeste-1872",
+      "topic_title": "Le mystère du Mary Celeste (1872)",
+      "year": 1872,
+      "place": "Atlantique / Açores",
+      "entities": ["mary celeste", "dei gratia", "benjamin briggs", "acores"],
+      "recommended_style": "urban-sketch",
+      "hook_angle": "Un navire intact, la cargaison au complet, mais personne à bord.",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Mary_Celeste",
+        "https://www.smithsonianmag.com/history/abandoned-ship-the-mary-celeste-174488104/"
+      ],
+      "status": "ready"
+    },
+    {
+      "topic_key": "evasion-alcatraz-1962",
+      "topic_title": "L'évasion d'Alcatraz (1962)",
+      "year": 1962,
+      "place": "San Francisco",
+      "entities": ["alcatraz", "frank morris", "anglin", "papier mache"],
+      "recommended_style": "halftone-dossier",
+      "hook_angle": "Trois têtes en papier mâché trompent les gardiens pendant toute une nuit.",
+      "sources": [
+        "https://www.fbi.gov/history/famous-cases/alcatraz-escape",
+        "https://en.wikipedia.org/wiki/June_1962_Alcatraz_escape_attempt"
+      ],
+      "status": "ready"
+    },
+    {
+      "topic_key": "col-dyatlov-1959",
+      "topic_title": "L'affaire du col Dyatlov (1959)",
+      "year": 1959,
+      "place": "Oural",
+      "entities": ["dyatlov", "oural", "kholat syakhl", "tente"],
+      "recommended_style": "impasto",
+      "hook_angle": "Une tente découpée de l'intérieur par -25 °C : neuf randonneurs fuient dans la nuit.",
+      "sources": [
+        "https://en.wikipedia.org/wiki/Dyatlov_Pass_incident",
+        "https://www.nature.com/articles/s43247-020-00081-8"
+      ],
+      "status": "ready"
+    },
+    {
+      "topic_key": "vol-19-bermudes-1945",
+      "topic_title": "La disparition du Vol 19 (1945)",
+      "year": 1945,
+      "place": "Floride / Atlantique",
+      "entities": ["vol 19", "avenger", "charles taylor", "bermudes"],
+      "recommended_style": "assembly-line-diagram",
+      "hook_angle": "Cinq bombardiers décollent par temps clair, puis l'hydravion parti les chercher disparaît aussi.",
+      "sources": [
+        "https://www.history.navy.mil/research/histories/naval-aviation-history/flight-19.html",
+        "https://en.wikipedia.org/wiki/Flight_19"
+      ],
+      "status": "ready"
+    },
+    {
+      "topic_key": "manuscrit-voynich-1912",
+      "topic_title": "Le manuscrit de Voynich",
+      "year": 1912,
+      "place": "Yale / Mondragone",
+      "entities": ["voynich", "yale", "cryptogramme", "parchemin"],
+      "recommended_style": "vintage-collage",
+      "hook_angle": "Un livre du XVe siècle que ni les cryptologues ni les supercalculateurs n'ont su lire.",
+      "sources": [
+        "https://beinecke.library.yale.edu/collections/highlights/voynich-manuscript",
+        "https://en.wikipedia.org/wiki/Voynich_manuscript"
+      ],
+      "status": "ready"
+    },
+    {
+      "topic_key": "db-cooper-1971",
+      "topic_title": "Le détournement de D. B. Cooper (1971)",
+      "year": 1971,
+      "place": "Portland / Seattle",
+      "entities": ["cooper", "northwest orient", "seattle", "portland", "parachute"],
+      "recommended_style": "spy-titles",
+      "hook_angle": "200 000 dollars, un parachute, un saut dans l'orage : le seul pirate de l'air américain jamais identifié.",
+      "sources": [
+        "https://www.fbi.gov/history/famous-cases/db-cooper-hijacking",
+        "https://en.wikipedia.org/wiki/D._B._Cooper"
+      ],
+      "status": "ready"
+    },
+    {
+      "topic_key": "incendie-bazar-charite-1897",
+      "topic_title": "L'incendie du Bazar de la Charité (1897)",
+      "year": 1897,
+      "place": "Paris",
+      "entities": ["bazar charite", "paris", "cinematographe", "jean-gouin"],
+      "recommended_style": "silkscreen-poster",
+      "hook_angle": "En dix minutes, un projecteur à éther embrase la haute société parisienne.",
+      "sources": [
+        "https://fr.wikipedia.org/wiki/Incendie_du_Bazar_de_la_Charit%C3%A9",
+        "https://www.bazardelacharite.fr/fr/l-incendie-du-4-mai-1897/"
+      ],
+      "status": "ready"
+    }
+  ]
+}

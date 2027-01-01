@@ -478,6 +478,11 @@ def test_pages_workflow_triggers_manual_and_push_only() -> None:
     assert "  contents: read" in lines
     assert "  pages: write" in lines
     assert "  id-token: write" in lines
+    assert "  actions: read" in lines
+    assert "analytics-latest" in text
+    assert "gh run download" in text
+    assert "continue-on-error: true" in text
+    assert text.index("analytics-latest") < text.rindex("gds site --out site")
     assert "  group: pages" in lines
 
 
@@ -489,3 +494,46 @@ def test_app_js_badge_ignores_closed_issues() -> None:
     body = text[start:end]
     assert '.filter((i) => i.state === "open")' in body
     assert "state.issues.map(" not in body
+
+
+def test_build_dashboard_scope_missing_is_exploitable_and_safe(tmp_path: Path) -> None:
+    analytics = {
+        "status": "scope_missing",
+        "generated_at": "2027-01-01T06:40:00Z",
+        "message": f"scope absent token={FAKE_PAT} contact auteur@example.com",
+        "window": {"start_date": "2026-12-26", "end_date": "2027-01-01", "days": 7},
+        "duration_buckets": {"min_s": 40, "max_s": 55},
+        "published_videos": 4,
+        "matched_videos": 0,
+        "totals": {
+            "videos": 4,
+            "matched_videos": 0,
+            "views": 0,
+            "minutes_watched": 0.0,
+            "avg_view_duration_s": None,
+            "avg_view_percentage": None,
+        },
+        "by_style": {},
+        "by_voice": {},
+        "by_duration_bucket": {},
+        "groups": [{"email": "auteur@example.com", "token": FAKE_PAT}],
+        "raw_log_path": "C:\\Users\\Alice\\analytics.log",
+    }
+    root = _make_root(tmp_path, analytics=analytics)
+    dashboard = bs.build_dashboard(root, now=NOW)
+    data = dashboard["analytics"]
+    assert data["available"] is True
+    assert data["status"] == "scope_missing"
+    assert data["totals"]["views"] == 0
+    text = json.dumps(dashboard, ensure_ascii=False)
+    assert "message" not in data
+    assert "groups" not in data
+    assert "raw_log_path" not in data
+    assert FAKE_PAT not in text and "auteur@example.com" not in text
+
+    out = tmp_path / "site_scope_missing"
+    res = bs.build_site(out, root=root, now=NOW)
+    assert res["analytics_available"] is True
+    built = json.loads((out / "data" / "dashboard.json").read_text(encoding="utf-8"))
+    assert built["analytics"]["status"] == "scope_missing"
+    assert built["analytics"]["available"] is True
