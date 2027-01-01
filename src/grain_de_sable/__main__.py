@@ -19,6 +19,7 @@ Commandes:
   status    affiche le registre, la rotation et les derniers runs
   doctor    preflight : config, schema, state JSON, binaires, Lemo-Opuscar
   analytics collecte YouTube Analytics en lecture seule (agrege par style/voix/duree)
+  site      construit le site statique GitHub Pages (site/data/dashboard.json ou chiffre)
 
 Aide d'une commande : gds <commande> --help
 """
@@ -65,6 +66,10 @@ def main(argv: list[str] | None = None) -> int:
         from .publish import analytics
 
         return analytics.main(rest)
+    if cmd == "site":
+        from .site import build_site
+
+        return build_site.main(rest)
     print(f"gds: commande inconnue '{cmd}' (voir gds --help)", file=sys.stderr)
     return 2
 

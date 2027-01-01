@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0a0f">
+  <meta name="description" content="Le Grain de Sable — tableau de bord de production et de publication des shorts documentaires.">
+  <title>Le Grain de Sable — Tableau de bord</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="ambient" aria-hidden="true"></div>
+
+  <div id="lock-screen" class="lock-screen hidden" role="dialog" aria-modal="true" aria-labelledby="lock-title">
+    <form id="unlock-form" class="lock-card" autocomplete="off">
+      <div class="lock-emblem" aria-hidden="true">◈</div>
+      <p class="eyebrow">Accès privé</p>
+      <h1 id="lock-title">Le Grain de Sable</h1>
+      <p class="lock-copy">Ce tableau de bord est chiffré de bout en bout. Le mot de passe reste dans votre navigateur et ne quitte jamais cet appareil.</p>
+      <label class="field-label" for="unlock-password">Mot de passe</label>
+      <input id="unlock-password" type="password" class="input" placeholder="••••••••••••" autocomplete="current-password" spellcheck="false" required>
+      <button type="submit" id="unlock-btn" class="btn btn-gold btn-block">Déverrouiller</button>
+      <p id="unlock-error" class="form-msg error" role="alert"></p>
+      <p class="lock-foot">AES-256-GCM · PBKDF2-SHA256 · déchiffrement local Web Crypto</p>
+    </form>
+  </div>
+
+  <div id="app" class="app hidden">
+    <header class="topbar">
+      <a class="brand" href="#hero" aria-label="Le Grain de Sable — haut de page">
+        <span class="brand-mark" aria-hidden="true">◈</span>
+        <span class="brand-text">
+          <span class="brand-name" id="brand-name">Le Grain de Sable</span>
+          <span class="brand-sub">Tableau de bord de production</span>
+        </span>
+      </a>
+      <div class="topbar-actions">
+        <span id="generated-at" class="muted small"></span>
+        <button id="lock-btn" type="button" class="btn btn-ghost btn-small hidden">Verrouiller</button>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section id="hero" class="hero reveal">
+        <div class="hero-copy">
+          <p class="eyebrow">Studio documentaire · flux quotidien</p>
+          <h1 id="channel-name">Le Grain de Sable</h1>
+          <p id="channel-tone" class="hero-sub"></p>
+          <div id="hero-facts" class="hero-facts"></div>
+        </div>
+        <div class="hero-status">
+          <div class="status-card">
+            <span class="eyebrow">Statut du jour</span>
+            <span id="day-status" class="status-pill is-wait"><span class="dot"></span><span class="status-label">Chargement…</span></span>
+            <span id="day-detail" class="muted small"></span>
+          </div>
+          <div class="countdown-card">
+            <span class="eyebrow">Prochain cron</span>
+            <strong id="countdown" class="countdown" aria-live="off">--:--:--</strong>
+            <span id="next-cron-label" class="muted small"></span>
+          </div>
+        </div>
+        <div class="safety-block">
+          <span class="eyebrow">Filets de sécurité</span>
+          <div id="safety-nets" class="safety-row"></div>
+        </div>
+      </section>
+
+      <section class="grid-two">
+        <article id="rotation-panel" class="panel reveal">
+          <header class="panel-head">
+            <div>
+              <p class="eyebrow">Rotation des styles</p>
+              <h2>Prochain épisode</h2>
+            </div>
+            <span id="rotation-cursor" class="chip muted"></span>
+          </header>
+          <div id="next-style-card"></div>
+          <div id="rotation-timeline" class="style-timeline" aria-label="Frise des styles de la rotation"></div>
+          <div class="panel-subhead">
+            <h3>Derniers tours</h3>
+          </div>
+          <div id="rotation-history" class="history-list"></div>
+        </article>
+
+        <article id="runs-panel" class="panel reveal">
+          <header class="panel-head">
+            <div>
+              <p class="eyebrow">GitHub Actions · lecture seule</p>
+              <h2>Runs &amp; alertes</h2>
+            </div>
+            <a id="actions-link" class="btn btn-ghost btn-small" href="#" target="_blank" rel="noopener">Actions ↗</a>
+          </header>
+          <div id="runs-list" class="run-list"></div>
+          <p id="runs-note" class="muted small"></p>
+          <div class="panel-subhead">
+            <h3>Alertes pipeline</h3>
+          </div>
+          <div id="alerts-list" class="alert-list"></div>
+        </article>
+      </section>
+
+      <section id="catalogue-panel" class="panel reveal">
+        <header class="panel-head panel-head-wrap">
+          <div>
+            <p class="eyebrow">Registre des publications</p>
+            <h2>Catalogue <span id="videos-count" class="count-badge">0</span></h2>
+          </div>
+          <div class="filters">
+            <label class="sr-only" for="filter-style">Filtrer par style</label>
+            <select id="filter-style" class="input input-small">
+              <option value="all">Tous les styles</option>
+            </select>
+            <label class="sr-only" for="filter-status">Filtrer par statut</label>
+            <select id="filter-status" class="input input-small">
+              <option value="all">Tous les statuts</option>
+              <option value="programmee">Programmée</option>
+              <option value="publiee">Publiée</option>
+              <option value="privee">Privée</option>
+            </select>
+            <label class="sr-only" for="search-videos">Rechercher</label>
+            <input id="search-videos" class="input input-small search" type="search" placeholder="Rechercher un titre, un sujet…" autocomplete="off">
+          </div>
+        </header>
+        <div id="videos-grid" class="cards"></div>
+        <div id="videos-empty" class="empty hidden">
+          <span class="empty-mark" aria-hidden="true">◌</span>
+          <p>Aucune vidéo ne correspond à ces filtres.</p>
+          <button id="reset-filters" type="button" class="btn btn-ghost btn-small">Réinitialiser</button>
+        </div>
+      </section>
+
+      <section id="stats-panel" class="panel reveal">
+        <header class="panel-head">
+          <div>
+            <p class="eyebrow">YouTube Analytics · lecture seule</p>
+            <h2>Statistiques</h2>
+          </div>
+          <span id="analytics-status" class="chip muted"></span>
+        </header>
+        <div id="stats-content"></div>
+      </section>
+
+      <section id="launch-panel" class="panel reveal">
+        <header class="panel-head">
+          <div>
+            <p class="eyebrow">Contrôle manuel</p>
+            <h2>Lancer / programmer une vidéo</h2>
+          </div>
+          <a id="workflow-link" class="btn btn-ghost btn-small" href="#" target="_blank" rel="noopener">shorts.yml ↗</a>
+        </header>
+        <p class="panel-intro">Déclenche <code>workflow_dispatch</code> sur <code>main</code>. Le jeton personnel reste stocké uniquement dans le <code>localStorage</code> de ce navigateur ; il n'est jamais inclus dans le site ni envoyé ailleurs qu'à l'API GitHub.</p>
+        <form id="launch-form" class="launch-form" autocomplete="off">
+          <div class="form-grid">
+            <div class="field">
+              <label class="field-label" for="f-style">Style visuel</label>
+              <select id="f-style" class="input"></select>
+            </div>
+            <div class="field field-wide">
+              <label class="field-label" for="f-topic">Sujet imposé</label>
+              <input id="f-topic" class="input" type="text" placeholder="Laisser vide : l'agent choisit un mystère neuf" maxlength="180">
+            </div>
+            <div class="field">
+              <label class="field-label" for="f-schedule">Mode de publication</label>
+              <select id="f-schedule" class="input">
+                <option value="demain-16h">Demain 16:00 (Europe/Paris)</option>
+                <option value="immediat">Immédiat</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="f-privacy">Visibilité (mode immédiat)</label>
+              <select id="f-privacy" class="input">
+                <option value="private">Privée</option>
+                <option value="unlisted">Non répertoriée</option>
+                <option value="public">Publique</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="f-agent">Agent de production</label>
+              <select id="f-agent" class="input">
+                <option value="freebuff">Freebuff</option>
+                <option value="auto">Auto</option>
+                <option value="opencode">Opencode</option>
+                <option value="kilo">Kilo</option>
+              </select>
+            </div>
+            <div class="field switches">
+              <label class="switch"><input id="f-dry" type="checkbox"><span class="switch-ui"></span><span>Simulation <code>dry_run</code></span></label>
+              <label class="switch"><input id="f-force" type="checkbox"><span class="switch-ui"></span><span>Forcer le run <code>force_run</code></span></label>
+            </div>
+          </div>
+
+          <div class="token-box">
+            <div class="token-copy">
+              <span class="eyebrow">Jeton GitHub personnel · optionnel</span>
+              <p class="muted small">PAT fine-grained limité à ce dépôt avec <code>Actions: read/write</code> (et <code>Contents: read</code>). Stocké dans ce navigateur uniquement.</p>
+            </div>
+            <div class="token-row">
+              <label class="sr-only" for="f-token">Jeton GitHub personnel</label>
+              <input id="f-token" class="input" type="password" placeholder="github_pat_… ou ghp_…" autocomplete="off" spellcheck="false">
+              <button id="save-token" type="button" class="btn btn-ghost btn-small">Enregistrer</button>
+              <button id="forget-token" type="button" class="btn btn-ghost btn-small">Oublier le token</button>
+            </div>
+            <p id="token-status" class="token-status muted small"></p>
+          </div>
+
+          <div class="launch-actions">
+            <button id="launch-submit" type="submit" class="btn btn-gold">Déclencher le workflow</button>
+            <a id="github-fallback" class="btn btn-ghost" href="#" target="_blank" rel="noopener">Ouvrir shorts.yml sur GitHub ↗</a>
+          </div>
+          <p id="launch-msg" class="form-msg" role="status"></p>
+        </form>
+      </section>
+
+      <noscript>
+        <div class="panel">
+          <p>Ce tableau de bord nécessite JavaScript pour afficher les données et déchiffrer le cas échéant le fichier local.</p>
+        </div>
+      </noscript>
+    </main>
+
+    <footer class="footer">
+      <span>Le Grain de Sable · site statique généré par <code>gds site</code></span>
+      <span id="footer-meta" class="muted small"></span>
+    </footer>
+  </div>
+
+  <div id="fatal" class="fatal hidden" role="alert">
+    <div class="lock-card">
+      <div class="lock-emblem" aria-hidden="true">◌</div>
+      <h1>Données indisponibles</h1>
+      <p id="fatal-msg" class="lock-copy"></p>
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
