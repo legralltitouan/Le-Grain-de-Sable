@@ -36,6 +36,9 @@ jobs:
       - name: Pytest
         run: pytest tests/unit
 
+      - name: Check dashboard JavaScript
+        run: node --check site/app.js
+
       - name: Validate config and state JSON
         run: |
           python - <<'PY'

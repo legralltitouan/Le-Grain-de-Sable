@@ -49,9 +49,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: "Installer le paquet (cryptography requise pour le chiffrement)"
+      - name: "Installer les dependances verrouillees (cryptography + hashes)"
         run: |
-          python -m pip install --quiet --disable-pip-version-check cryptography
+          python -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock
           python -m pip install --quiet --disable-pip-version-check --no-deps -e .
           python -c "import cryptography; print('cryptography', cryptography.__version__)"
 

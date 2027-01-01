@@ -26,7 +26,7 @@ from ..state import registry
 from ..voice import deliveries as voice_deliveries
 from ..voice import tts as voice_tts
 from ..voice.deliveries import SPEED_FAIL, SPEED_WARN
-from . import audio_qc, motion_audit, sources_qc, video_qc
+from . import audio_qc, motion_audit, sources_qc, video_qc, visual_critic
 from .media_context import MediaContext
 from .review_sheets import frame_stats, preflight_frames
 
@@ -688,6 +688,16 @@ def validate(
         except Exception as exc:  # noqa: BLE001
             err(f"controle du mouvement a plante : {exc}")
 
+    # --- 2e-ter. critique visuelle deterministe (avertissements non bloquants) ---------
+    if short.is_file() and film.is_dir() and media is not None and (film / "events.json").is_file():
+        try:
+            vc = visual_critic.critique_run(media, film / "events.json", film_dir=film)
+            info["visual_critic"] = vc.get("summary", {})
+            for msg in vc.get("warnings", []):
+                warn(msg)
+        except Exception as exc:  # noqa: BLE001
+            warn(f"critique visuelle non executee : {exc}")
+
     # --- 2f. boucle de revue visuelle et journal (comme en local) -----------------
     # Meme process que les demos : images cles rendues, REGARDEES, defauts corriges, deuxieme
     # passe re-rendue et relue AVANT le rendu complet (4.3a / 4.3b du brief).
@@ -999,9 +1009,35 @@ def validate(
     return result
 
 
+def visual_only(run_dir: Path) -> dict:
+    """Critique visuelle seule (gds qc --visual-only), mode avertissement non bloquant."""
+    run = Path(run_dir)
+    if not run.is_absolute():
+        run = (ROOT / run).resolve()
+    deliver = run / "deliverable"
+    film = deliver / "film"
+    short = deliver / "short.mp4"
+    video = short if short.is_file() else film / "out" / "video.mp4"
+    events = film / "events.json"
+    if not video.is_file() or not events.is_file():
+        return {
+            "checked": False,
+            "mode": visual_critic.DEFAULT_MODE,
+            "warnings": [],
+            "reason": "video ou events.json introuvable",
+        }
+    media = MediaContext.open(video)
+    return visual_critic.critique_run(media, events, film_dir=film)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--run-dir", default="", help="dossier work/<run_id> a valider")
+    ap.add_argument(
+        "--visual-only",
+        action="store_true",
+        help="lance seulement la critique visuelle deterministe (avertissements, code 0)",
+    )
     ap.add_argument(
         "--preflight-frames",
         default="",
@@ -1023,6 +1059,16 @@ def main() -> int:
         for e in pre["errors"]:
             print(f"  - {e}", file=sys.stderr)
         return 1
+    if args.visual_only:
+        if not args.run_dir:
+            ap.error("--run-dir requis avec --visual-only")
+        vres = visual_only(Path(args.run_dir))
+        print(json.dumps(vres, ensure_ascii=False, indent=2))
+        for msg in vres.get("warnings", []):
+            print(f"  - {msg}")
+        status = "SKIPPED" if not vres.get("checked") else ("WARN" if vres.get("warnings") else "OK")
+        print(f"VISUAL CRITIC: {status} ({len(vres.get('warnings', []))} avertissement(s))")
+        return 0
     if not args.run_dir:
         ap.error("--run-dir ou --preflight-frames requis")
     res = validate(

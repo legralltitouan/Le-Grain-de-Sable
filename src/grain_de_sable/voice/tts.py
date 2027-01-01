@@ -64,6 +64,7 @@ from pathlib import Path
 from ..common.fs import sha256_file
 from ..common.paths import MissingBinaryError, find_bin
 from ..qc.audio_qc import count_syllables
+from . import artifacts as _artifacts
 from . import vad as _vad
 from .deliveries import (
     DEFAULT_SPEED,
@@ -303,12 +304,19 @@ def asr_take_problem(heard: str, sim: float | None, min_asr: float) -> str | Non
 
 
 def take_score(
-    *, pause_bad: bool, artifact: str | None, total_speed: float, sim: float | None, max_pause: float
-) -> tuple[int, int, int, float, float, float]:
-    """Note d'une prise : sans trou, sans artefact ASR, vitesse raisonnable, ASR eleve, pause faible."""
+    *,
+    pause_bad: bool,
+    artifact: str | None,
+    total_speed: float,
+    sim: float | None,
+    max_pause: float,
+    artifact_flags: list[dict] | None = None,
+) -> tuple[int, int, int, int, float, float, float]:
+    """Note d'une prise : sans trou, sans artefact ASR/TTS, vitesse raisonnable, ASR eleve, pause faible."""
     return (
         0 if pause_bad else 1,
         0 if artifact else 1,
+        0 if artifact_flags else 1,
         0 if total_speed > 1.25 else 1,
         round(sim, 4) if sim is not None else -1.0,
         -max_pause,
@@ -560,6 +568,7 @@ def main() -> int:
                     "choppy": mp >= args.max_pause,
                     "asr_similarity": prev_entry.get("asr_similarity"),
                     "asr_artifact": prev_entry.get("asr_artifact"),
+                    "artifact_flags": prev_entry.get("artifact_flags") or [],
                     "takes": int(prev_entry.get("takes") or 0),
                     "speed": used_speeds.get(lid),
                     "hash": line_hash,
@@ -608,6 +617,11 @@ def main() -> int:
                     src = tmp_speed
                 samples, sr, _ = read_wav(src)
                 samples = trim_silence(samples, sr)
+                art = _artifacts.analyze_artifacts(samples, sr, syllables=syll)
+                if art.get("trim") is not None:
+                    trimmed = _artifacts.trim_edge_bursts(samples, sr, art)
+                    if len(trimmed) < len(samples):
+                        samples = trimmed
                 write_wav(cand, samples, sr)
                 d_c = len(samples) / sr
                 pauses = detect_internal_pauses(
@@ -642,6 +656,7 @@ def main() -> int:
                                 flush=True,
                             )
                 artifact = trailing_asr_artifact(heard)
+                artifact_flags = list(art.get("flags") or [])
                 asr_bad = asr_take_problem(heard, sim, args.min_asr) is not None
                 score = take_score(
                     pause_bad=pause_bad,
@@ -649,6 +664,7 @@ def main() -> int:
                     total_speed=total_speed,
                     sim=sim,
                     max_pause=max_pause,
+                    artifact_flags=artifact_flags,
                 )
                 if best is None or score > best["score"]:
                     best = {
@@ -660,10 +676,11 @@ def main() -> int:
                         "max_pause": max_pause,
                         "sim": sim,
                         "artifact": artifact,
+                        "artifact_flags": artifact_flags,
                         "mode": take_mode,
                         "take": take + 1,
                     }
-                if not pause_bad and not asr_bad and total_speed <= 1.18:
+                if not pause_bad and not asr_bad and not artifact_flags and total_speed <= 1.18:
                     break
             assert best is not None
             samples, sr = best["samples"], best["sr"]
@@ -685,6 +702,7 @@ def main() -> int:
                 "choppy": choppy,
                 "asr_similarity": round(sim, 3) if sim is not None else None,
                 "asr_artifact": best["artifact"],
+                "artifact_flags": best["artifact_flags"],
                 "takes": best["take"],
                 "speed": total_speed,
                 "hash": line_hash,
@@ -698,6 +716,9 @@ def main() -> int:
                 extra_txt += f", asr {sim:.2f}"
             if best["artifact"]:
                 extra_txt += f", artefact ASR {best['artifact']!r}"
+            if best["artifact_flags"]:
+                kinds = ", ".join(sorted({str(f.get("type", "?")) for f in best["artifact_flags"]}))
+                extra_txt += f", artefacts TTS [{kinds}]"
             extra_txt += f", trou max {max_pause:.2f}s"
             print(
                 f"[ok] {lid} {d:.2f}s (voix {line_voice}, {delivery}, x{total_speed:.2f}, {syll} syl, {rate_sps:.2f} syl/s{extra_txt}) "
