@@ -66,14 +66,31 @@ def test_kits_field_points_to_existing_kit(config: dict[str, Any]) -> None:
     kits = config.get("kits")
     assert isinstance(kits, dict)
     assert kits.get("impasto") == "assets/kits/impasto"
+    assert kits.get("crayon-book") == "assets/kits/crayon-book"
+    assert kits.get("rubber-hose") == "assets/kits/rubber-hose"
     for style, rel in kits.items():
         assert style in config["style_rotation"]
         path = ROOT / rel
         assert path.is_dir(), f"kit {rel} absent"
         assert (path / "KIT.md").is_file()
-    # seuls les styles valides sont declares (crayon-book / rubber-hose pas encore livres)
-    for rel in kits.values():
         assert (ROOT / rel / "engine").is_dir()
+
+
+def test_crayon_book_and_rubber_hose_kits_are_documented_and_deterministic() -> None:
+    expected = {
+        "crayon-book": ["engine/gl.js", "engine/crayon.js"],
+        "rubber-hose": ["engine/film.js"],
+    }
+    for style, files in expected.items():
+        kit_dir = KITS / style
+        doc = (kit_dir / "KIT.md").read_text(encoding="utf-8")
+        for needle in ("_base/KIT_SPEC.md", "parity_check.py", "render_budget", "SSIM", "PSNR", "ms/image"):
+            assert needle.lower() in doc.lower(), f"KIT.md {style} doit mentionner {needle}"
+        for rel in files:
+            engine = (kit_dir / rel).read_text(encoding="utf-8")
+            assert engine.strip(), f"{rel} vide dans assets/kits/{style}"
+            assert "Math.random" not in engine, f"Math.random interdit dans {style}/{rel}"
+            assert "Date.now" not in engine, f"Date.now interdit dans {style}/{rel}"
 
 
 def test_schema_rejects_bad_kits_entries(schema: dict[str, Any], config: dict[str, Any]) -> None:
@@ -129,10 +146,12 @@ def test_parity_check_requires_five_frames(tmp_path: Path) -> None:
     assert parity.main(["--ref", str(ref), "--kit", str(kit)]) == 1
 
 
-def test_channel_json_lists_only_validated_kits(config: dict[str, Any]) -> None:
-    # Les nouveaux kits (crayon-book, rubber-hose) ne doivent etre declares qu'apres parite verifiee.
+def test_channel_json_lists_validated_kits(config: dict[str, Any]) -> None:
     kits = config["kits"]
-    assert "crayon-book" not in kits
-    assert "rubber-hose" not in kits
+    assert kits == {
+        "impasto": "assets/kits/impasto",
+        "crayon-book": "assets/kits/crayon-book",
+        "rubber-hose": "assets/kits/rubber-hose",
+    }
     kit_json = json.loads((ROOT / "config" / "channel.json").read_text(encoding="utf-8"))
     assert kit_json["kits"] == kits
