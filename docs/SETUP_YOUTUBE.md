@@ -57,7 +57,7 @@ Recopie ces 3 valeurs dans GitHub -> Settings -> Secrets and variables -> Action
 - **Contenu genere par IA** : YouTube demande de declarer le contenu synthetique realiste dans
   Studio (option « Contenu modifie ou genere par IA »). Une voix TTS sur un texte redige n'est
   generalement pas concernee, mais verifie la politique en vigueur pour ton format.
-- **Short** : vertical 1080x1920, <= 3 min (ici ~60 s), `#Shorts` dans le titre/la description.
+- **Short** : vertical 1080x1920, <= 3 min (ici 40–55 s), `#Shorts` dans le titre/la description.
 - **Erreurs utiles** : `invalid_grant` = refresh token expire/revoque (relance `python scripts/cli/youtube_oauth.py`) ;
   `quotaExceeded` = quota journalier atteint (reessaie le lendemain) ; `403 forbidden` sur la
   miniature = chaine non verifiee.

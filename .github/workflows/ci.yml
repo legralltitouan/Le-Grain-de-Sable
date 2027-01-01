@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "refactor/**"]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
         run: ruff format --check src tests/unit scripts/cli assets/kits/_base/parity_check.py
 
       - name: Mypy
-        run: mypy src tests/unit assets/kits/_base/parity_check.py
+        run: mypy src tests/unit scripts/cli assets/kits/_base/parity_check.py
 
       - name: Pytest
         run: pytest tests/unit

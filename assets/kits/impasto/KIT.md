@@ -63,7 +63,7 @@ function plate(pl, o) {
 - **Parite visuelle** (KIT_SPEC §4) : comparer 5 images cles (8 %, 25 %, 45 %, 65 %, 85 % de la duree) du film
   avec et sans kit via `python3 assets/kits/_base/parity_check.py --ref <sans_kit> --kit <avec_kit>` :
   **SSIM ≥ 0,97** et **PSNR ≥ 30 dB** sur chaque image.
-- **Gain** (KIT_SPEC §5) : consigner le cout mesure avant/apres avec `render_budget.py` sous
+- **Gain** (KIT_SPEC §5) : consigner le cout mesure avant/apres avec `python -m grain_de_sable.qc.render_budget` sous
   `LEMO_ANGLE=swiftshader`.
 
 ## Reglages et limites

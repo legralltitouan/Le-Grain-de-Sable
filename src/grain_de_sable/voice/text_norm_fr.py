@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from ..common.paths import repo_root
-from ..common.text import digits_to_words, normalize, strip_accents
+from ..common.text import digits_to_words, normalize
 
 DEFAULT_RULES_PATH = Path("config") / "pronunciation_fr.json"
 
@@ -150,11 +150,6 @@ def similarity(expected: str, heard: str, rules_path: str | None = None) -> floa
     if not ne or not nh:
         return 0.0
     return SequenceMatcher(None, ne, nh).ratio()
-
-
-def srt_ready_text(text: str) -> str:
-    """Texte stable pour sous-titres (sans accents perdus : strip_accents conserve)."""
-    return strip_accents(str(text or ""))
 
 
 # Alias historique conserve.

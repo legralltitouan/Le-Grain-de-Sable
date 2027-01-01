@@ -35,31 +35,31 @@ def _published() -> dict:
                 "youtube_video_id": "a",
                 "style": "impasto",
                 "voice": {"engine": "qwen", "voice": "ryan"},
-                "duration_s": 58.2,
+                "duration_s": 48.2,
             },
             {
                 "run_id": "r2",
                 "youtube_video_id": "b",
                 "style": "impasto",
                 "voice": {"engine": "qwen", "voice": "ryan"},
-                "duration_s": 44.0,
+                "duration_s": 38.0,
             },
             {
                 "run_id": "r3",
                 "youtube_video_id": "c",
                 "style": "spy-titles",
                 "voice": {"engine": "qwen", "voice": "vivian"},
-                "duration_s": 70.0,
+                "duration_s": 60.0,
             },
         ],
     }
 
 
 def test_duration_bucket_boundaries() -> None:
-    assert analytics.duration_bucket(47.9, 48, 63) == "court"
-    assert analytics.duration_bucket(48, 48, 63) == "cible"
-    assert analytics.duration_bucket(63, 48, 63) == "cible"
-    assert analytics.duration_bucket(63.1, 48, 63) == "long"
+    assert analytics.duration_bucket(39.9, 40, 55) == "court"
+    assert analytics.duration_bucket(40, 40, 55) == "cible"
+    assert analytics.duration_bucket(55, 40, 55) == "cible"
+    assert analytics.duration_bucket(55.1, 40, 55) == "long"
     assert analytics.duration_bucket(None) == "inconnu"
     assert analytics.duration_bucket("abc") == "inconnu"
 

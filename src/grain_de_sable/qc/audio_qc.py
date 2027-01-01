@@ -262,12 +262,6 @@ def line_events(events_path: Path | None) -> list[dict]:
     return out
 
 
-def speech_end(events_path: Path) -> float | None:
-    """Fin de la derniere ligne de voix (evenements 'line' de events.json)."""
-    lines = line_events(events_path)
-    return max((line["end"] for line in lines), default=None)
-
-
 def pacing_check(lines: list[dict]) -> tuple[list[str], dict]:
     """Controles bloquants de rythme Short (debut voix, pauses, voix active hors queue)."""
     info: dict[str, Any] = {"checked": False}

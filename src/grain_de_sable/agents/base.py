@@ -118,6 +118,3 @@ class AgentProvider(ABC):
     @abstractmethod
     def run(self, run_dir: Path, repo: Path, task: Path, timeout: int | None = None) -> AgentResult:
         """Execute l'agent sur un run et retourne un AgentResult."""
-
-    def build_prompt(self, run_dir: Path, task: Path, repo: Path) -> str:
-        return build_short_prompt(run_dir, task, repo)

@@ -26,12 +26,6 @@ SILENCE_END_RE = re.compile(r"silence_end:\s*(\d+(?:\.\d+)?)\s*\|\s*silence_dura
 _vad_unavailable = False
 
 
-def reset_vad_probe_cache() -> None:
-    """Reinitialise le cache d'indisponibilite de ``speech vad`` (tests)."""
-    global _vad_unavailable
-    _vad_unavailable = False
-
-
 def _find_ffmpeg() -> str:
     try:
         return find_bin("ffmpeg", "ffmpeg.exe", env_var="FFMPEG")

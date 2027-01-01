@@ -98,7 +98,7 @@ drawTransition('slideWipe', ctx, p, prev, next, { w: 1080, h: 1920, dir: 'left' 
 Contrat : `p = 0` rend le plan précédent exact, `p = 1` rend la première image du plan suivant exacte (aucun
 maintien figé) ; `prev`/`next` = canvas/ImageBitmap ou fonctions `(ctx) => void` ; options `w`, `h`, `cx`,
 `cy`, `dir`, `fx`/`fy`. Interdit dans les films : voiles plein écran à gros pois / damiers opaques, et deux
-fois la même transition d'affilée. Estimation et contrôle : `render_budget.py`, `video_qc.py`.
+fois la même transition d'affilée. Estimation et contrôle : `python -m grain_de_sable.qc.render_budget`, `grain_de_sable.qc.video_qc`.
 
 ## 3. Déterminisme et invalidation par hash
 
@@ -165,7 +165,7 @@ Le style `impasto` reste la référence : ~1,3 s/image avec le moteur du démo, 
 | Style | Temps de run observé (§1.5 du plan) | Statut |
 |---|---|---|
 | `impasto` | 107–190 min | **Validé** — kit de référence (`assets/kits/impasto/`) |
-| `rubber-hose` | 132 min | **À valider en CI** — fonds déjà peints une fois dans le démo ; aucun kit livré tant que parité (SSIM ≥ 0,97 sur 5 images) et gain `render_budget.py` ne sont pas mesurés |
+| `rubber-hose` | 132 min | **À valider en CI** — fonds déjà peints une fois dans le démo ; aucun kit livré tant que parité (SSIM ≥ 0,97 sur 5 images) et gain `python -m grain_de_sable.qc.render_budget` ne sont pas mesurés |
 | `crayon-book` | 128 min | **À valider en CI** — le « line boil » change les traits toutes les 0,5 s : un cache de planches fixes doit préserver ce boil ; aucun kit livré tant que parité et gain ne sont pas mesurés |
 
 Les autres styles ne dépassent pas 1 h 40 en CI : pas de kit prévu dans cette vague.

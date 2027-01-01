@@ -21,13 +21,13 @@ installees par le workflow. Ne relance pas l'installation.
 4. Outils du depot : `gds voice` (voix Qwen3-TTS : `ryan` narrateur, `vivian` pour un vrai dialogue/citation ;
    jamais `aiden` ; presets valides uniquement (liste blanche par voix, `doc_dynamique`, `hook_choc`...) ;
    `--takes 3`, `--max-pause 1.5`, `--max-speed 1.28`, `--rate 0`), `python -m grain_de_sable.voice.asr_check`,
-   `gds qc`,
-   `scripts/make_thumbnail.py` (miniature = image peinte dediee du sujet dans le style, 1080x1920, sans
-   texte ni assombrissement : `--spec thumbnail.json` avec `art`), `scripts/schedule_helper.py`,
-   `scripts/validate_deliverable.py`, `scripts/render_budget.py`.
+   `gds qc --run-dir work/<run_id>`, `gds thumb --spec <thumbnail.json> --out <thumbnail.jpg>` (miniature =
+   image peinte dediee du sujet dans le style, 1080x1920, sans texte ni assombrissement : `thumbnail.json`
+   avec `art`), `python -m grain_de_sable.qc.render_budget --film <film>`,
+   `python -m grain_de_sable.orchestration.schedule` (creneau de publication).
 5. **Meme process qu'en local** : `TREATMENT.md` d'abord, puis look (3 images de style / planche de modele
    regardees), puis images cles `film/out/keys/passe1/` (>= 12) > regardees > `film/out/REVIEW.md` > corrigees >
-   `film/out/keys/passe2/` (>= 4, reellement re-rendues) > relues > rendu complet > passe 3 (`scripts/review_sheets.py`) >
+   `film/out/keys/passe2/` (>= 4, reellement re-rendues) > relues > rendu complet > passe 3 (`python -m grain_de_sable.qc.review_sheets`) >
    `VERDICT: OK`. Note chaque etape dans `work/<run_id>/JOURNAL.md`.
 6. Livre `work/<run_id>/deliverable/` puis ecris `work/<run_id>/DONE` (derniere action).
 

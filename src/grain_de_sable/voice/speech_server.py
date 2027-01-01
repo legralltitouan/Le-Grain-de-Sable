@@ -1,6 +1,6 @@
 """Supervision locale de ``speech serve`` (loopback) avec repli CLI transparent.
 
-API reelle de speech.cpp 0.20.0 (docs/server.md) :
+API reelle de speech.cpp 0.20.0 (documentation du depot speech.cpp) :
   - ``speech serve MODEL... --host 127.0.0.1 --port N [--device NAME] [--threads N]``
   - ``GET /health`` -> ``{"status":"ok"}``
   - ``POST /v1/audio/speech`` JSON ``{"input", "voice", "response_format":"wav", ...}`` -> WAV
@@ -23,7 +23,6 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -449,7 +448,3 @@ class SpeechSession:
         )
         self.cli_asr += 1
         return res
-
-
-def model_names_list(models: Sequence[str]) -> str:
-    return " ".join(m for m in models if m)

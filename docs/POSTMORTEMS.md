@@ -80,7 +80,7 @@ Il n'est **pas** injecte dans le brief de chaque run : les regles bloquantes cor
 - Anti-diaporama : le mp4 est le rendu image par image de `window.render(t)` (24/30 i/s) ; le
   validateur compare 5 images du mp4 au film HTML (ecart normalise median <= 0,20, max <= 0,35).
 - Sortie masterisee avec `LEMO_COLOR=bt709` (yuv420p / bt709 exige), loudness [-15.5, -12.5] LUFS,
-  true peak <= -1.0 dBTP, duree 48–63 s (cible 58 s), pas de segment noir >= 1 s.
+  true peak <= -1.0 dBTP, duree 48–63 s (cible 58 s ; seuil archive de l'epoque, remplace par 40–55 s / cible 48 s), pas de segment noir >= 1 s.
 - Miniature (retour du 26/12, run 15) : image peinte dediee du sujet dans le style, 1080x1920, sans
   texte ni assombrissement, pas une capture du film ; source `film/thumb/thumbnail_art.png` +
   `thumb.js`, finalisee par `gds thumb`, decrite par `thumbnail.json` (`art`, `style`, `subject`,

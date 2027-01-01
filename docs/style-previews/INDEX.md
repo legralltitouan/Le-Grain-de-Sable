@@ -10,8 +10,8 @@ Les styles de la rotation sont tous produisibles **100 % code** dans Lemo-Opusca
 ## Rotation actuelle (ordre de `style_rotation` dans `config/channel.json`)
 
 Temps observé = durée totale UTC des runs `dry-run` enregistrés dans `state/rotation.json` du 22 au
-26/12/2026 (1 run par style, impasto = 3 runs : 107, 190 et 153 min ; médiane 153 min ; aucune publication
-réelle à ce jour). Le curseur est actuellement sur `halftone-dossier` (2).
+26/12/2026 (1 run par style, impasto = 3 runs : 107, 190 et 153 min ; médiane 153 min). Le curseur courant
+et l'historique des runs sont dans `state/rotation.json` (source unique).
 
 | # | Style | Aperçu | Temps observé (médiane) | Kit CI | Notes |
 |---:|---|---|---|---|---|

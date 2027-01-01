@@ -1013,7 +1013,7 @@ def main() -> int:
     deadline = started + args.timeout
 
     extra_args = shlex.split(os.environ.get("FREEBUFF_EXTRA_ARGS", ""))
-    require_effort = os.environ.get("FREEBUFF_REQUIRE_EFFORT", os.environ.get("FREEBUFF_REQUIRE_HIGH", "0")) == "1"
+    require_effort = os.environ.get("FREEBUFF_REQUIRE_EFFORT", "0") == "1"
     effort = os.environ.get("FREEBUFF_EFFORT", DEFAULT_EFFORT).strip() or DEFAULT_EFFORT
     prefer_model = os.environ.get("FREEBUFF_MODEL_PREFER", "").strip() or DEFAULT_MODEL_PREFER
     require_model = os.environ.get("FREEBUFF_REQUIRE_MODEL", "1").strip() != "0"

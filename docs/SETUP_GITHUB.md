@@ -23,7 +23,7 @@ git check-ignore -v .secrets/freebuff-credentials.json   # doit afficher .gitign
 
 ```sh
 git add .
-git commit -m "feat: voix Qwen3-TTS (aiden/ryan/vivian) et 11 styles en rotation"
+git commit -m "feat: voix Qwen3-TTS (ryan/vivian) et 11 styles en rotation"
 git push -u origin main
 ```
 
@@ -138,7 +138,7 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
   successifs passent donc bien par tous les styles dans l'ordre (`urban-sketch` -> `impasto` ->
   `halftone-dossier` -> ... -> `rubber-hose` -> retour au debut).
 - Un run echoue avant validation ne fait pas avancer le curseur. Le registre anti-doublon
-  (`state/published.*`), lui, n'enregistre que les videos reellement publiees (pas les `dry_run`).
+  (`state/published.json`), lui, n'enregistre que les videos reellement publiees (pas les `dry_run`).
 - Le workflow commite `state/rotation.json` (et `state/published.json` si publication) à la fin de
   chaque run validé (jamais en `dry_run`). En local : `gds publish --run-dir work/<id> --dry-run`
   valide sans avancer le curseur (`--advance-rotation` pour l'avancer explicitement).

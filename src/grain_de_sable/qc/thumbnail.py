@@ -74,21 +74,21 @@ def main() -> int:
         if not spec_path.is_absolute():
             spec_path = (ROOT / spec_path) if (ROOT / spec_path).exists() else (Path.cwd() / spec_path)
         if not spec_path.is_file():
-            sys.exit(f"make_thumbnail: spec introuvable : {args.spec}")
+            sys.exit(f"gds thumb: spec introuvable : {args.spec}")
         spec = json.loads(spec_path.read_text(encoding="utf-8"))
         spec_dir = spec_path.parent
 
     art_ref = str(args.art or spec.get("art") or "").strip()
     if not art_ref:
         sys.exit(
-            "make_thumbnail: 'art' obligatoire (chemin de l'image peinte du sujet, sans texte ; "
+            "gds thumb: 'art' obligatoire (chemin de l'image peinte du sujet, sans texte ; "
             "l'ancienne miniature texte + assombrissement n'existe plus)"
         )
 
     bases = [spec_dir, spec_dir / "film", spec_dir.parent / "film", spec_dir.parent, ROOT, Path.cwd()]
     art_path = find_art(art_ref, bases)
     if art_path is None:
-        sys.exit(f"make_thumbnail: image peinte introuvable : {art_ref}")
+        sys.exit(f"gds thumb: image peinte introuvable : {art_ref}")
 
     with Image.open(art_path) as opened:
         mode = opened.mode
@@ -100,7 +100,7 @@ def main() -> int:
             amin = next((i for i, count in enumerate(hist) if count), 255)
             if amin < 255:
                 sys.exit(
-                    f"make_thumbnail: image peinte {art_path.name} contient de la transparence (mode {mode}, "
+                    f"gds thumb: image peinte {art_path.name} contient de la transparence (mode {mode}, "
                     f"alpha min {amin}) — aplatir l'image sur un fond opaque avant de la fournir "
                     "(la miniature YouTube ne doit pas avoir de zones transparentes)"
                 )
@@ -111,7 +111,7 @@ def main() -> int:
         scale = max(W / iw, H / ih)
         if scale > 1.0001:
             sys.exit(
-                f"make_thumbnail: image peinte trop petite ({iw}x{ih}) pour une miniature {W}x{H} "
+                f"gds thumb: image peinte trop petite ({iw}x{ih}) pour une miniature {W}x{H} "
                 f"sans agrandissement — rends l'art en {W}x{H}"
             )
         nw, nh = int(round(iw * scale)), int(round(ih * scale))
@@ -127,7 +127,7 @@ def main() -> int:
     dom = (sum(1 for x in px if abs(x - med) <= 8) / len(px)) if px else 1.0
     if sd < EMPTY_HARD_STD or dom > EMPTY_HARD_DOM:
         sys.exit(
-            f"make_thumbnail: image peinte quasi unie (ecart-type {sd:.1f} < {EMPTY_HARD_STD} ou "
+            f"gds thumb: image peinte quasi unie (ecart-type {sd:.1f} < {EMPTY_HARD_STD} ou "
             f"{dom:.0%} des pixels colles a la teinte mediane > {EMPTY_HARD_DOM:.0%}) — fournis une vraie "
             "image peinte du sujet (matiere, lumiere, contraste)"
         )
@@ -142,7 +142,7 @@ def main() -> int:
             break
     ko = out_path.stat().st_size // 1024
     if out_path.stat().st_size > MAX_BYTES:
-        sys.exit(f"make_thumbnail: {out_path} fait {ko} Ko (> 2 Mo) meme en qualite {quality}")
+        sys.exit(f"gds thumb: {out_path} fait {ko} Ko (> 2 Mo) meme en qualite {quality}")
     print(
         f"thumbnail [art]: {out_path} ({W}x{H}, {ko} Ko, qualite {quality}, source {iw}x{ih}, "
         f"aucun texte, aucun assombrissement)"

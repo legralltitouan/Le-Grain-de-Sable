@@ -38,8 +38,8 @@ REPORT_METRICS = "views,estimatedMinutesWatched,averageViewDuration,averageViewP
 REPORT_DIMENSIONS = "video"
 FETCH_CHUNK = 50
 DEFAULT_DAYS = 7
-DEFAULT_DURATION_MIN_S = 48.0
-DEFAULT_DURATION_MAX_S = 63.0
+DEFAULT_DURATION_MIN_S = 40.0
+DEFAULT_DURATION_MAX_S = 55.0
 BUCKET_SHORT = "court"
 BUCKET_TARGET = "cible"
 BUCKET_LONG = "long"
@@ -376,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
         cfg_obj = cfg if isinstance(cfg, dict) else {}
         fmt_cfg = cfg_obj.get("format", {}) if isinstance(cfg_obj.get("format"), dict) else {}
         limits = cfg_obj.get("limits", {}) if isinstance(cfg_obj.get("limits"), dict) else {}
-        # Duree cible : format.duration_min_s/max_s, sinon limits, sinon 48/63.
+        # Duree cible : format.duration_min_s/max_s, sinon limits, sinon 40/55.
         dmin = DEFAULT_DURATION_MIN_S
         dmax = DEFAULT_DURATION_MAX_S
         for key, default_ref in (("duration_min_s", "dmin"), ("duration_max_s", "dmax")):

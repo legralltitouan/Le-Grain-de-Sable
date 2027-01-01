@@ -154,11 +154,6 @@ def record_published(entry: Mapping[str, Any], root: Path | str | None = None) -
     return state
 
 
-def registry_excerpt(root: Path | str | None = None) -> str:
-    """Resume texte du registre lu depuis state/published.json (jamais depuis un .txt)."""
-    return render_summary(load_state(root))
-
-
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     state = load_state()

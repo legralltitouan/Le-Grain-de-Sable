@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Iterable
-from pathlib import Path
 
 _SECRET_KEY = (
     r"(?:api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|"
@@ -39,15 +37,3 @@ def redact_secrets(text: str, extra_secrets: Iterable[str] = ()) -> str:
     for rx in _SECRET_PATTERNS:
         out = rx.sub(_mask_match, out)
     return out
-
-
-def append_step_summary(text: str, path: str | Path | None = None) -> bool:
-    """Ajoute un bloc au resume d'etape GitHub ($GITHUB_STEP_SUMMARY) ; False hors Actions."""
-    target = str(path) if path else os.environ.get("GITHUB_STEP_SUMMARY", "")
-    if not target:
-        return False
-    p = Path(target)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "a", encoding="utf-8") as fh:
-        fh.write(text if text.endswith("\n") else text + "\n")
-    return True

@@ -17,10 +17,6 @@ from ..common.fs import atomic_write_text
 from ..common.paths import repo_root
 
 
-class RotationError(ValueError):
-    """Rotation impossible (style absent, configuration invalide)."""
-
-
 def now_utc() -> str:
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 

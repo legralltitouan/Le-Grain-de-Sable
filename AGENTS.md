@@ -32,7 +32,7 @@ Ce fichier donne les **invariants durs**. Le brief operationnel du run est `work
    impossible a resoudre : `work/<run_id>/FAILED` avec la raison. Note chaque etape dans
    `work/<run_id>/JOURNAL.md` (heure UTC, etape, resultat).
 
-## Outils (`gds`, ex-`scripts/*.py`)
+## Outils (CLI `gds` et modules `grain_de_sable`)
 
 - `gds prepare | produce | publish | status | qc | voice | thumb | analytics | doctor` (`gds --help`).
 - `gds qc --run-dir work/<run_id>` : validation finale bloquante (format, duree, `bt709`, loudness
