@@ -141,7 +141,7 @@
 
   function videoStatus(video) {
     const publishAt = video && video.publish_at ? Date.parse(video.publish_at) : NaN;
-    if (!Number.isNaN(publishAt) && publishAt > Date.now() && video.privacy === "private") return "programmee";
+    if (!Number.isNaN(publishAt)) return publishAt > Date.now() ? "programmee" : "publiee";
     if (video && video.privacy === "private") return "privee";
     return "publiee";
   }

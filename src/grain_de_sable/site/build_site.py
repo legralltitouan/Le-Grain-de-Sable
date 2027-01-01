@@ -220,21 +220,17 @@ def _extract_video(raw: Any, now: dt.datetime) -> dict[str, Any] | None:
         privacy = "private"
     publish_at = _str_or_none(raw.get("publish_at"), max_len=40)
     published_at = _str_or_none(raw.get("published_at"), max_len=40)
-    scheduled = False
+    status = "privee" if privacy == "private" else "publiee"
     if publish_at:
         try:
             parsed = dt.datetime.fromisoformat(publish_at.replace("Z", "+00:00"))
             if parsed.tzinfo is None:
                 parsed = parsed.replace(tzinfo=dt.timezone.utc)
-            scheduled = parsed > now
         except ValueError:
-            scheduled = False
-    if scheduled:
-        status = "programmee"
-    elif privacy == "private":
-        status = "privee"
-    else:
-        status = "publiee"
+            parsed = None
+        if parsed is not None:
+            # Date passee : YouTube a publie automatiquement la video programmee.
+            status = "programmee" if parsed > now else "publiee"
     sources: list[str] = []
     raw_sources = raw.get("sources")
     if isinstance(raw_sources, list):

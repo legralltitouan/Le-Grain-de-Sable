@@ -9,7 +9,7 @@ Le depot local est deja initialise, l'identite git est reglee (`Titouan` / `<ton
 Tout se fait depuis **Git Bash** dans le dossier du projet :
 
 ```sh
-cd "/c/Users/Utilisateur/.config/freebuff-desktop/local-projects/5e5e93d6-06a0-4be4-9570-83c4db689cc8"
+cd "<dossier-du-projet>"
 ```
 
 ## Etape 1 — Verifier ce qui sera envoye

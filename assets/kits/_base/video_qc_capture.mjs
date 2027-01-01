@@ -10,6 +10,10 @@
 //   if (match) qcRecorder.recordBuffer(match, t, pngBuffer);
 //   // en fin de rendu : qcRecorder.writeManifest();
 //
+// Cablage dans lemo-opuscar/core/render/video.mjs : les instants passes via GDS_QC_TIMES
+// doivent etre calcules hors des fenetres +/- 0,25 s autour des coupes (via
+// `video_qc.sample_times`), pour ne pas capturer une frame de transition.
+//
 // Le manifeste `film/out/qc_frames/qc_frames.json` est lu par `grain_de_sable.qc.video_qc`
 // uniquement si aucune image de reference n'est fournie explicitement (mode opt-in).
 

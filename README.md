@@ -107,7 +107,7 @@ gds analytics --days 7
 
 - **Moteur** : [Qwen3-TTS](https://github.com/nyosegawa/speech.cpp) (`qwen3-tts-1.7b`, hors-ligne, GPU
   Vulkan si présent, sinon CPU). Deux voix : `ryan` (narrateur et personnages masculins) et `vivian`
-  (2 à 4 répliques courtes quand une femme parle) ; `aiden` est écarté (accent anglais).
+  (1–2 répliques ciblées si dialogue/citation) ; `aiden` est écarté (accent anglais).
 - **Français fluide** : `--language fr` + instruction `voice.instruct` de `config/channel.json` (français
   standard naturel, jamais d'anglais).
 - **Jeu par ligne** (`voice/lines.json`) : presets verrouillés au showroom (liste blanche par voix) :

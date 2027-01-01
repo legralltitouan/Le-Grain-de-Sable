@@ -88,9 +88,7 @@ for e in lines:  # evenements 'line' de events.json
     )
 # niveau de la musique dans les pauses ENTRE deux lignes (>= 0.2 s), compare a voice_db
 segs = [
-    music[int(a["end"] * SR) : int(b["start"] * SR)]
-    for a, b in zip(lines, lines[1:])
-    if b["start"] - a["end"] >= 0.35
+    music[int(a["end"] * SR) : int(b["start"] * SR)] for a, b in zip(lines, lines[1:]) if b["start"] - a["end"] >= 0.35
 ]
 gap = np.concatenate(segs) if segs else np.zeros(SR, dtype=np.float32)
 rep["gaps"] = {

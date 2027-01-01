@@ -250,6 +250,24 @@ def test_build_dashboard_whitelist_no_leak(tmp_path: Path) -> None:
     assert len(dashboard["securite"]) == 2
 
 
+@pytest.mark.parametrize(
+    ("privacy", "publish_at", "expected"),
+    [
+        ("private", "2026-12-31T15:00:00Z", "publiee"),
+        ("private", "2027-01-02T15:00:00Z", "programmee"),
+        ("private", None, "privee"),
+        ("public", None, "publiee"),
+    ],
+)
+def test_extract_video_status_follows_publish_at(privacy: str, publish_at: str | None, expected: str) -> None:
+    video = bs._extract_video(
+        {"youtube_video_id": "AbCdEfGhIjK", "privacy": privacy, "publish_at": publish_at},
+        NOW,
+    )
+    assert video is not None
+    assert video["status"] == expected
+
+
 def test_build_dashboard_resilient_without_analytics(tmp_path: Path) -> None:
     root = _make_root(tmp_path, analytics=None)
     dashboard = bs.build_dashboard(root, now=NOW)
