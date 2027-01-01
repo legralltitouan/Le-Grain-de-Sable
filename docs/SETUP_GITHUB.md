@@ -195,3 +195,48 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
   `/reasoning` -> **Max** (ou le plus haut niveau du modele) quand le modele offre l'echelle.
 - Qwen3-TTS / Qwen3-ASR (speech.cpp) : local, gratuit ; GPU si disponible, sinon CPU (plus lent).
 - YouTube Data API : quota par defaut 10 000 unites/jour ; un upload + miniature ≈ 2 000 unites.
+
+## Dashboard GitHub Pages
+
+Le dossier `site/` contient une application statique (HTML/CSS/JS sans framework) generee par `gds site`
+et deployee par `.github/workflows/pages.yml` sur GitHub Pages.
+
+**Deux reglages manuels a faire une seule fois dans Settings du depot :**
+
+1. **Activer Pages** : `Settings -> Pages -> Build and deployment -> Source: GitHub Actions`
+   (ne pas choisir « Deploy from a branch »).
+2. **Chiffrer le dashboard (recommande)** : `Settings -> Secrets and variables -> Actions -> New repository secret`
+   avec le nom **`DASHBOARD_PASSWORD`** et un mot de passe solide de ton choix. Sans ce secret, le site est
+   publie en mode public : `gds site` l'indique clairement dans le build (`DASHBOARD: public (...)`) et
+   l'interface s'affiche sans ecran de deverrouillage. Avec le secret, le build affiche
+   `DASHBOARD: chiffre (...)` et seul `data/dashboard.enc.json` est publie (AES-256-GCM + PBKDF2-SHA256,
+   200 000 iterations, sel 16 octets et IV 12 octets aleatoires a chaque build, dechiffrement local Web Crypto).
+   Le mot de passe n'est jamais ecrit dans le site ni affiche dans les logs.
+
+Declencheurs du workflow : `workflow_dispatch` manuel, push sur `main` modifiant `state/**`, `site/**`,
+`config/channel.json`, `src/grain_de_sable/site/**` ou `pages.yml`, et `workflow_run` apres `Shorts Factory`
+(garde anti-boucle : seuls les runs `Shorts Factory` de ce depot declenchent le deploiement).
+
+Commandes utiles :
+
+```sh
+# build local en mode public (ecrit site/data/dashboard.json et site/assets/styles/)
+gds site --out site
+
+# build local verifie avec un mot de passe factice de test
+DASHBOARD_PASSWORD='mot-de-passe-factice' gds site --out /tmp/site_test
+```
+
+`site/data/` et `site/assets/styles/` sont generes au build et ignores par git ; seuls `site/index.html`,
+`site/styles.css` et `site/app.js` sont versionnes.
+
+**Lanceur manuel dans l'interface** : le formulaire « Lancer / programmer une video » appelle
+`workflow_dispatch` sur `shorts.yml` (`ref: main`). Le jeton GitHub personnel (PAT fine-grained limite a ce
+depot, droits `Actions: read/write` et `Contents: read`) se saisit dans le formulaire et reste stocke
+**uniquement dans le `localStorage` du navigateur** (bouton « Oublier le token » pour l'effacer). Aucun PAT
+n'est present dans le code, le build ou le site. Sans jeton, le bouton « Ouvrir shorts.yml sur GitHub »
+ouvre directement la page Actions du workflow.
+
+**Runs et alertes** : l'interface interroge l'API GitHub publique en lecture seule (`workflow_runs` de
+`shorts.yml` et issues `pipeline-alert`). Sur un depot prive sans jeton, l'API publique ne renvoie rien :
+les sections affichent un etat explicatif avec le lien vers GitHub Actions.

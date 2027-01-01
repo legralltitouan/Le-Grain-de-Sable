@@ -20,6 +20,7 @@ Commandes:
   doctor    preflight : config, schema, state JSON, binaires, Lemo-Opuscar
   analytics collecte YouTube Analytics en lecture seule (agrege par style/voix/duree)
   vision-check juge vision opt-in (API compatible OpenAI, VISION_CRITIC_API_KEY)
+  site      construit le site statique GitHub Pages (site/data/dashboard.json ou chiffre)
 
 Aide d'une commande : gds <commande> --help
 """
@@ -66,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
         from .publish import analytics
 
         return analytics.main(rest)
+    if cmd == "site":
+        from .site import build_site
+
+        return build_site.main(rest)
     if cmd == "vision-check":
         from .qc import vision_critic
 

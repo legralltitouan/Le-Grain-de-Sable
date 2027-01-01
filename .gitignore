@@ -27,3 +27,7 @@ Thumbs.db
 
 # Analytics (artefact local/CI, jamais commité)
 state/analytics/
+
+# Site genere au build (gds site / workflow Dashboard Pages)
+site/data/
+site/assets/styles/

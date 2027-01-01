@@ -91,6 +91,7 @@ def test_gds_commands_unique_and_declared_in_cli_main() -> None:
         "doctor",
         "analytics",
         "vision-check",
+        "site",
     }
     assert expected <= CLI_COMMANDS
     sources: list[tuple[str, list[str], list[str]]] = []
@@ -135,7 +136,7 @@ def test_shorts_workflow_fixes_duplicate_args_and_guard_alert() -> None:
 
 @pytest.mark.parametrize(
     "cmd",
-    ["prepare", "publish", "produce", "qc", "voice", "thumb", "status", "doctor", "analytics", "vision-check"],
+    ["prepare", "publish", "produce", "qc", "voice", "thumb", "status", "doctor", "analytics", "vision-check", "site"],
 )
 def test_gds_help_returns_zero(cmd: str) -> None:
     env = dict(os.environ)

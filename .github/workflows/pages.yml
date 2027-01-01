@@ -1,0 +1,103 @@
+name: Dashboard Pages
+
+# Site statique GitHub Pages (dashboard de production Le Grain de Sable).
+# - build : `gds site --out site` (chiffre si le secret DASHBOARD_PASSWORD existe) ;
+# - deploy : artefact Pages officiel.
+# Garde anti-boucle : le declenchement workflow_run ne reagit qu'aux runs de
+# "Shorts Factory" sur ce depot (jamais a Dashboard Pages lui-meme).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "state/**"
+      - "site/**"
+      - "config/channel.json"
+      - "src/grain_de_sable/site/**"
+      - ".github/workflows/pages.yml"
+  workflow_run:
+    workflows: ["Shorts Factory"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: "Construire le dashboard"
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.name == 'Shorts Factory' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: "Setup Python 3.12"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: "Installer les dependances verrouillees (cryptography + hashes)"
+        run: |
+          python -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements.lock
+          python -m pip install --quiet --disable-pip-version-check --no-deps -e .
+          python -c "import cryptography; print('cryptography', cryptography.__version__)"
+
+      - name: "Construire le dashboard (chiffre si DASHBOARD_PASSWORD, sinon public)"
+        env:
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          gds site --out site
+
+      - name: "Verifier l'absence de fuite (mot de passe, jetons)"
+        env:
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${DASHBOARD_PASSWORD:-}" ]; then
+            test ! -f site/data/dashboard.json || { echo "::error::dashboard.json public present en mode chiffre"; exit 1; }
+            test -f site/data/dashboard.enc.json || { echo "::error::dashboard.enc.json manquant"; exit 1; }
+            if grep -R -q -F -- "${DASHBOARD_PASSWORD}" site/; then
+              echo "::error::mot de passe present dans le site"
+              exit 1
+            fi
+          else
+            test -f site/data/dashboard.json || { echo "::error::dashboard.json manquant"; exit 1; }
+          fi
+          if grep -R -E -q "(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|GOCSPX-[A-Za-z0-9_-]{10,})" site/; then
+            echo "::error::jeton detecte dans le site"
+            exit 1
+          fi
+
+      - name: "Configurer Pages"
+        uses: actions/configure-pages@v5
+
+      - name: "Televerser l'artefact Pages"
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: "Deployer sur GitHub Pages"
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: "Deployer"
+        id: deployment
+        uses: actions/deploy-pages@v4
