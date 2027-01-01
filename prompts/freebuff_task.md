@@ -73,7 +73,9 @@ veux un exemple, mais ce brief et les seuils ci-dessous sont la reference. Seuil
     meme tenue ; deux personnes differentes ne se ressemblent pas. **Aucune lettre collee** : relis chaque
     enseigne, plaque, une de journal, carton en recadrage 1:1 ; police de titre (Limelight...) sous 48 px =
     interlettrage >= 0,08 em ou police de texte lisible (IM Fell English SC, Anton) ; 2e ligne d'un carton date
-    >= 40 px. Un mot dont deux lettres se touchent = defaut bloquant.
+    >= 40 px. Un mot dont deux lettres se touchent = defaut bloquant. **Lisibilite en petit** : verifie chaque
+    chiffre et lettre en petite taille (4/9, 3/8, 0/8, I/l restent distincts) et evite tout accessoire ou
+    membre detache du corps.
 - **Meme process que les demos Lemo-Opuscar** : apres `TREATMENT.md`, lis `DEMO.md` ET le code du demo
   (`{{LIB}}/styles/{{STYLE}}/demo/` : moteur de dessin, `film.js`, sous-titres, `audio/score.py`, `foley.py`,
   `mix.py`). Copie dans ton film les briques techniques utiles et adapte-les ; ne reinvente pas un moteur
