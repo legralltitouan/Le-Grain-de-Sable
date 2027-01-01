@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": "2026-12-31T15:41:35Z",
+  "updated_at": "2027-01-01T16:35:39Z",
   "videos": [
     {
       "run_id": "20261229-065949-a2fa",
@@ -140,6 +140,46 @@
       "sources": [
         "https://www.nps.gov/fora/learn/historyculture/the-lost-colony.htm",
         "https://en.wikipedia.org/wiki/Roanoke_Colony"
+      ]
+    },
+    {
+      "run_id": "20270101-145631-5ada",
+      "topic_key": "danse-de-saint-guy-strasbourg-1518",
+      "topic_title": "La danse de Saint-Guy à Strasbourg (été 1518)",
+      "title": "La danse de Saint-Guy : Strasbourg 1518, la ville qui a dansé sans pouvoir s'arrêter",
+      "youtube_video_id": "G_HCAvOCn3w",
+      "youtube_url": "https://youtu.be/G_HCAvOCn3w",
+      "privacy": "private",
+      "publish_at": "2027-01-02T15:00:00Z",
+      "published_at": "2027-01-01T16:35:39Z",
+      "thumbnail_set": true,
+      "thumbnail_mode": "9:16",
+      "sha256": "2f597cc34c833a93716f19544d9f2b40abaa2147f941ec2281e9a7f66e08f4d6",
+      "duration_s": 50.0,
+      "asr_score": 0.908,
+      "loudness_lufs": -13.9,
+      "true_peak_dbfs": -3.0,
+      "style": "vintage-collage",
+      "voice": {
+        "engine": "qwen",
+        "model": "qwen3-tts-1.7b",
+        "voice": "ryan",
+        "language": "fr",
+        "speed": 1.1,
+        "rate": 0,
+        "gap_s": 0.3,
+        "cast": {
+          "narrateur": "ryan",
+          "femme": "vivian"
+        }
+      },
+      "thumbnail_sha256": "9197097930b2b681509ee1d900d1dd55f1dc5185b42b856e91b1594c1a6685cb",
+      "sources": [
+        "https://www.britannica.com/event/dancing-plague-of-1518",
+        "https://www.rue89strasbourg.com/strasbourg-epidemie-de-danse-de-1518-143726",
+        "https://journals.openedition.org/alsace/2457",
+        "https://recherche.unistra.fr/actualites-recherche/actualites-de-la-recherche/le-mystere-des-danseurs-fous-de-strasbourg.html",
+        "https://pedagogie.ac-strasbourg.fr/fileadmin/pedagogie/daac/Memoires__patrimoine__musees/musees_strasbourg/Dossier_enseignant_1518.pdf"
       ]
     }
   ]
