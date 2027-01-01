@@ -54,6 +54,21 @@ def test_style_rotation_is_consistent(config: dict[str, Any]) -> None:
     assert config["style"] in rotation
 
 
+def test_kits_match_schema_rotation_and_kit_directories(schema: dict[str, Any], config: dict[str, Any]) -> None:
+    kits = config["kits"]
+    assert set(kits) >= {"impasto", "crayon-book", "rubber-hose"}
+    assert schema["properties"]["kits"]["propertyNames"]["enum"] == config["style_rotation"]
+    for style, rel in kits.items():
+        assert rel == f"assets/kits/{style}"
+        assert (ROOT / rel / "KIT.md").is_file()
+    broken = copy.deepcopy(config)
+    broken["kits"]["crayon-book"] = "assets/kits/crayon_book"
+    assert _errors(schema, broken)
+    broken = copy.deepcopy(config)
+    broken["kits"]["rubber-hose"] = "C:/tmp/kit"
+    assert _errors(schema, broken)
+
+
 def test_duration_bounds_are_ordered(config: dict[str, Any]) -> None:
     fmt = config["format"]
     assert fmt["duration_min_s"] < fmt["duration_target_s"] < fmt["duration_max_s"]

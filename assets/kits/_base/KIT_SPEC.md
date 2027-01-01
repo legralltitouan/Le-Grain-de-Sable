@@ -20,6 +20,8 @@ assets/kits/
 │   ├── index.js         # export unique des helpers
 │   └── parity_check.py  # contrôle SSIM/PSNR sur 5 images clés
 ├── impasto/             # kit validé (référence) : moteur + planches bakees
+├── crayon-book/         # kit validé : cache papier WebGL2 + saut des calques vides
+├── rubber-hose/         # kit validé : overlay de pellicule pre-bake
 └── <style>/             # autre kit : engine/ + KIT.md (+ kit.js si helpers spécifiques)
 ```
 
@@ -155,7 +157,8 @@ Le style `impasto` reste la référence : ~1,3 s/image avec le moteur du démo, 
 - Le film copie `assets/kits/<style>/engine/` dans `film/engine/` et importe le kit depuis ce dossier : le
   film reste autonome hors du dépôt.
 - Le champ déclaratif `kits` de `config/channel.json` liste les styles qui disposent d'un kit validé :
-  `{"impasto": "assets/kits/impasto"}`. Un style absent de `kits` se rend avec le moteur du démo.
+  `{"impasto": "assets/kits/impasto", "crayon-book": "assets/kits/crayon-book", "rubber-hose": "assets/kits/rubber-hose"}`.
+  Un style absent de `kits` se rend avec le moteur du démo.
 - Pour revenir au rendu sans kit : retirer l'import du kit dans `film.js` (le moteur du démo reste la
   référence de parité). Aucune autre modification n'est nécessaire.
 - Un kit ne change jamais le scénario, les sous-titres, le son ni les événements (`events.json`).
@@ -165,8 +168,8 @@ Le style `impasto` reste la référence : ~1,3 s/image avec le moteur du démo, 
 | Style | Temps de run observé (§1.5 du plan) | Statut |
 |---|---|---|
 | `impasto` | 107–190 min | **Validé** — kit de référence (`assets/kits/impasto/`) |
-| `rubber-hose` | 132 min | **À valider en CI** — fonds déjà peints une fois dans le démo ; aucun kit livré tant que parité (SSIM ≥ 0,97 sur 5 images) et gain `python -m grain_de_sable.qc.render_budget` ne sont pas mesurés |
-| `crayon-book` | 128 min | **À valider en CI** — le « line boil » change les traits toutes les 0,5 s : un cache de planches fixes doit préserver ce boil ; aucun kit livré tant que parité et gain ne sont pas mesurés |
+| `rubber-hose` | 132 min | **Validé** — kit `assets/kits/rubber-hose/` (overlay de pellicule pré-baké) : parité SSIM ≥ 0,9986 / PSNR ≥ 52,8 dB sur 5 images ; 284 → 116 ms/image, estimation 3,8 → 2,4 min (`KIT.md`) |
+| `crayon-book` | 128 min | **Validé** — kit `assets/kits/crayon-book/` (cache papier WebGL2 + calques vides sautés, line boil préservé par clé `paperCam`/`goff`) : parité SSIM ≥ 0,9969 / PSNR ≥ 46,9 dB sur 5 images ; 884 → 220 ms/image, estimation 11,3 → 3,3 min (`KIT.md`) |
 
 Les autres styles ne dépassent pas 1 h 40 en CI : pas de kit prévu dans cette vague.
 

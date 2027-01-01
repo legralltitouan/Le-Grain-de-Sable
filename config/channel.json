@@ -21,7 +21,9 @@
     "rubber-hose"
   ],
   "kits": {
-    "impasto": "assets/kits/impasto"
+    "impasto": "assets/kits/impasto",
+    "crayon-book": "assets/kits/crayon-book",
+    "rubber-hose": "assets/kits/rubber-hose"
   },
   "format": {
     "width": 1080,

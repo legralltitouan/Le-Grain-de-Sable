@@ -19,13 +19,13 @@ et l'historique des runs sont dans `state/rotation.json` (source unique).
 | 2 | `impasto` | `current/style-impasto.jpg` | 153 min (3 runs : 107 / 153 / 190) | **`assets/kits/impasto/`** | Kit CI livré (planches bakees, `KIT.md`) ; comparer au poster du démo |
 | 3 | `halftone-dossier` | `current/style-halftone-dossier.jpg` | 77 min | — | Style du pilote historique (`archive/pilote-halftone-dossier.jpg`) |
 | 4 | `flat-space-explainer` | `current/style-flat-space-explainer.jpg` | 69 min | — | Canvas 2D léger |
-| 5 | `crayon-book` | `current/style-crayon-book.jpg` | 128 min | à venir (CI) | Kit non livré : rendre sous Chromium/SwiftShader et valider la parité SSIM ≥ 0,97 avant activation |
+| 5 | `crayon-book` | `current/style-crayon-book.jpg` | 128 min | **`assets/kits/crayon-book/`** | Kit CI livré (cache papier WebGL2 + calques vides sautés, `KIT.md`) ; parité SSIM ≥ 0,9969 / PSNR ≥ 46,9 dB ; 884 → 220 ms/image |
 | 6 | `paper-lantern` | `current/style-paper-lantern.jpg` | 64 min | — | Exige 30 fps (accepté par le format) |
 | 7 | `silkscreen-poster` | `current/style-silkscreen-poster.jpg` | 68 min | — | Sérigraphie, aplats et trame |
 | 8 | `vintage-collage` | `current/style-vintage-collage.jpg` | 59 min | — | Style le plus rapide |
 | 9 | `spy-titles` | `current/style-spy-titles.jpg` | 97 min | — | Générateur de titres animés |
 | 10 | `assembly-line-diagram` | `current/style-assembly-line-diagram.jpg` | 95 min | — | Diagramme de chaîne |
-| 11 | `rubber-hose` | `current/style-rubber-hose.jpg` | 132 min | à venir (CI) | Kit non livré : même validation visuelle que `crayon-book` |
+| 11 | `rubber-hose` | `current/style-rubber-hose.jpg` | 132 min | **`assets/kits/rubber-hose/`** | Kit CI livré (overlay pellicule pré-baké, contraste seul, `KIT.md`) ; parité SSIM ≥ 0,9986 / PSNR ≥ 52,8 dB ; 284 → 116 ms/image |
 
 ## Contrat des kits
 
@@ -33,9 +33,9 @@ et l'historique des runs sont dans `state/rotation.json` (source unique).
   déterministe, helpers bruit/grain/papier, vérificateur `parity_check.py` : SSIM ≥ 0,97 et PSNR ≥ 30 dB
   sur 5 images).
 - Champ déclaratif : `config/channel.json` → `kits` (validé par `config/channel.schema.json`).
-- Seul `impasto` est déclaré aujourd'hui. Les kits `crayon-book` et `rubber-hose` sont une suite à
-  valider visuellement en CI (rendu réel Chromium/SwiftShader + `parity_check.py`) : ils ne sont pas
-  livrés tant que la parité n'est pas mesurée.
+- Trois kits sont déclarés dans `config/channel.json` → `kits` : `impasto`, `crayon-book` et `rubber-hose`.
+  Les kits `crayon-book` et `rubber-hose` sont validés localement sous Chromium/SwiftShader avec
+  `parity_check.py` (SSIM ≥ 0,97 et PSNR ≥ 30 dB sur 5 images) et `render_budget` ; mesures dans leurs `KIT.md`.
 
 ## Archive (`archive/`)
 
