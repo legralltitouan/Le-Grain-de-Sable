@@ -1,6 +1,6 @@
 {
   "channel": {
-    "name": "Chroniques du Mystère",
+    "name": "Le Grain de Sable",
     "language": "fr-FR",
     "genre": "fait divers, affaires classees et mysteres historiques documentes",
     "audience": "grand public francophone, amateur de recits vrais et de suspense",
@@ -53,7 +53,7 @@
   },
   "youtube": {
     "category_id": "24",
-    "privacy": "public",
+    "privacy": "private",
     "made_for_kids": false,
     "license": "youtube",
     "contains_synthetic_media": true,

@@ -43,7 +43,7 @@ def test_schema_is_draft_2020_12(schema: dict[str, Any]) -> None:
 
 
 def test_channel_name_harmonised(config: dict[str, Any]) -> None:
-    assert config["channel"]["name"] == "Chroniques du Mystère"
+    assert config["channel"]["name"] == "Le Grain de Sable"
 
 
 def test_style_rotation_is_consistent(config: dict[str, Any]) -> None:

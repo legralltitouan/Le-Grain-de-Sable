@@ -1,7 +1,7 @@
 # Idees de sujets (reserve)
 
 Le pipeline ne pioche pas ici automatiquement : l'agent Freebuff choisit un sujet libre,
-documente et absent de `state/published.txt`. Cette liste sert de secours manuel
+documente et absent de `state/published.json`. Cette liste sert de secours manuel
 (`workflow_dispatch` -> input `topic`) ou d'inspiration. Verifier les faits et les sources
 avant toute production.
 
