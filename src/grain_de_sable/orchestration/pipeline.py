@@ -101,6 +101,33 @@ def cmd_prepare(args) -> int:
     return 0
 
 
+def _published_metrics(deliver: Path, validation: dict) -> tuple[float | None, float | None, float | None]:
+    """Lit asr_score, loudness_lufs et true_peak_dbfs depuis deliverable/validation.json."""
+    validation_info = validation.get("info")
+    info: dict = validation_info if isinstance(validation_info, dict) else {}
+    try:
+        payload = json.loads((deliver / "validation.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        payload = None
+    if isinstance(payload, dict):
+        payload_info = payload.get("info")
+        if isinstance(payload_info, dict):
+            info = payload_info
+
+    def metric(value: object) -> float | None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return float(value)
+
+    raw_voice_asr = info.get("voice_asr")
+    voice_asr = raw_voice_asr if isinstance(raw_voice_asr, dict) else {}
+    return (
+        metric(voice_asr.get("min_similarity")),
+        metric(info.get("lufs")),
+        metric(info.get("true_peak_dbfs")),
+    )
+
+
 def cmd_publish(args) -> int:
     cfg = load_config()
     run_dir = Path(args.run_dir)
@@ -119,6 +146,7 @@ def cmd_publish(args) -> int:
             print(f"  - {e}", file=sys.stderr)
         return 1
     print("VALIDATION: PASS")
+    asr_score, loudness_lufs, true_peak_dbfs = _published_metrics(deliver, res)
 
     meta = json.loads((deliver / "meta.json").read_text(encoding="utf-8"))
     short = deliver / "short.mp4"
@@ -184,6 +212,9 @@ def cmd_publish(args) -> int:
         "thumbnail_mode": result.get("thumbnail_mode", ""),
         "sha256": res["info"].get("sha256"),
         "duration_s": res["info"].get("duration_s"),
+        "asr_score": asr_score,
+        "loudness_lufs": loudness_lufs,
+        "true_peak_dbfs": true_peak_dbfs,
         "style": run_info.get("style") or meta.get("style"),
         "voice": run_info.get("voice"),
         "thumbnail_sha256": sha256_file(thumb),

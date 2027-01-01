@@ -441,6 +441,8 @@ def test_thumbnail_poll_capped_at_300s(media_files: tuple[Path, Path]) -> None:
     assert len(sleeps) == 30
     assert sum(sleeps) == 300.0
     assert svc.thumb_calls == 1
+    assert res["thumbnail_set"] is True
+    assert res["thumbnail_verified"] is False
 
 
 def test_thumbnail_403_scope_missing_falls_back_to_delay(media_files: tuple[Path, Path]) -> None:
@@ -450,7 +452,7 @@ def test_thumbnail_403_scope_missing_falls_back_to_delay(media_files: tuple[Path
     res = youtube_client.upload_video(video, thumb, META, CFG, service=svc, sleep=sleeps.append, thumbnail_delay_s=90)
     assert res["processing_status"] is None
     assert res["thumbnail_set"] is True
-    assert res["thumbnail_verified"] is True
+    assert res["thumbnail_verified"] is False
     assert sleeps == [90.0]
     assert svc.thumb_calls == 1
 
@@ -469,3 +471,4 @@ def test_thumbnail_delay_resolution_env_and_default(
     res = youtube_client.upload_video(video, thumb, META, CFG, service=svc, sleep=sleeps.append)
     assert sleeps == []  # YOUTUBE_THUMB_DELAY_S=0 en test
     assert res["thumbnail_set"] is True
+    assert res["thumbnail_verified"] is False

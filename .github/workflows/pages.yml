@@ -3,8 +3,8 @@ name: Dashboard Pages
 # Site statique GitHub Pages (dashboard de production Le Grain de Sable).
 # - build : `gds site --out site` (chiffre si le secret DASHBOARD_PASSWORD existe) ;
 # - deploy : artefact Pages officiel.
-# Garde anti-boucle : le declenchement workflow_run ne reagit qu'aux runs de
-# "Shorts Factory" sur ce depot (jamais a Dashboard Pages lui-meme).
+# Declencheurs : workflow_dispatch manuel et push sur main (state/**, site/**,
+# config/channel.json, src/grain_de_sable/site/**, .github/workflows/pages.yml).
 
 on:
   workflow_dispatch:
@@ -16,10 +16,6 @@ on:
       - "config/channel.json"
       - "src/grain_de_sable/site/**"
       - ".github/workflows/pages.yml"
-  workflow_run:
-    workflows: ["Shorts Factory"]
-    types: [completed]
-    branches: [main]
 
 permissions:
   contents: read
@@ -33,16 +29,10 @@ concurrency:
 jobs:
   build:
     name: "Construire le dashboard"
-    if: >-
-      github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.name == 'Shorts Factory' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - name: "Checkout"
         uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: "Setup Python 3.12"
         uses: actions/setup-python@v5

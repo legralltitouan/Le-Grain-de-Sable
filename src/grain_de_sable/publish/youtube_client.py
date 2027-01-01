@@ -628,7 +628,7 @@ def upload_video(
         "publish_at": payload["status"].get("publishAt"),
         "title": payload["snippet"]["title"],
         "thumbnail_set": thumbnail_set,
-        "thumbnail_verified": bool(thumbnail_set),
+        "thumbnail_verified": bool(thumbnail_set and processing_status == "succeeded"),
         "thumbnail_mode": thumbnail_mode,
         "processing_status": processing_status,
         "warnings": warnings,

@@ -2,7 +2,7 @@
 
 Depot : <https://github.com/legralltitouan/Le-Grain-de-Sable> (branche `main`).
 
-Le depot local est deja initialise, l'identite git est reglee (`Titouan` / `legralltitouan@gmail.com`),
+Le depot local est deja initialise, l'identite git est reglee (`Titouan` / `<ton-email>`),
 `origin` pointe vers `https://github.com/legralltitouan/Le-Grain-de-Sable.git`, et `.secrets/`,
 `work/`, `.venv/` sont ignores par git.
 
@@ -133,8 +133,8 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
   ```
 
 - Le style du prochain short suit le **curseur `state/rotation.json`** (`cursor` = position dans
-  `style_rotation`, `history` = 40 derniers runs). Apres chaque run **valide** (controle PASS,
-  `dry_run` compris), le curseur avance apres le style qui vient d'etre produit : les tests
+  `style_rotation`, `history` = 40 derniers runs). Apres chaque run **valide** (controle PASS),
+  le curseur avance apres le style qui vient d'etre produit : les tests
   successifs passent donc bien par tous les styles dans l'ordre (`urban-sketch` -> `impasto` ->
   `halftone-dossier` -> ... -> `rubber-hose` -> retour au debut).
 - Un run echoue avant validation ne fait pas avancer le curseur. Le registre anti-doublon
@@ -213,9 +213,8 @@ et deployee par `.github/workflows/pages.yml` sur GitHub Pages.
    200 000 iterations, sel 16 octets et IV 12 octets aleatoires a chaque build, dechiffrement local Web Crypto).
    Le mot de passe n'est jamais ecrit dans le site ni affiche dans les logs.
 
-Declencheurs du workflow : `workflow_dispatch` manuel, push sur `main` modifiant `state/**`, `site/**`,
-`config/channel.json`, `src/grain_de_sable/site/**` ou `pages.yml`, et `workflow_run` apres `Shorts Factory`
-(garde anti-boucle : seuls les runs `Shorts Factory` de ce depot declenchent le deploiement).
+Declencheurs du workflow : `workflow_dispatch` manuel et push sur `main` modifiant `state/**`, `site/**`,
+`config/channel.json`, `src/grain_de_sable/site/**` ou `pages.yml`.
 
 Commandes utiles :
 

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from grain_de_sable.site import build_site as bs
 
@@ -447,3 +448,35 @@ def test_cli_env_password_encrypts_and_never_prints_password(
     blob = json.loads((out_enc / "data" / "dashboard.enc.json").read_text(encoding="utf-8"))
     assert password not in json.dumps(blob)
     assert bs.decrypt_dashboard(blob, password)["repo"]["full_name"] == "owner/repo"
+
+
+def test_pages_workflow_triggers_manual_and_push_only() -> None:
+    root = Path(__file__).resolve().parents[2]
+    text = (root / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+    assert "workflow_run" not in text
+    doc = yaml.safe_load(text)
+    assert isinstance(doc, dict)
+    triggers = doc.get("on") or doc.get(True)
+    assert isinstance(triggers, dict)
+    assert set(triggers) == {"workflow_dispatch", "push"}
+    push = triggers["push"]
+    assert push["branches"] == ["main"]
+    assert set(push["paths"]) == {
+        "state/**",
+        "site/**",
+        "config/channel.json",
+        "src/grain_de_sable/site/**",
+        ".github/workflows/pages.yml",
+    }
+    assert doc["permissions"] == {"contents": "read", "pages": "write", "id-token": "write"}
+    assert doc["concurrency"]["group"] == "pages"
+
+
+def test_app_js_badge_ignores_closed_issues() -> None:
+    root = Path(__file__).resolve().parents[2]
+    text = (root / "site" / "app.js").read_text(encoding="utf-8")
+    start = text.index("function badgeForRun")
+    end = text.index("function renderDayStatus", start)
+    body = text[start:end]
+    assert '.filter((i) => i.state === "open")' in body
+    assert "state.issues.map(" not in body

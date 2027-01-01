@@ -435,7 +435,11 @@
     }
     const conclusion = String(run.conclusion || "");
     if (conclusion === "success") return { cls: "badge-ok", label: "OK" };
-    const alertText = state.issues.map((i) => `${i.title || ""} ${i.body || ""}`).join(" ").toLowerCase();
+    const alertText = state.issues
+      .filter((i) => i.state === "open")
+      .map((i) => `${i.title || ""} ${i.body || ""}`)
+      .join(" ")
+      .toLowerCase();
     const runText = `${run.display_title || ""} ${run.name || ""}`.toLowerCase();
     if (/quota|code 42/.test(runText) || /quota[^.]{0,80}(code )?42|(code )?42[^.]{0,80}quota/.test(alertText)) {
       return { cls: "badge-quota", label: "QUOTA (42)" };
