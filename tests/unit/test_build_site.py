@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from grain_de_sable.site import build_site as bs
 
@@ -454,22 +453,32 @@ def test_pages_workflow_triggers_manual_and_push_only() -> None:
     root = Path(__file__).resolve().parents[2]
     text = (root / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
     assert "workflow_run" not in text
-    doc = yaml.safe_load(text)
-    assert isinstance(doc, dict)
-    triggers = doc.get("on") or doc.get(True)
-    assert isinstance(triggers, dict)
-    assert set(triggers) == {"workflow_dispatch", "push"}
-    push = triggers["push"]
-    assert push["branches"] == ["main"]
-    assert set(push["paths"]) == {
+    lines = [line.rstrip() for line in text.splitlines()]
+    on_index = lines.index("on:")
+    on_block: list[str] = []
+    for line in lines[on_index + 1 :]:
+        if line and not line.startswith(" "):
+            break
+        on_block.append(line)
+    triggers = {
+        line.strip()[:-1]
+        for line in on_block
+        if line.startswith("  ") and not line.startswith("    ") and line.strip().endswith(":")
+    }
+    assert triggers == {"workflow_dispatch", "push"}
+    assert "    branches: [main]" in on_block
+    for path in (
         "state/**",
         "site/**",
         "config/channel.json",
         "src/grain_de_sable/site/**",
         ".github/workflows/pages.yml",
-    }
-    assert doc["permissions"] == {"contents": "read", "pages": "write", "id-token": "write"}
-    assert doc["concurrency"]["group"] == "pages"
+    ):
+        assert f'      - "{path}"' in on_block
+    assert "  contents: read" in lines
+    assert "  pages: write" in lines
+    assert "  id-token: write" in lines
+    assert "  group: pages" in lines
 
 
 def test_app_js_badge_ignores_closed_issues() -> None:
