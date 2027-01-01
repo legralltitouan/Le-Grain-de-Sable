@@ -182,7 +182,11 @@ Commande `gh` equivalente : `gh variable set FREEBUFF_REQUIRE_EFFORT --body 0`.
 
 - `.github/workflows/analytics.yml` tourne chaque lundi 06:27 UTC (07:27 Paris en hiver, 08:27 en été) et en
   `workflow_dispatch`. Il utilise uniquement `yt-analytics.readonly` (aucune écriture YouTube, aucun commit)
-  et écrit `state/analytics/latest.json` + un tableau dans `$GITHUB_STEP_SUMMARY` (artefact 30 jours).
+  et écrit `state/analytics/latest.json` (agrégat public sans message brut) + un tableau dans
+  `$GITHUB_STEP_SUMMARY` (artefact de nom fixe `analytics-latest`, 30 jours). En fin de job, il déclenche
+  `pages.yml` (`actions: write` uniquement pour cela) afin que le dashboard récupère cet agrégat public.
+- **Auth Health Check** : `.github/workflows/auth-check.yml` teste chaque 1er du mois le refresh token OAuth
+  (`oauth2.googleapis.com/token`, sans aucun upload) et alerte via une issue `pipeline-alert` en cas d'échec.
 - **Non bloquant** : sans scope Analytics sur le refresh token, le job reste vert avec `status: scope_missing`.
   Pour l'activer : `python scripts/cli/youtube_oauth.py --client-secrets ... --with-readonly` puis mettre à jour
   `YOUTUBE_REFRESH_TOKEN`.
@@ -213,8 +217,11 @@ et deployee par `.github/workflows/pages.yml` sur GitHub Pages.
    200 000 iterations, sel 16 octets et IV 12 octets aleatoires a chaque build, dechiffrement local Web Crypto).
    Le mot de passe n'est jamais ecrit dans le site ni affiche dans les logs.
 
-Declencheurs du workflow : `workflow_dispatch` manuel et push sur `main` modifiant `state/**`, `site/**`,
-`config/channel.json`, `src/grain_de_sable/site/**` ou `pages.yml`.
+Declencheurs du workflow : `workflow_dispatch` manuel (avec `analytics_run_id` optionnel) et push sur `main`
+modifiant `state/**`, `site/**`, `config/channel.json`, `src/grain_de_sable/site/**` ou `pages.yml`. Avant le build,
+`pages.yml` tente de télécharger l'artefact `analytics-latest` du dernier run Analytics réussi (permission
+`actions: read`) dans `state/analytics/` ; l'absence ou l'échec est non bloquant et le dashboard affiche l'état
+`scope_missing` tant que `yt-analytics.readonly` n'est pas activé.
 
 Commandes utiles :
 

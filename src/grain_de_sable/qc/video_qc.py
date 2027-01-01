@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import random
 import shutil
@@ -134,6 +135,50 @@ def _extract_frame(short: Path, t: float, out: Path) -> None:
         raise RuntimeError(f"extraction de l'image a t={t} impossible : {p.stderr.strip()[:200]}")
 
 
+def _load_qc_manifest_frames(film: Path, samples: int) -> tuple[list[Path | str], list[float]] | None:
+    """Images de reference capturees en opt-in par ``video_qc_capture.mjs`` (manifest qc_frames.json)."""
+    manifest_path = film / "out" / "qc_frames" / "qc_frames.json"
+    if not manifest_path.is_file():
+        return None
+    try:
+        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    items = raw.get("frames") if isinstance(raw, dict) else None
+    expected = max(1, samples)
+    if not isinstance(items, list) or len(items) < expected:
+        return None
+    frames: list[Path | str] = []
+    times: list[float] = []
+    for item in items[:expected]:
+        if not isinstance(item, dict):
+            return None
+        filename = item.get("file")
+        if not isinstance(filename, str) or not filename.strip():
+            return None
+        frame = Path(filename)
+        if not frame.is_absolute():
+            frame = manifest_path.parent / frame
+        if not frame.is_file():
+            return None
+        raw_t = item.get("actual_t")
+        if raw_t is None:
+            raw_t = item.get("target_t")
+        if raw_t is None:
+            raw_t = item.get("t")
+        if raw_t is None or isinstance(raw_t, bool):
+            return None
+        try:
+            t = float(raw_t)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(t) or t < 0:
+            return None
+        frames.append(frame)
+        times.append(t)
+    return frames, times
+
+
 def check_conformance(
     run_dir: Path,
     duration: float,
@@ -151,6 +196,10 @@ def check_conformance(
     short = media.path if media is not None else run_dir / "deliverable" / "short.mp4"
     if media is not None and media.duration > 0:
         duration = media.duration
+    if not ref_frames:
+        manifest_frames = _load_qc_manifest_frames(film, samples)
+        if manifest_frames is not None:
+            ref_frames, ref_times = manifest_frames
     n = len(ref_frames) if ref_frames else samples
     if ref_frames and ref_times:
         if len(ref_times) != len(ref_frames):

@@ -169,3 +169,12 @@ Le style `impasto` reste la référence : ~1,3 s/image avec le moteur du démo, 
 | `crayon-book` | 128 min | **À valider en CI** — le « line boil » change les traits toutes les 0,5 s : un cache de planches fixes doit préserver ce boil ; aucun kit livré tant que parité et gain ne sont pas mesurés |
 
 Les autres styles ne dépassent pas 1 h 40 en CI : pas de kit prévu dans cette vague.
+
+## 8. Capture opt-in des frames de référence QC
+
+`assets/kits/_base/video_qc_capture.mjs` fournit `parseQcTimes(raw, durationS)` et
+`createQcFrameRecorder({outDir, times, fps})` pour capturer les frames de référence pendant l'unique boucle Chromium
+de `video.mjs` (sans second bake). Si `outDir` est vide, le recorder est inactif : aucun comportement ne change pour
+les rendus existants. Le manifeste `film/out/qc_frames/qc_frames.json` produit est lu par `grain_de_sable.qc.video_qc`
+uniquement quand aucune image `--ref-frames` n'est fournie explicitement et que le manifeste contient assez d'images
+valides ; sinon le contrôle retombe sur le rendu HTML habituel.

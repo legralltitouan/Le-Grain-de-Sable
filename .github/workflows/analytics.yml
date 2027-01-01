@@ -1,12 +1,15 @@
 name: Analytics YouTube (lecture seule)
 
-# Collecte hebdomadaire des statistiques YouTube Analytics, strictement en lecture seule :
+# Collecte hebdomadaire des statistiques YouTube Analytics, strictement en lecture seule cote YouTube :
 #   - scope unique https://www.googleapis.com/auth/yt-analytics.readonly (aucune ecriture YouTube) ;
-#   - permissions GitHub contents: read (aucun commit, aucun push, aucune issue) ;
+#   - permissions GitHub limitees a contents: read + actions: write (declencher pages.yml apres publication) ;
+#   - aucun commit, aucun push, aucune issue ;
 #   - non bloquant : si le refresh token n'a pas encore le scope Analytics, le job reste vert,
 #     ecrit status=scope_missing dans state/analytics/latest.json et l'indique dans le resume.
-# Le resultat (state/analytics/latest.json + tableau Markdown) est publie dans le resume du run
-# et en artefact ; il n'est jamais commite (etat local / artefact seulement).
+# Le resultat (state/analytics/latest.json agrege/public + tableau Markdown) est publie dans le resume du run
+# et en artefact de nom fixe `analytics-latest` (30 jours) ; il n'est jamais commite. Apres l'artefact,
+# le workflow declenche `pages.yml` (workflow_dispatch) pour que le dashboard GitHub Pages recupere
+# l'agregat public. Sans scope Analytics, le dashboard affiche simplement l'etat scope_missing.
 
 on:
   schedule:
@@ -21,6 +24,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: youtube-analytics
@@ -70,11 +74,57 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload etat analytics (artefact, sans commit)
+      - name: Verifier l'agrege public avant publication (sans secret, non bloquant)
+        if: always()
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          path = Path("state/analytics/latest.json")
+          if not path.is_file():
+              print("latest.json absent (collecte non executee) - non bloquant")
+              raise SystemExit(0)
+          raw = path.read_text(encoding="utf-8")
+          try:
+              data = json.loads(raw)
+          except json.JSONDecodeError:
+              path.unlink(missing_ok=True)
+              raise SystemExit("latest.json invalide, retire de l'artefact")
+          if not isinstance(data, dict) or not isinstance(data.get("status"), str):
+              path.unlink(missing_ok=True)
+              raise SystemExit("latest.json sans statut, retire de l'artefact")
+          leaks = re.findall(
+              r"(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|GOCSPX-[A-Za-z0-9_-]{10,}|"
+              r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})",
+              raw,
+          )
+          if leaks:
+              path.unlink(missing_ok=True)
+              md = Path("state/analytics/latest.md")
+              md.unlink(missing_ok=True)
+              raise SystemExit(f"latest.json retire : {len(leaks)} motif(s) sensible(s) detecte(s)")
+          print(f"latest.json agrege valide (status={data['status']})")
+          PY
+
+      - name: Upload etat analytics (artefact public, sans commit)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: analytics-${{ github.run_id }}
+          name: analytics-latest
           path: state/analytics/
           retention-days: 30
           if-no-files-found: ignore
+
+      - name: Declencher le dashboard Pages (agrege public, non bloquant)
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f "analytics_run_id=${GITHUB_RUN_ID}" \
+            || echo "::warning::declenchement de pages.yml ignore (non bloquant)"

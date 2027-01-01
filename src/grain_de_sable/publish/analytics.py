@@ -288,6 +288,30 @@ def collect_window(
     }
 
 
+PUBLIC_KEYS = (
+    "schema",
+    "generated_at",
+    "status",
+    "scope",
+    "window",
+    "duration_buckets",
+    "published_videos",
+    "matched_videos",
+    "totals",
+    "by_style",
+    "by_voice",
+    "by_duration_bucket",
+    "groups",
+)
+
+
+def public_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Projection agregee/publiable de ``latest.json`` : jamais le message brut ni un secret."""
+    clean = {key: payload[key] for key in PUBLIC_KEYS if key in payload}
+    clean["message"] = ""
+    return clean
+
+
 def summary_markdown(payload: dict[str, Any]) -> str:
     """Tableau Markdown pour $GITHUB_STEP_SUMMARY (statut explicite si scope absent)."""
     window = payload.get("window", {})
@@ -396,7 +420,7 @@ def main(argv: list[str] | None = None) -> int:
     start = end - dt.timedelta(days=days - 1)
     payload = collect_window(start, end, published, dmin=dmin, dmax=dmax)
     out.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(out, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+    atomic_write_text(out, json.dumps(public_payload(payload), ensure_ascii=False, indent=2) + "\n")
     md = summary_markdown(payload)
     if args.summary_out:
         summary_path = Path(args.summary_out)
