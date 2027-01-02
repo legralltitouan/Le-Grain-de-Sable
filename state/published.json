@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": "2027-01-01T16:35:39Z",
+  "updated_at": "2027-01-02T15:14:47Z",
   "videos": [
     {
       "run_id": "20261229-065949-a2fa",
@@ -180,6 +180,45 @@
         "https://journals.openedition.org/alsace/2457",
         "https://recherche.unistra.fr/actualites-recherche/actualites-de-la-recherche/le-mystere-des-danseurs-fous-de-strasbourg.html",
         "https://pedagogie.ac-strasbourg.fr/fileadmin/pedagogie/daac/Memoires__patrimoine__musees/musees_strasbourg/Dossier_enseignant_1518.pdf"
+      ]
+    },
+    {
+      "run_id": "20270102-133955-f751",
+      "topic_key": "poe-toaster-baltimore",
+      "topic_title": "Le Poe Toaster, l'inconnu qui fleurissait la tombe d'Edgar Poe (Baltimore, 1949–2009)",
+      "title": "Le Poe Toaster : l'inconnu qui fleurissait la tombe d'Edgar Poe",
+      "youtube_video_id": "YWHqLbih6y8",
+      "youtube_url": "https://youtu.be/YWHqLbih6y8",
+      "privacy": "private",
+      "publish_at": "2027-01-03T15:00:00Z",
+      "published_at": "2027-01-02T15:14:47Z",
+      "thumbnail_set": true,
+      "thumbnail_mode": "9:16",
+      "sha256": "3c57ae5948e2c2ca780a5bc40e948364d8558085e570ae9eef52795e6f37e5e2",
+      "duration_s": 50.583,
+      "asr_score": 0.956,
+      "loudness_lufs": -14.2,
+      "true_peak_dbfs": -1.4,
+      "style": "spy-titles",
+      "voice": {
+        "engine": "qwen",
+        "model": "qwen3-tts-1.7b",
+        "voice": "ryan",
+        "language": "fr",
+        "speed": 1.1,
+        "rate": 0,
+        "gap_s": 0.3,
+        "cast": {
+          "narrateur": "ryan",
+          "femme": "vivian"
+        }
+      },
+      "thumbnail_sha256": "31f40a8475aa36d86839763d75db0d148a7666a04b2a17e8fe867a16c41681f5",
+      "sources": [
+        "https://www.eapoe.org/balt/poegrave.htm",
+        "https://www.smithsonianmag.com/smart-news/who-was-poe-toaster-we-still-have-no-idea-180961820/",
+        "https://www.baltimoresun.com/2012/01/19/tradition-of-the-poe-toaster-may-be-nevermore/",
+        "https://www.npr.org/sections/thetwo-way/2012/01/19/145454946/nevermore-mysterious-visits-to-edgar-allan-poes-grave-declared-over"
       ]
     }
   ]
